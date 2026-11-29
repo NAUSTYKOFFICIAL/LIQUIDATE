@@ -309,21 +309,44 @@ async function addFiles(e){
   if (!fromCam) { curN = n; meta[n] ||= {}; meta[n].lib = files.length > 1; }
   saveMeta(); renderShot();
   if (bad) toast(`${bad} photo${bad === 1 ? "" : "s"} couldn't be read.`);
-  else if (fromCam) toast(`Saved. Item ${curN}: ${trayCount(curN)} photo${trayCount(curN) === 1 ? "" : "s"}. Shoot more of it, or tap Next item.`);
+  else if (fromCam) { const g = shotGuide(); toast(g.extra ? `Saved. All shots done for this item. Tap Done with item.` : `Saved. Next: ${g.shot[0]}.`); }
   else toast(`${files.length} photo${files.length === 1 ? "" : "s"} added. Review will sort them into items.`);
 }
 const trayCount = n => tray.filter(p => p.n === n).length;
 const nextN = () => Math.max(curN, ...tray.map(p => p.n)) + 1;
 function itemNums(){ return [...new Set(tray.map(p => p.n))].sort((a,b) => a - b); }
+const SHOTS = [
+  ["Front", "Whole item, straight on, in good light."],
+  ["Back", "Turn it around. Show ports, cords and any stickers."],
+  ["Label or model number", "Close-up of the brand, model or serial plate. This is how the AI prices it exactly."],
+  ["Flaws or wear", "Scratches, dents, stains or missing parts. Skip if there are none."],
+  ["Size reference", "Put a card, soda can or your phone next to it. Skip if you'll measure it."]];
+const SEALSHOT = ["The factory seal", "Show the shrink wrap, seal tape or unopened flaps up close."];
+const condLabel = c => ({"New, sealed": "new, factory sealed", "New": "new, open box", "Like new": "like new", "Good": "used", "For parts / not working": "broken or for parts"})[c] || c;
+function shotGuide(n = curN){
+  const m = meta[n] || {}, skip = m.skip || [], took = trayCount(n), list = SHOTS.map((s, i) => i === 3 && m.cond === "New, sealed" ? SEALSHOT : s);
+  let i = 0, t = took; const marks = list.map((_, k) => skip.includes(k) ? "sk" : "");
+  for (; i < list.length; i++) { if (skip.includes(i)) continue; if (t > 0) { marks[i] = "ok"; t--; } else break; }
+  if (i < list.length) marks[i] = "now";
+  return {i, list, marks, extra: i >= list.length, shot: i < list.length ? list[i] : ["Extra shot (optional)", "Anything else worth showing. Otherwise tap Done with item."]};
+}
 function renderShot(){
   const nums = itemNums(), has = tray.length > 0;
   const bs = $("bShoot"); bs.hidden = !has; bs.textContent = nums.length;
-  $("shotBar").hidden = !has;
+  const g = shotGuide(), m = meta[curN] || {};
+  $("gItem").textContent = `Item ${(nums.indexOf(curN) + 1) || nums.length + 1}${m.cond ? " · " + condLabel(m.cond) : ""}`;
+  $("gStep").textContent = g.extra ? `${trayCount(curN)} photo${trayCount(curN) === 1 ? "" : "s"}, all shots done` : `Shot ${g.i + 1} of ${g.list.length}`;
+  $("gShot").textContent = g.shot[0]; $("gHint").textContent = g.shot[1];
+  $("gDots").innerHTML = g.marks.map(k => `<i class="${k}"></i>`).join("");
+  $("shotBig").textContent = g.extra ? "Extra photo" : g.i ? "Take next photo" : "Take photo";
+  for (const b of $("condRow").querySelectorAll("[data-cond]")) b.setAttribute("aria-pressed", String(m.cond === b.dataset.cond));
+  $("retake").disabled = !trayCount(curN); $("skipShot").disabled = g.extra;
+  $("nextItem").classList.toggle("go", trayCount(curN) > 0 && g.extra);
   $("shotNow").textContent = trayCount(curN) ? `Item ${nums.indexOf(curN) + 1}: ${trayCount(curN)} photo${trayCount(curN) === 1 ? "" : "s"}` : `Item ${nums.length + 1}: ready`;
   $("shotCount").textContent = `${tray.length} photo${tray.length === 1 ? "" : "s"} saved, ${nums.length} item${nums.length === 1 ? "" : "s"}`;
   $("reviewBtn").disabled = !has; syncShotNote();
   $("reviewBtn").textContent = has ? `Review ${nums.length} item${nums.length === 1 ? "" : "s"}` : "Review";
-  $("shotSub").textContent = has ? "Tap to shoot the current item. Photos are saved on this phone even if you close the app." : "Walk the pile and shoot. Tap Next item between things. Review and post later.";
+  $("shotSub").textContent = has ? "Photos save on this phone even if you close the app. Tap Done with item between things." : "Follow the prompts for each item. Tap Done with item between things. Review and post later.";
 }
 $("cam").addEventListener("change", addFiles);
 let dict = null, micOn = false;
@@ -337,7 +360,10 @@ $("shotNote").addEventListener("input", () => { (meta[curN] ||= {}).note = $("sh
 $("micBtn").onclick = () => { if (!dict) return; if (micOn) { dict.stop().catch(() => {}); return; } dict.start().catch(e => { if (e?.code === "not_granted") { $("micBtn").hidden = true; } }); };
 $("file").addEventListener("change", addFiles);
 $("shotBox").addEventListener("change", () => { (meta[curN] ||= {}).box = $("shotBox").checked; saveMeta(); toast($("shotBox").checked ? `Item ${(itemNums().indexOf(curN) + 1) || itemNums().length + 1}: original box noted.` : "Box unchecked."); });
-$("nextItem").onclick = () => { if (!trayCount(curN)) { toast("Shoot this item first."); return; } curN = nextN(); saveMeta(); renderShot(); toast(`Item ${itemNums().length + 1}: tap Quick shot.`); };
+$("nextItem").onclick = () => { if (!trayCount(curN)) { toast("Shoot this item first."); return; } const done = (itemNums().indexOf(curN) + 1) || itemNums().length; curN = nextN(); saveMeta(); renderShot(); toast(`Item ${done} saved. Item ${itemNums().length + 1}: start with the front.`); };
+$("retake").onclick = async () => { const ph = tray.filter(p => p.n === curN).sort((a, b) => a.t - b.t), last = ph[ph.length - 1]; if (!last) return; tray = tray.filter(p => p !== last); await delPhoto(last.id); saveMeta(); renderShot(); toast("Last photo removed. Take it again."); $("cam").click(); };
+$("skipShot").onclick = () => { const m = (meta[curN] ||= {}), g = shotGuide(); if (g.extra) { toast("All shots done. Tap Done with item."); return; } (m.skip ||= []).push(g.i); saveMeta(); renderShot(); };
+$("condRow").addEventListener("click", e => { const b = e.target.closest("[data-cond]"); if (!b) return; const m = (meta[curN] ||= {}); m.cond = m.cond === b.dataset.cond ? "" : b.dataset.cond; if (m.cond === "New, sealed") m.box = true; saveMeta(); renderShot(); toast(m.cond ? `Item ${(itemNums().indexOf(curN) + 1) || itemNums().length + 1}: ${condLabel(m.cond)}.${m.cond === "New, sealed" ? " Original box checked." : ""}` : "Condition cleared. The AI will judge it from the photos."); });
 
 /* ---------- review ---------- */
 const GROUP = (n, known) => `These ${n} photos were taken by someone photographing a pile of used items to sell. Each item usually has several photos (front, back, labels, damage), mostly taken one after another. Photos are numbered 1 to ${n} in the order attached.
@@ -443,14 +469,16 @@ OTHER PLATFORMS: only if this item would do NOTICEABLY better (more money or muc
 LOGISTICS: estimate how it moves. Judge size from the photos, using any known object for scale (credit card 3.4x2.1 in, letter paper 8.5x11 in, soda can 4.8 in tall, door 80 in tall, standard outlet cover 4.5 in tall). Packed shipping weight in pounds and a sensible box size in inches (LxWxH); the cheapest sensible way to ship it (e.g. "USPS Ground Advantage", "UPS Ground", "eBay label", "Reverb label", "Freight" for over about 70 lb or very large); a typical label cost to ship it about 1,000 miles; a short packing note; fragile and freight flags. For pickup: what vehicle it needs ("Car", "SUV", "Truck or van") and whether it takes 2 people to carry, plus a short pickup note (e.g. "Legs unscrew", "Bring straps").
 LOW VALUE: if the item is worth under about $15 and would sell better grouped with similar cheap things, set "low_value" to "bundle". If it is worth under about $5 or not worth the hassle of listing, set "low_value" to "free". Otherwise "".
 Reply with only JSON of this shape:
-{"title":"string, max 70 chars, brand + model + key spec","ebay_title":"string, max 80 chars, keyword-rich","description":"string","condition":"New|Like new|Good|Fair|For parts / not working","category":"short category","site":"ebay|reverb|facebook|craigslist","also":["other good sites, 0-2"],"why":"one sentence on why that site","price":number,"low":number,"high":number,"fast":number,"questions":["0-3 short things to check that would raise the price or prevent returns"],"search":"short search phrase for checking sold prices","basis":"one sentence on how you got the price, e.g. which comps or adjustments","shippable":true or false (false if heavy, bulky, fragile or too cheap to be worth shipping),"ranking":[{"site":"facebook","price":0,"days":3,"why":""}],"other":[{"key":"","why":"","price":0,"gain":""}],"low_value":"" or "bundle" or "free","logistics":{"dims":"item LxWxH inches","lb":0,"box":"18x14x10","carrier":"","ship_cost":0,"pack":"","fragile":false,"freight":false,"vehicle":"Car|SUV|Truck or van","people":1,"pickup_note":""},"auction":{"recommend":false,"why":"one sentence","start":0,"reserve":0,"days":7,"end":"Sunday 7-9 PM Central","expect":0},"versions":{"ebay":{"title":"","price":0,"description":""},"reverb":{...},"facebook":{...},"craigslist":{...}}}`;
+{"title":"string, max 70 chars, brand + model + key spec","ebay_title":"string, max 80 chars, keyword-rich","description":"string","condition":"New, sealed|New|Like new|Good|Fair|For parts / not working","category":"short category","site":"ebay|reverb|facebook|craigslist","also":["other good sites, 0-2"],"why":"one sentence on why that site","price":number,"low":number,"high":number,"fast":number,"questions":["0-3 short things to check that would raise the price or prevent returns"],"search":"short search phrase for checking sold prices","basis":"one sentence on how you got the price, e.g. which comps or adjustments","shippable":true or false (false if heavy, bulky, fragile or too cheap to be worth shipping),"ranking":[{"site":"facebook","price":0,"days":3,"why":""}],"other":[{"key":"","why":"","price":0,"gain":""}],"low_value":"" or "bundle" or "free","logistics":{"dims":"item LxWxH inches","lb":0,"box":"18x14x10","carrier":"","ship_cost":0,"pack":"","fragile":false,"freight":false,"vehicle":"Car|SUV|Truck or van","people":1,"pickup_note":""},"auction":{"recommend":false,"why":"one sentence","start":0,"reserve":0,"days":7,"end":"Sunday 7-9 PM Central","expect":0},"versions":{"ebay":{"title":"","price":0,"description":""},"reverb":{...},"facebook":{...},"craigslist":{...}}}`;
 const ERR = {not_granted:"This account can't use AI writing. Ask the household owner.", offline:"You're offline. Your photos are saved. Write the listings when you're back online.", ai_not_configured:"AI writing isn't set up on the server yet. The owner needs to add the AI key (see the setup guide).", upstream_error:"The AI service didn't answer. Try again in a minute.", bad_request:"That request was too big. Try fewer photos.", sampling_disabled:"AI writing isn't available on this account.", rate_limited:"You've hit a usage limit. Try again in a bit.", refused:"The AI wouldn't write this one. Try different photos or notes.", invalid_json:"A listing came back garbled. Tap again to retry.", image_rejected:"One of those photos couldn't be read.", session_expired:"You've been signed out. Sign in again from Setup, then retry."};
-const errMsg = e => ERR[e?.code];
+const errMsg = e => ERR[e?.code] && (["ai_not_configured", "upstream_error"].includes(e.code) && e.message ? `${ERR[e.code]} Server said: ${String(e.message).slice(0, 160)}` : ERR[e.code]);
 const STOP = ["not_granted", "sampling_disabled", "rate_limited", "session_expired", "offline", "ai_not_configured"];
 const BOXTXT = `ORIGINAL BOX: INCLUDED. The item comes with its original retail box/packaging. Say so plainly in every platform version, e.g. "Comes in the original box." Raise the price where buyers pay for packaging: collectibles, vintage, electronics, music gear, cameras, toys, games, tools, sealed or like-new items (typically 5-15% more; 15-30% for collectible or complete-in-box items); little or no bump for furniture, bulk office supplies or parts-only items. Include it in the title only where buyers search for it (e.g. "with box", "CIB", "in original box"). LOGISTICS: if the original box is sturdy it can ship in it inside a slightly larger outer box; size box and weight for that.`;
 const NOBOXTXT = "ORIGINAL BOX: NOT included. Don't claim original packaging.";
 const BOXLINE = "Comes in the original box.";
 function addBoxLine(d){ d = String(d || ""); if (/original (box|packaging)/i.test(d)) return d; const m = /(\n+[^\n]*\b(pickup|ships fast|packed carefully)\b[^\n]*)\s*$/i.exec(d); return m ? d.slice(0, m.index).replace(/\s*$/, "") + "\n" + BOXLINE + m[1] : d.replace(/\s*$/, "") + "\n\n" + BOXLINE; }
+const SEALTXT = `CONDITION (seller confirmed, trust it over the photos): NEW, FACTORY SEALED in the original box, never opened. Set "condition" to "New, sealed". Price it as NEW using sold prices of new or sealed units, not used ones, and keep it close to new market value (sealed usually sells for 70-95% of current retail; more for discontinued or collectible items). Say "Brand new, factory sealed" in the title and the first line of every version. Don't describe wear or testing, and don't call it used or untested.`;
+const condTxt = c => !c ? "" : c === "New, sealed" ? SEALTXT : `CONDITION (seller set it, trust it over the photos): ${c === "New" ? "New, open box (unused, but the box has been opened)" : c}. Set "condition" to "${c}" and price for that condition.`;
 const boxTxt = b => b === true ? BOXTXT : b === false ? NOBOXTXT : "";
 const SHIPTXT = {get local(){ return `DELIVERY: LOCAL PICKUP ONLY. The seller will not ship this. Choose facebook or craigslist only, and end the description with "Local pickup only, ${town()}."`; }, ship: "DELIVERY: the seller is willing to ship this. Weigh shipping cost against local demand when choosing the site: heavy, bulky or low-value items can still sell faster locally."};
 async function draft(imgs, notes, edited){
@@ -488,10 +516,11 @@ $("write").onclick = async () => {
   for (const [i, g] of todo.entries()) {
     busy(`Writing listing ${i + 1} of ${todo.length}…`);
     try {
-      const notes = [g.label ? `Rough guess at what it is (may be wrong): ${g.label}` : "", g.note ? `ITEM NOTES (facts, override photos): ${g.note}` : "", g.box ? BOXTXT : "", SHIPTXT[g.ship] || "", all ? `Seller's notes for every item: ${all}` : ""].filter(Boolean).join("\n");
+      const notes = [g.label ? `Rough guess at what it is (may be wrong): ${g.label}` : "", g.note ? `ITEM NOTES (facts, override photos): ${g.note}` : "", g.box ? BOXTXT : "", condTxt(g.cond), SHIPTXT[g.ship] || "", all ? `Seller's notes for every item: ${all}` : ""].filter(Boolean).join("\n");
       const f = await draft(imgLimit ? g.ph.slice(0, imgMax).map(p => p.blob) : [], notes);
       const it = {id: newId(), who: newWho(), status: ROLE === "member" ? "review" : "draft", posted: {}, created: Date.now(), thumb: g.ph[0]?.thumb || "", hint: all, notes: (g.note || "").split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), ...f};
       it.ship = g.ship || (f.shippable ? "ship" : "local"); fixSite(it);
+      if (g.cond) it.cond = g.cond;
       if (g.box) { it.box = true; it.notes = [...it.notes.filter(n => !/original box/i.test(n)), "Original box included"]; }
       photoMem[it.id] = g.ph;
       for (const p of g.ph) { p.itemId = it.id; await putPhoto(p); }
@@ -575,7 +604,7 @@ $("rewrite").onclick = async () => {
       notes.length ? `ITEM NOTES (facts, override photos):\n- ${notes.join("\n- ")}` : "",
       cur.sold ? `RECENT SOLD LISTINGS pasted by the seller:\n${cur.sold.slice(0, 6000)}` : "",
       boxTxt(cur.box), cur.bundleOf ? "This is a BUNDLE (one lot) of several items." : ""].filter(Boolean).join("\n");
-    const f = await draft(imgLimit ? ph.slice(0, imgMax).map(p => p.blob) : [], extra, `Title: ${cur.title}\nCondition: ${cur.cond}\nPrice they set: ${cur.price} (replace it if the notes or sold listings say otherwise)\nDescription: ${cur.desc}`);
+    const f = await draft(imgLimit ? ph.slice(0, imgMax).map(p => p.blob) : [], extra, `Title: ${cur.title}\nCondition: ${cur.cond}${cur.cond === "New, sealed" ? " (factory sealed, price as new)" : ""}\nPrice they set: ${cur.price} (replace it if the notes or sold listings say otherwise)\nDescription: ${cur.desc}`);
     cur = {...cur, ...f}; fixSite(cur); await save(cur); openEditor(cur);
   } catch (e) { toast(errMsg(e) || "Something went wrong. Tap to try again."); }
   finally { busy(); $("rewrite").disabled = false; }
@@ -616,6 +645,13 @@ $("site").addEventListener("change", () => {
 });
 
 /* posting */
+const SITECOND = {
+  ebay: {"New, sealed": "New", "New": "Open box", "Like new": "Used", "Good": "Used", "Fair": "Used", "For parts / not working": "For parts or not working"},
+  reverb: {"New, sealed": "Brand New", "New": "Mint", "Like new": "Excellent", "Good": "Very Good", "Fair": "Good", "For parts / not working": "Non Functioning"},
+  facebook: {"New, sealed": "New", "New": "New", "Like new": "Used - Like New", "Good": "Used - Good", "Fair": "Used - Fair", "For parts / not working": "Used - Fair (for parts)"},
+  craigslist: {"New, sealed": "new", "New": "new", "Like new": "like new", "Good": "good", "Fair": "fair", "For parts / not working": "salvage"},
+  offerup: {"New, sealed": "New (never used)", "New": "Open box (never used)", "Like new": "Reconditioned/Certified", "Good": "Used (normal wear)", "Fair": "Used (normal wear)", "For parts / not working": "For parts"}};
+const siteCond = (k, c) => SITECOND[k]?.[c] || c || "";
 function listingText(it, k){
   if (k !== it.site && it.v?.[k]) { const x = it.v[k]; it = {...it, title: x.title, desc: x.desc || it.desc, price: x.price || it.price}; }
   let title = it.title || "", price = it.price, body = (it.desc || "").trim().replace(new RegExp(`\\n*\\s*(Local )?pickup (only )?(in )?,? ?${town().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.?( No shipping\\.)?( If the ad is up, it's available\\.)?\\s*$`, "i"), "");
@@ -624,7 +660,7 @@ function listingText(it, k){
   if ((it.ship === "local" || it.status === "free" || SITES[k]?.local) && it.logi && (it.logi.people > 1 || it.logi.vehicle === "Truck or van")) body += `\n${it.logi.vehicle === "Truck or van" ? "Bring a truck or van" : it.logi.vehicle === "SUV" ? "Needs an SUV or bigger" : ""}${it.logi.people > 1 ? (it.logi.vehicle !== "Car" ? " and a helper" : "Bring a helper") : ""}.${it.logi.pnote ? " " + it.logi.pnote.replace(/\.$/, "") + "." : ""}`;
   else if (SITES[k].local) body += k === "craigslist" ? `\n\nPickup in ${town()}. If the ad is up, it's available.` : `\n\nPickup in ${town()}.`;
   if (k === "ebay" && title.length > 80) title = it.ebayTitle || title.slice(0, 80);
-  return {title, body, price, all: `${title}\n${it.status === "free" ? "Free" : money(price)}\nCondition: ${it.cond}\n\n${body}`};
+  return {title, body, price, all: `${title}\n${it.status === "free" ? "Free" : money(price)}\nCondition: ${siteCond(k, it.cond)}${SITECOND[k] && siteCond(k, it.cond) !== it.cond ? ` (pick "${siteCond(k, it.cond)}" in the ${SITES[k]?.name || k} condition menu)` : ""}\n\n${body}`, cond: siteCond(k, it.cond)};
 }
 function siteOrder(it){
   const local = it.ship === "local" || it.status === "free";
@@ -1209,7 +1245,7 @@ function renderSetup(){
     ${setup[s.k] ? "" : `<ol>${s.s.map(x => `<li>${esc(x)}</li>`).join("")}</ol>${s.copy ? `<p style="margin:8px 0 0"><code>${esc(s.copy)}</code></p>` : ""}
     <div class="chips">${(s.a || []).map(([l, u]) => `<a class="btn small" href="${u}" target="_blank" rel="noopener">${esc(l)}</a>`).join("")}${s.copy ? `<button class="small" data-cp="${s.k}">Copy search</button>` : ""}<button class="small yel" data-ck="${s.k}">Done</button>${s.extra ? `<button class="small" data-rmx="${s.k.slice(2)}">Remove</button>` : ""}</div>`}</div>`).join("");
   const b = $("bSetup"); b.hidden = !left; b.textContent = left;
-  const bn = $("setupBanner"); bn.hidden = !left || items.length > 3;
+  const bn = $("setupBanner"); bn.hidden = !left || !items.length || items.length > 3;
   bn.innerHTML = `<span>Finish setup: <b>${done} of ${ST.length}</b> done. Link your accounts so posting is one tap.</span>`;
 }
 $("steps").addEventListener("click", async e => {
@@ -1298,5 +1334,5 @@ renderAcct();
 if (PL.mode === "account") { PL.onMembers?.(loadMembers); setTimeout(loadMembers, 300); setInterval(() => { if (!document.hidden) loadMembers(); }, 45000); }
 
 function busy(msg){ $("busy").hidden = !msg; if (msg) $("busyTxt").textContent = msg; }
-let tt; function toast(m){ const el = $("toast"); el.textContent = m; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, 4200); }
+let tt; function toast(m){ const el = $("toast"); el.textContent = m; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, Math.min(12000, Math.max(3500, String(m).length * 70))); }
 }

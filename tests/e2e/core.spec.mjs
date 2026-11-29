@@ -242,3 +242,30 @@ test("a new account lands on Shoot, and Setup has a way back to shooting", async
   await shoot(page, ["p1.jpg"]);
   expect(errs).toEqual([]);
 });
+
+test("guided camera walks each shot, retakes, skips, and sealed-new flows to the listing", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "guide");
+  await expect(page.locator("#gShot")).toHaveText("Front");
+  await expect(page.locator("#retake")).toBeDisabled();
+  await page.click('#condRow [data-cond="New, sealed"]');
+  await expect(page.locator("#shotBox")).toBeChecked();
+  await shoot(page, ["p1.jpg"]);
+  await expect(page.locator("#gShot")).toHaveText("Back");
+  await shoot(page, ["p2.jpg"]);
+  await page.click("#retake");
+  await expect(page.locator("#gShot")).toHaveText("Back");
+  await shoot(page, ["p2.jpg"]);
+  await page.click("#skipShot");
+  await expect(page.locator("#gShot")).toHaveText("The factory seal");
+  await expect(page.locator("#shotCount")).toHaveText("2 photos saved, 1 item");
+  await page.click("#nextItem");
+  await expect(page.locator("#gShot")).toHaveText("Front");
+  await expect(page.locator('#condRow [aria-pressed="true"]')).toHaveCount(0);
+  await page.click("#reviewBtn"); await page.click("#write");
+  await expect.poll(async () => (await state()).ai.calls.filter(c => c.sealed).length, {timeout: 20_000}).toBeGreaterThan(0);
+  await expect(page.locator("#editor")).toBeVisible({timeout: 20_000});
+  await expect(page.locator("#cond")).toHaveValue("New, sealed");
+  await expect(page.locator("#boxInc")).toBeChecked();
+  expect(errs).toEqual([]);
+});

@@ -107,7 +107,7 @@ const api = {
     const n = (S.ai.perUser[uid] = (S.ai.perUser[uid] || 0) + 1);
     if (n > S.aiLimit) throw new E(429, "Daily AI limit reached", "rate_limited");
     const imgs = Array.isArray(b.images) ? b.images : [];
-    S.ai.calls.push({uid, head: String(b.prompt).slice(0, 120), n: imgs.length, bytes: imgs.reduce((a, i) => a + i.data.length, 0), types: imgs.map(i => i.type)});
+    S.ai.calls.push({uid, head: String(b.prompt).slice(0, 120), n: imgs.length, bytes: imgs.reduce((a, i) => a + i.data.length, 0), types: imgs.map(i => i.type), box: /ORIGINAL BOX: INCLUDED|ORIGINAL retail box is included/.test(String(b.prompt))});
     if (S.ai.mode) { const m = S.ai.mode; if (!m.endsWith("!")) S.ai.mode = ""; throw new E(m.startsWith("rate") ? 429 : 502, "mock " + m, m.replace("!", "")); }
     return {json: fakeAi(String(b.prompt), imgs.length), model: "mock"};
   }
@@ -123,18 +123,19 @@ function fakeAi(p, n){
   if (/Read this product label/.test(p)) return {brand: "Fender", model: "PR 295", serial: "B123456", upc: "", specs: "120V 60Hz 15W", title: "Fender Blues Junior PR 295 Tube Amp"};
   if (/Split this US mailing address/.test(p)) return {name: "Pat Buyer", a1: "12 Elm St", a2: "", city: "Austin", st: "TX", zip: "78701"};
   const bundle = /BUNDLE/.test(p), local = /LOCAL PICKUP ONLY/.test(p), dead = /ITEM NOTES[^\n]*(doesn't power on|no power)/i.test(p);
+  const box = /ORIGINAL BOX: INCLUDED/.test(p), bump = box ? 40 : 0, boxLine = box ? " Comes in the original box." : "";
   const title = bundle ? "Lot of office supplies" : dead ? "HP LaserJet Pro M404 Printer - For Parts, No Power" : "Fender Blues Junior Tube Guitar Amp";
   const site = local ? "facebook" : dead ? "ebay" : "reverb";
   const rank = local ? [{site: "facebook", price: 300, days: 3, why: "Fast local sale"}, {site: "craigslist", price: 290, days: 6, why: "Backup"}]
     : [{site, price: 380, days: 5, why: "Gear buyers pay more"}, {site: "ebay", price: 400, days: 7, why: "Wide reach"}, {site: "facebook", price: 300, days: 3, why: "Local cash"}, {site: "craigslist", price: 280, days: 8, why: "Backup"}];
   return {
-    title, ebay_title: title + " Tested", description: `${title}. Used, works well.\n\nIncludes power cord.${local ? "\n\nPickup in Springfield." : ""}`,
+    title, ebay_title: title + " Tested", description: `${title}. Used, works well.${boxLine}\n\nIncludes power cord.${local ? "\n\nPickup in Springfield." : ""}`,
     condition: dead ? "For parts / not working" : "Good", category: dead ? "Printers" : "Music gear", site, also: ["ebay"], why: "Music gear sells best there.",
-    price: 380, low: 320, high: 450, fast: 330, questions: ["Does reverb work?"], search: "Fender Blues Junior", basis: "Recent sold comps $320 to $450.",
+    price: 380 + bump, low: 320, high: 450, fast: 330, questions: ["Does reverb work?"], search: "Fender Blues Junior", basis: "Recent sold comps $320 to $450.",
     shippable: !local, ranking: rank, other: dead ? [{key: "bestbuy", why: "Free recycling if it won't sell", price: 0, gain: "Gone today"}] : [{key: "sweetwater", why: "Trade-in is quick", price: 250, gain: "sells in days"}],
     low_value: "", logistics: {dims: "14x9x16", lb: 22, box: "18x13x20", carrier: "UPS Ground", ship_cost: 35, pack: "Double box", fragile: true, freight: false, vehicle: "Car", people: 1, pickup_note: ""},
     auction: dead || local ? {recommend: false} : {recommend: true, why: "Vintage tube amps draw bidders.", start: 199, reserve: 0, days: 7, end: "Sunday 7-9 PM Central", expect: 420},
-    versions: Object.fromEntries(rank.map(r => [r.site, {title: `${title} (${r.site})`, price: r.price, description: `${r.site} version. ${title}.`}])),
+    versions: Object.fromEntries(rank.map(r => [r.site, {title: `${title} (${r.site})`, price: r.price + bump, description: `${r.site} version. ${title}.${boxLine}`}])),
     _images: n
   };
 }

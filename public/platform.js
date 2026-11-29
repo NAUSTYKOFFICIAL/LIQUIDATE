@@ -142,7 +142,7 @@ function makeDb(B, ctx){
   let outbox = LS.get(OUT, {});
   const server = new Map(), listeners = new Map(), memberL = new Set();
   const persist = () => { if (!LS.set(OUT, outbox)) window.dispatchEvent(new CustomEvent("liq-sync-error", {detail: {quota: true}})); status(); };
-  const base = path => server.has(path) ? server.get(path) : LS.get(cacheK(path), null);
+  const base = path => { const v = server.has(path) ? server.get(path) : LS.get(cacheK(path), null); return Array.isArray(v) ? v : null; };
   function view(path){
     const m = new Map((base(path) || []).map(d => [d.id, d.data]));
     for (const e of Object.values(outbox)) if (e.path === path) { if (e.op === "del") m.delete(e.id); else m.set(e.id, e.data); }
@@ -153,7 +153,7 @@ function makeDb(B, ctx){
   function emit(path, fromCache){ for (const l of listeners.get(path) || []) { try { l(snap(path, fromCache)); } catch (e) { console.error(e); } } }
   const fresh = new Set();
   async function refresh(path){
-    try { const docs = await B.docsList(hh, path); server.set(path, docs); LS.set(cacheK(path), docs); fresh.add(path); emit(path, false); }
+    try { const docs = await B.docsList(hh, path); if (!Array.isArray(docs)) throw new Error("bad list"); server.set(path, docs); LS.set(cacheK(path), docs); fresh.add(path); emit(path, false); }
     catch (e) { if (!isOffline(e)) console.warn("refresh failed", path, e); }
   }
   let flushing = false;

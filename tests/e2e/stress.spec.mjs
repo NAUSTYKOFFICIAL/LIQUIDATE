@@ -17,7 +17,7 @@ test("400 items load and stay smooth", async ({ page }) => {
   }, hh);
   const t0 = Date.now();
   await page.reload(); await expect(page.locator("#gate")).toBeHidden();
-  await go(page, "vPile");
+  await go(page, "vPile"); await page.click('#tabs [data-f="draft"]');
   await expect(page.locator("#list .item")).toHaveCount(80, {timeout: 20_000});
   const loadMs = Date.now() - t0;
   const t1 = Date.now();
@@ -35,6 +35,7 @@ test("rapid typing and status flips end in the right synced state", async ({ pag
   await go(page, "vShoot"); await page.setInputFiles("#cam", "tests/fixtures/p1.jpg");
   await page.click("#reviewBtn"); await page.click("#write");
   await expect(page.locator("#editor")).toBeVisible({timeout: 15_000});
+  await page.click('#statusBtns [data-s="sell"]');
   for (let i = 0; i < 40; i++) await page.fill("#price", String(100 + i));
   await page.click('#statusBtns [data-s="pending"]');
   await page.click('#statusBtns [data-s="posted"]');

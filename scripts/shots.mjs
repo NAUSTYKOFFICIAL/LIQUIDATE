@@ -1,0 +1,13 @@
+import { chromium, devices } from "@playwright/test";
+const b = await chromium.launch(); const ctx = await b.newContext({...devices["Pixel 7"]}); const page = await ctx.newPage();
+const B = "http://localhost:4173"; await fetch(B + "/mock/_reset", {method: "POST"});
+await page.goto(B + "/"); await page.click("#gUp"); await page.fill("#gEmail", "shot@example.com"); await page.fill("#gPw", "password123"); await page.click("#gGo");
+await page.fill("#gHh", "Sam's house"); await page.fill("#gMe", "Sam"); await page.click("#gNew"); await page.waitForSelector("#gate", {state: "hidden"});
+await page.waitForTimeout(800); await page.screenshot({path: "/mnt/project-files/liquidate-app/screens/1-shoot-start.png"});
+await page.click('#condRow [data-cond="New, sealed"]');
+await page.setInputFiles("#cam", "tests/fixtures/p1.jpg"); await page.waitForTimeout(600);
+await page.setInputFiles("#cam", "tests/fixtures/p2.jpg"); await page.waitForTimeout(4500);
+await page.screenshot({path: "/mnt/project-files/liquidate-app/screens/2-shoot-guided.png"});
+await page.evaluate(() => document.getElementById("condRow").scrollIntoView({block: "start"})); await page.waitForTimeout(300);
+await page.screenshot({path: "/mnt/project-files/liquidate-app/screens/3-shoot-buttons.png"});
+await b.close();

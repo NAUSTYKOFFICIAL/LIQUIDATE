@@ -1,6 +1,6 @@
 // Stress: big piles, rapid edits, a long shooting session, and the AI daily cap.
 import { test, expect } from "@playwright/test";
-import { mock, state, owner, go, closeEditor, watchErrors } from "./helpers.mjs";
+import { mock, state, owner, go, shoot, closeEditor, watchErrors } from "./helpers.mjs";
 
 test.beforeEach(async () => { await mock("/_reset"); });
 
@@ -68,8 +68,8 @@ test("daily AI cap stops cleanly", async ({ page }) => {
   await owner(page);
   await mock("/_ai", {limit: 1});
   await go(page, "vShoot");
-  await page.setInputFiles("#cam", "tests/fixtures/p1.jpg"); await page.click("#nextItem");
-  await page.setInputFiles("#cam", "tests/fixtures/p2.jpg");
+  await shoot(page, ["p1.jpg"]); await page.click("#nextItem");
+  await shoot(page, ["p2.jpg"]);
   await page.click("#reviewBtn"); await page.click("#write");
   await expect(page.locator("#toast")).toContainText("usage limit", {timeout: 15_000});
   await expect(page.locator("#shotCount")).toHaveText("1 photo saved, 1 item");

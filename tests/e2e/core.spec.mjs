@@ -269,3 +269,28 @@ test("guided camera walks each shot, retakes, skips, and sealed-new flows to the
   await expect(page.locator("#boxInc")).toBeChecked();
   expect(errs).toEqual([]);
 });
+
+test("insurance: rooms from the camera, AI replacement value, editable details, report and spreadsheet", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "ins");
+  await page.fill("#shotRoom", "Garage"); await page.locator("#shotRoom").blur();
+  await expect(page.locator("#toast")).toContainText("Room set: Garage");
+  await writeOne(page, ["p1.jpg"], false);
+  await page.locator("#dIns summary").click();
+  await expect(page.locator("#insRoom")).toHaveValue("Garage");
+  await expect(page.locator("#insRepl")).toHaveValue("699");
+  await expect(page.locator("#insBrand")).toHaveValue("Fender");
+  await page.fill("#insSerial", "SN-778899"); await page.fill("#insPaid", "549"); await page.fill("#insBought", "2021-06-15");
+  await closeEditor(page);
+  await expect.poll(async () => (await state()).docs.find(d => d.path === "items")?.data.ins?.serial).toBe("SN-778899");
+  await expect(page.locator("#list .item").first()).toContainText("new $699");
+  await page.selectOption("#roomFilter", "Garage");
+  await expect(page.locator("#list .item")).toHaveCount(1);
+  await page.click("#insBtn");
+  await expect(page.locator("#insReport")).toContainText("Garage");
+  await expect(page.locator("#insReport")).toContainText("SN-778899");
+  await expect(page.locator("#insReport")).toContainText("replacement value $699");
+  await page.click("#insClose");
+  await expect(page.locator("#insReport")).toHaveCount(0);
+  expect(errs).toEqual([]);
+});

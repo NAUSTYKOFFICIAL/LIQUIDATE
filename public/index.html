@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Liquidate: snap and sell</title>
+<meta name="description" content="Snap photos of used stuff, get listings written, and sell it fast.">
+<meta name="theme-color" content="#ff5a1f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Liquidate">
+<meta name="format-detection" content="telephone=no">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quick, blunt, garage-sale practical. One thumb, one job per screen.
+   IDEA: a manila hang tag and a sheet of neon price stickers, built as a phone app.
+   PICTURE: the Quick shot tag, big, with a sticker that becomes the price.
+   COLOUR and TYPE: white/ink fields, fluorescent orange sticker, safety yellow support, manila tag; Archivo 900 + Archivo.
+   LAYOUT: app shell: compact header, one view at a time (Shoot, Pile, Setup), bottom menu, items open as a full sheet. */
+:root{--bg:#f6f4f0;--surface:#ffffff;--ink:#141210;--mute:#6b645b;--line:#e6e1d9;--card:#f7f4ef;--tag:#f2e3c4;--tagInk:#3d2f17;--ok:#0f7a43}
+@media (prefers-color-scheme:dark){:root{--bg:#0f0e0d;--surface:#1a1917;--ink:#f3efe8;--mute:#a59d92;--line:#2c2925;--card:#22201d;--tag:#3a3122;--tagInk:#f2e3c4;--ok:#4fd18b}}
+@supports (color: light-dark(#000,#fff)){
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f4f0,#0f0e0d);--surface:light-dark(#ffffff,#1a1917);--ink:light-dark(#141210,#f3efe8);--mute:light-dark(#6b645b,#a59d92);
+--line:light-dark(#e6e1d9,#2c2925);--card:light-dark(#f7f4ef,#22201d);
+--tag:light-dark(#f2e3c4,#3a3122);--tagInk:light-dark(#3d2f17,#f2e3c4);
+--hot:#ff5a1f;--hotInk:#1a0a02;--yel:#ffd400;--ok:light-dark(#0f7a43,#4fd18b);
+--shadow:0 1px 2px #0000000f,0 6px 20px #0000000d}
+}
+:root{--hot:#ff5a1f;--hotInk:#1a0a02;--yel:#ffd400;--shadow:0 1px 2px #0000000f,0 6px 20px #0000000d;color-scheme:light dark}
+
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);padding:calc(10px + env(safe-area-inset-top)) max(4vw,16px) 8px}
+.top .in{max-width:680px;margin:0 auto}
+.brand{display:flex;align-items:center;gap:10px}
+.brand h1{font-weight:900;font-size:26px;line-height:1;margin:0;letter-spacing:-.02em}
+.dotlogo{width:26px;height:26px;border-radius:50%;background:var(--hot);transform:rotate(-12deg);display:grid;place-items:center;font-weight:900;font-size:14px;color:var(--hotInk)}
+.stats{display:flex;gap:6px;overflow-x:auto;margin-top:10px;scrollbar-width:none}
+.stats::-webkit-scrollbar{display:none}
+.stat{flex:none;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px;white-space:nowrap}
+.stat b{font-size:15px;margin-right:4px}
+.stat.hot{background:var(--hot);color:var(--hotInk);border-color:var(--hot)}
+main{max-width:680px;margin:0 auto;padding:8px max(4vw,16px) calc(96px + env(safe-area-inset-bottom))}
+.view[hidden]{display:none}
+h2{font-weight:800;font-size:22px;line-height:1.15;margin:22px 0 10px;text-wrap:balance}
+h3{font-size:17px;margin:0}
+.sub{color:var(--mute);margin:0 0 12px;font-size:15px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:var(--shadow)}
+/* capture tag */
+.tag{position:relative;display:block;background:var(--tag);color:var(--tagInk);border-radius:22px;padding:30px 112px 28px 66px;cursor:pointer;min-height:200px;overflow:hidden;box-shadow:var(--shadow);margin-top:6px}
+.tag::before{content:"";position:absolute;left:22px;top:50%;width:22px;height:22px;margin-top:-11px;border-radius:50%;background:var(--bg);box-shadow:inset 0 2px 4px #0003}
+.tag::after{content:"";position:absolute;left:0;top:50%;width:33px;height:2px;background:var(--tagInk);opacity:.35}
+.tag strong{display:block;font-weight:900;font-size:clamp(30px,8vw,38px);line-height:1.02}
+.tag span{display:block;margin-top:8px;font-size:15px;opacity:.85;max-width:30ch}
+.sticker{position:absolute;right:-6px;bottom:-8px;width:112px;height:112px;border-radius:50%;background:var(--hot);color:var(--hotInk);display:grid;place-items:center;font-weight:900;font-size:26px;transform:rotate(-12deg);box-shadow:0 6px 0 #0002}
+.sticker small{display:block;font-size:12px;font-weight:700;text-align:center}
+.tag input{position:absolute;width:1px;height:1px;opacity:0}
+.tag:focus-within{outline:3px solid var(--hot);outline-offset:3px}
+.tag:active{transform:scale(.99)}
+.shotbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+.shotinfo{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px 14px}
+.shotinfo b{display:block;font-size:17px}.shotinfo span{font-size:13px;color:var(--mute)}
+.shotbar button{min-height:64px;font-size:18px;padding:0 20px;border-radius:16px}
+.thumbs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 2px;scroll-snap-type:x mandatory}
+.thumbs img{flex:none;width:84px;height:84px;object-fit:cover;border-radius:12px;scroll-snap-align:start;border:1px solid var(--line)}
+label.f{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
+input[type=text],input[type=number],input[type=url],input[type=datetime-local],textarea,select{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;min-height:48px}
+textarea{min-height:170px;resize:vertical;line-height:1.45}
+input:focus,textarea:focus,select:focus,button:focus-visible,a.btn:focus-visible{outline:3px solid var(--hot);outline-offset:1px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+button,a.btn,label.btn{font:inherit;font-weight:700;font-size:16px;min-height:48px;border-radius:14px;padding:0 16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink);background:var(--surface);border:1.5px solid var(--line)}
+button:active,a.btn:active{transform:scale(.98)}
+button[disabled]{opacity:.5}
+.go{background:var(--hot);color:var(--hotInk);border-color:var(--hot);width:100%;font-size:18px;min-height:58px;font-weight:800}
+.yel{background:var(--yel);color:#1a1600;border-color:var(--yel)}
+.small{min-height:40px;font-size:14px;padding:0 12px;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.why{color:var(--mute);font-size:14px;margin:6px 0 0}
+.note{font-size:13px;color:var(--mute);margin-top:8px}
+.price{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+.price .big{flex:1 1 140px}
+.price input{font-size:30px;font-weight:900;padding:6px 12px}
+.range{font-size:13px;color:var(--mute)}
+.qs{background:color-mix(in srgb,var(--yel) 22%,var(--surface));border-radius:12px;padding:10px 14px;margin-top:14px;font-size:15px}
+.qs ul{margin:4px 0 0;padding-left:18px}
+.posts{display:grid;gap:10px;margin-top:14px}
+.post{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.post a.btn{justify-content:flex-start}
+.post.main a.btn{background:var(--hot);color:var(--hotInk);border-color:var(--hot);min-height:58px;font-size:17px;font-weight:800}
+.pinfo{grid-column:1/-1;font-size:13px;color:var(--mute);margin:-4px 2px 4px}
+.done{color:var(--ok);font-weight:800;font-size:14px;white-space:nowrap}
+.seg{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px}
+.seg::-webkit-scrollbar{display:none}
+.seg button{flex:none;min-height:40px;font-size:14px;border-radius:999px;padding:0 14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg .ct{font-weight:800;margin-left:2px;opacity:.7}
+.list{display:grid;gap:10px;margin-top:12px}
+.item{display:grid;grid-template-columns:68px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:10px;cursor:pointer;text-align:left;width:100%;font-weight:400;min-height:88px;box-shadow:var(--shadow)}
+.item img,.item .ph{width:68px;height:68px;border-radius:12px;object-fit:cover;background:var(--tag)}
+.item .t{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .m{font-size:13px;color:var(--mute)}
+.item .p{font-weight:900;font-size:18px;white-space:nowrap}
+.item.sel{outline:3px solid var(--hot)}
+.glance{display:block;font-size:12px;color:var(--mute);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tg{display:inline-block;background:var(--hot);color:var(--hotInk);font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;margin-right:4px}
+.empty{color:var(--mute);padding:28px 18px;text-align:center;border:1.5px dashed var(--line);border-radius:18px}
+.busy{display:flex;align-items:center;gap:12px;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:14px;margin-top:12px}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--hot);animation:p 1s ease-in-out infinite}
+@keyframes p{50%{transform:scale(.5);opacity:.5}}
+.toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:600;max-width:92vw;z-index:30;box-shadow:0 8px 24px #0004}
+.modal{position:fixed;inset:0;background:#0007;display:grid;place-items:center;z-index:40;padding:16px}
+.modal>div{background:var(--surface);border-radius:20px;padding:20px;max-width:420px;width:100%;max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+@supports not (height:100dvh){.modal>div{max-height:calc(100vh - 32px)}}
+.grp{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:12px;margin-top:10px;box-shadow:var(--shadow)}
+.gh{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:8px}
+.gh b{font-size:17px}.gh span{font-size:13px;color:var(--mute);white-space:nowrap}
+.grp figure{flex:none;margin:0;width:96px;scroll-snap-align:start}
+.grp figure img{width:96px;height:96px}
+.grp select{min-height:36px;padding:4px 6px;font-size:13px;margin-top:4px;border-radius:8px}
+details.more{margin-top:12px;border:1px solid var(--line);border-radius:16px;padding:0 14px;background:var(--surface)}
+details.more>summary{cursor:pointer;font-weight:700;min-height:52px;display:flex;align-items:center;list-style:none}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::after{content:"+";margin-left:auto;font-size:22px;font-weight:400}
+details.more[open]>summary::after{content:"–"}
+details.more[open]{padding-bottom:14px}
+.grp details.more{background:var(--card);margin-top:8px}
+.nudge{background:color-mix(in srgb,var(--yel) 35%,var(--surface));border-radius:16px;padding:12px 14px;margin-top:12px}
+.auc{background:var(--hot);color:var(--hotInk);border-radius:16px;padding:14px;margin-top:12px}
+.auc b{font-size:17px;display:block}.auc dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:8px 0 0}.auc dt{font-weight:800}.auc dd{margin:0}
+.replies{display:grid;gap:8px}
+.reply{display:block;text-align:left;font-weight:400;min-height:0;padding:10px 12px;width:100%}
+.reply b{display:block;font-size:14px}.reply span{font-size:14px;color:var(--mute)}
+.nt{width:100%;border-collapse:collapse;margin-top:8px}
+.nt td{padding:3px 0;border-bottom:1px solid var(--line)}
+.nt td:last-child{width:52px;text-align:right}
+.nt input{border:0;background:transparent;padding:8px 2px;min-height:44px}
+.nt button{min-height:40px;width:44px;padding:0;font-size:18px}
+.bundlebar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}.bundlebar span{font-size:14px;color:var(--mute)}
+/* item sheet */
+.sheet{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
+.sheetbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) max(4vw,12px) 8px;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.sheetbar button{min-height:44px}
+.sheetbar .st{flex:1;font-weight:800;text-align:center}
+.sheet .in{max-width:680px;margin:0 auto;padding:6px max(4vw,16px) calc(40px + env(safe-area-inset-bottom))}
+/* bottom menu */
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--surface);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.nav button{flex-direction:column;gap:2px;border:0;background:none;min-height:56px;font-size:12px;font-weight:700;color:var(--mute);border-radius:12px;position:relative}
+.nav button svg{width:24px;height:24px}
+.nav button[aria-current=page]{color:var(--ink);background:var(--card)}
+.nav .badge{position:absolute;top:6px;left:calc(50% + 8px);background:var(--hot);color:var(--hotInk);font-size:11px;border-radius:999px;padding:0 6px;font-weight:800}
+/* setup */
+.prog{height:10px;border-radius:999px;background:var(--line);overflow:hidden;margin:8px 0 4px}
+.prog i{display:block;height:100%;background:var(--ok);border-radius:999px;transition:width .3s}
+.steps{display:grid;gap:10px;margin-top:12px}
+.step{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:var(--shadow)}
+.step.ok{border-color:color-mix(in srgb,var(--ok) 50%,var(--line))}
+.step .sh{display:flex;gap:12px;align-items:flex-start}
+.check{flex:none;width:32px;height:32px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-weight:900;background:var(--surface);min-height:0;padding:0;font-size:16px;color:var(--ok)}
+.step.ok .check{background:var(--ok);border-color:var(--ok);color:#fff}
+.step ol{margin:8px 0 0;padding-left:20px;font-size:15px}
+.step ol li{margin:3px 0}
+.step .chips{margin-top:10px}
+.banner{display:flex;gap:10px;align-items:center;background:var(--surface);border:1.5px solid var(--hot);border-radius:16px;padding:10px 14px;margin-top:12px;cursor:pointer;width:100%;text-align:left;font-weight:600;min-height:56px}
+.banner b{color:var(--hot)}
+.qrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:4px}
+.qrow a.btn{min-height:44px;font-size:13px;padding:0 4px}
+code{background:var(--card);border-radius:6px;padding:2px 6px;font-size:14px;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){.dot{animation:none}.prog i{transition:none}}
+#review,#editor h2{scroll-margin-top:120px}
+.oth{border:1.5px dashed var(--hot);border-radius:16px;padding:12px 14px;margin-top:10px;background:var(--surface)}
+.oth b{font-size:16px}.oth .gain{color:var(--ok);font-weight:800;margin-left:6px;font-size:14px}
+.ntbl{width:100%;border-collapse:collapse;font-size:14px}.ntbl td,.ntbl th{padding:6px 4px;text-align:right;border-bottom:1px solid var(--line,#e5e0d6)}.ntbl td:first-child,.ntbl th:first-child{text-align:left}.ntbl b{color:var(--ok)}
+.refbar{margin-top:10px;font-size:13px;color:var(--mute)}.refbar label{display:block;margin-bottom:4px}.refbar select{width:100%;min-height:40px;font-size:15px}
+.who{display:flex;gap:6px;align-items:center;margin-top:8px}
+.who select{flex:1;min-height:38px;padding:6px 10px;font-size:15px;font-weight:700;border-radius:12px}
+.who .hh{font-size:13px;color:var(--muted);white-space:nowrap}
+.ppl{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.rev{border:2px solid var(--hot);border-radius:16px;padding:12px 14px;margin:10px 0;background:var(--surface)}
+.rev b{font-size:16px}.rev .chips{margin-top:10px}
+.qr{display:block;margin:10px auto;width:220px;height:220px;background:#fff;padding:8px;border-radius:12px}
+.qrtabs{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.notebar{display:flex;gap:6px;margin-top:0}.notebar input{flex:1;min-width:0}.shotbar .notebar button{min-height:48px;min-width:52px;padding:0 12px;font-size:18px}
+.mic.on{background:var(--hot);color:#fff}
+.pick{border:1.5px solid var(--line,#e5e0d6);border-radius:16px;padding:12px 14px;margin-top:12px;background:var(--surface)}
+.pick .row{margin-top:6px}
+.scan{margin-top:8px;padding:10px 12px;border-radius:12px;font-size:14px}
+.scan.bad{background:#fde3dc;color:#8a1c00}.scan.warn{background:#fff3cd;color:#6b4e00}.scan.ok{background:#e1f3e6;color:#145c2a}
+.rep table{width:100%;border-collapse:collapse;font-size:14px}.rep td{padding:5px 2px;border-bottom:1px solid var(--line,#e5e0d6)}.rep td:last-child{text-align:right;font-weight:700}
+[hidden]{display:none!important}
+
+/* standalone app additions */
+body:not(.ready) > header, body:not(.ready) > main, body:not(.ready) > nav{visibility:hidden}
+.gate{position:fixed;inset:0;z-index:50;background:var(--bg);overflow-y:auto;padding:calc(24px + env(safe-area-inset-top)) max(5vw,18px) calc(24px + env(safe-area-inset-bottom))}
+.gate .in{max-width:460px;margin:0 auto}
+.gate .brand{margin:6px 0 18px}
+input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;min-height:48px}
+.gmsg{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--card);font-size:15px}
+.gmsg.bad{background:color-mix(in srgb,var(--hot) 16%,var(--surface));color:var(--ink)}
+.code{font-family:ui-monospace,Menlo,monospace;font-size:20px;letter-spacing:.12em;background:var(--card);padding:2px 8px;border-radius:8px}
+.mrow{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
+.splash{display:grid;place-items:center;min-height:60vh;color:var(--mute)}
+@media (min-width:700px){.gate{padding-top:8vh}}
+</style>
+</head>
+<body>
+<section class="gate" id="gate"><div class="in"><div class="brand"><div class="dotlogo">$</div><h1>Liquidate</h1></div><div id="gateBody"><div class="splash">Loading…</div></div></div></section>
+<header class="top"><div class="in">
+  <div class="brand"><div class="dotlogo">$</div><h1>Liquidate</h1></div>
+  <div class="who" id="whoBar" hidden><select id="who" aria-label="Whose items"></select><span class="hh" id="hhTot"></span></div>
+  <div class="stats" id="stats"></div>
+</div></header>
+
+<main>
+<section class="view" id="vShoot">
+  <button class="banner" id="updBanner" hidden><span><b>New version ready.</b> Tap to update.</span></button>
+  <button class="banner" id="joinBanner" hidden></button>
+  <button class="banner" id="setupBanner" hidden></button>
+  <label class="tag" id="capture">
+    <input id="cam" type="file" accept="image/*" capture="environment">
+    <strong>Quick shot</strong>
+    <span id="shotSub">Walk the pile and shoot. Tap Next item between things. Review and post later.</span>
+    <div class="sticker"><div>$?<small>tap</small></div></div>
+  </label>
+  <div class="refbar"><label for="refObj">For accurate box size, include in one shot per item:</label>
+    <select id="refObj"><option value="">Nothing (AI guesses size)</option><option value="card">A credit card</option><option value="paper">A sheet of printer paper</option><option value="bill">A dollar bill</option><option value="can">A soda can</option><option value="phone">My phone</option></select></div>
+  <div id="shotBar" class="shotbar" hidden>
+    <div class="shotinfo"><b id="shotNow">Item 1</b><span id="shotCount"></span></div>
+    <button class="yel" id="nextItem">Next item ›</button>
+    <div class="notebar" style="flex-basis:100%"><input type="text" id="shotNote" placeholder="Note for this item. Tap the mic to talk." aria-label="Note for this item"><button class="small mic" id="micBtn" aria-label="Talk a note" hidden>🎤</button></div>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <label class="btn" id="libBtn"><input id="file" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0">From library</label>
+    <button class="go" id="reviewBtn" style="min-height:48px;font-size:16px" disabled>Review</button>
+  </div>
+  <div class="busy" id="busy" hidden><div class="dot"></div><div id="busyTxt">Working…</div></div>
+  <p class="note" id="aiNote" hidden></p>
+
+  <section id="review" hidden>
+    <h2 id="groupHead">Items to list</h2>
+    <p class="sub">Check each item's photos. Use the menu under a photo to move it.</p>
+    <div id="groups"></div>
+    <details class="more"><summary>More options</summary>
+      <label class="f" for="hint">Notes for every item</label>
+      <input type="text" id="hint" placeholder="e.g. Smoke-free home. All untested unless noted.">
+      <button class="small" id="aiSort" style="margin-top:10px">Let AI re-sort photos into items</button>
+    </details>
+    <div style="height:12px"></div>
+    <button class="go" id="write">Write all listings</button>
+    <button class="small" id="reviewClose" style="width:100%;margin-top:8px">Keep shooting, review later</button>
+  </section>
+</section>
+
+<section class="view" id="vPile" hidden>
+  <h2 style="margin-top:8px">Your pile</h2>
+  <div class="seg" id="tabs">
+    <button data-f="review" aria-pressed="false" hidden>Needs OK</button>
+    <button data-f="draft" aria-pressed="true">To post</button>
+    <button data-f="posted" aria-pressed="false">Listed</button>
+    <button data-f="pending" aria-pressed="false">Buyer coming</button>
+    <button data-f="sold" aria-pressed="false">Sold</button>
+    <button data-f="free" aria-pressed="false">Free pile</button>
+  </div>
+  <div class="chips" style="margin:6px 0 0"><button class="small" id="repBtn">Weekly report</button></div>
+  <div class="bundlebar" id="bundleBar"></div>
+  <div class="list" id="list"></div>
+  <p class="note" id="syncNote"></p>
+</section>
+
+<section class="view" id="vSetup" hidden>
+  <h2 style="margin-top:8px">Set up your accounts</h2>
+  <p class="sub">About 15 minutes, once. You sign in inside each official app or site. This app never sees or stores your selling-site passwords.</p>
+  <div class="card" style="margin-bottom:10px" id="acctBox"></div>
+  <div class="card" style="margin-bottom:10px"><h3>Your area</h3><p class="why" style="margin-top:2px">Used for pickup lines, local prices and nearby donation spots.</p>
+    <label class="f" for="aCity">Town for pickup</label><input type="text" id="aCity" placeholder="e.g. Springfield, TX">
+    <label class="f" for="aMetro">Metro area</label><input type="text" id="aMetro" placeholder="e.g. Dallas-Fort Worth">
+    <label class="f" for="aCl">Craigslist area code (optional)</label><input type="text" id="aCl" placeholder="e.g. dal for Dallas. Leave blank to pick on Craigslist.">
+  </div>
+  <div class="card" style="margin-bottom:10px"><h3>Backups</h3><p class="why" style="margin-top:2px">So nothing is lost if this phone is wiped, lost or swapped.</p>
+    <p class="note" id="cloudNote" style="margin:6px 0">Checking photo backup…</p>
+    <div class="chips"><button class="small" id="cloudGo" hidden>Back up photos now</button><button class="small" id="sheetGo">Download inventory spreadsheet</button></div>
+    <p class="note" id="sheetNote" style="margin-top:6px">A dated spreadsheet file you can open in Google Sheets or Excel.</p>
+  </div>
+  <div class="card" style="margin-bottom:10px"><h3>Pickup address</h3><p class="why" style="margin-top:2px">Kept on this phone only. Sent to a buyer only after they confirm a pickup time.</p>
+    <input type="text" id="homeAddr" placeholder="Street address, or leave blank" autocomplete="street-address">
+  </div>
+  <div class="card" style="margin-bottom:10px"><h3>Get paid at pickup</h3><p class="why" style="margin-top:2px">Optional. Adds a pay QR to each item so buyers scan and pay the exact price.</p>
+    <label class="f" for="aVenmo">Venmo username</label><input type="text" id="aVenmo" placeholder="e.g. Jane-Doe-12" autocomplete="off">
+    <label class="f" for="aCash">Cash App $cashtag</label><input type="text" id="aCash" placeholder="e.g. janedoe" autocomplete="off">
+    <label class="f" for="aPp">PayPal.me name</label><input type="text" id="aPp" placeholder="e.g. janedoe" autocomplete="off">
+  </div>
+  <div class="card" style="margin-bottom:10px" id="famCard"><h3>Family</h3><p class="why" style="margin-top:2px" id="famWhy">Family makes their own account and asks to join with your code. You approve them, then approve their items before they post.</p>
+    <div id="meNameWrap" hidden><label class="f" for="meName">Your name</label><input type="text" id="meName" maxlength="20" placeholder="So the owner knows whose items these are"></div>
+    <div id="hhBox"></div>
+  </div>
+  <div class="card" style="margin-bottom:10px"><h3>People</h3><p class="why" style="margin-top:2px">Each person gets their own items, money and tabs. Site accounts and setup stay shared.</p>
+    <div class="ppl" id="ppl"></div>
+    <div class="row"><input type="text" id="pName" placeholder="Add a name, e.g. Sam" maxlength="20"><button class="small" id="pAdd">Add</button></div>
+  </div>
+  <div class="card"><b id="setupCount">0 of 0 done</b><div class="prog"><i id="setupBar" style="width:0"></i></div><span class="why" id="setupHint"></span></div>
+  <div class="steps" id="steps"></div>
+  <h2>Sell pages</h2>
+  <div class="qrow" id="quick"></div>
+</section>
+</main>
+
+<nav class="nav" aria-label="Main menu">
+  <button data-v="vShoot" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Shoot<span class="badge" id="bShoot" hidden></span></button>
+  <button data-v="vPile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Pile<span class="badge" id="bPile" hidden></span></button>
+  <button data-v="vSetup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Setup<span class="badge" id="bSetup" hidden></span></button>
+</nav>
+
+<section class="sheet" id="editor" hidden>
+  <div class="sheetbar"><button class="small" id="back">‹ Back</button><span class="st" id="edHead">Ready to post</span><span style="width:76px"></span></div>
+  <div class="in">
+    <div class="rev" id="revBox" hidden></div>
+    <div class="auc" id="auc" hidden></div>
+    <div class="nudge" id="nudge" hidden></div>
+    <label class="f" for="title">Title</label>
+    <input type="text" id="title" maxlength="120">
+    <p class="note" id="titleNote"></p>
+    <div class="price">
+      <div class="big"><label class="f" for="price">Price ($)</label><input type="number" id="price" inputmode="decimal" min="0"></div>
+      <div><span class="range" id="range"></span></div>
+    </div>
+    <div class="chips" id="priceChips"></div>
+    <label class="f" for="desc">Description</label>
+    <textarea id="desc"></textarea>
+    <p class="why" id="why"></p>
+
+    <div class="chips" id="phFix" style="margin-top:12px" hidden><button class="small" id="brighten">Brighten and clean up photos</button><button class="small" id="unbright" hidden>Undo cleanup</button></div>
+    <button class="yel" id="savePh" style="width:100%;margin-top:14px" hidden></button>
+    <h2>Post it</h2>
+    <div class="posts" id="posts"></div>
+    <div id="others" hidden></div>
+
+    <details class="more" id="dNotes"><summary>Notes and market price</summary>
+      <p class="why">Facts the photos can't show. They change the price and the description.</p>
+      <label class="btn small yel" style="position:relative;margin-bottom:8px">Scan label, barcode or serial plate<input id="scanLbl" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label>
+      <p class="why" id="scanNote" style="margin-top:0">Shoot the model sticker, barcode or serial plate up close. I'll read the exact model and add it to the notes.</p>
+      <table class="nt"><tbody id="noteRows"></tbody></table>
+      <div class="chips" id="noteChips">
+        <button class="small" data-n="Missing: ">+ Missing part</button><button class="small" data-n="Damage: ">+ Damage</button><button class="small" data-n="Tested working">+ Works</button><button class="small" data-n="Untested">+ Untested</button><button class="small" data-n="Doesn't power on">+ No power</button><button class="small" data-n="Includes: ">+ Includes</button><button class="small" data-n="">+ Other</button>
+      </div>
+      <label class="f" for="soldPaste">Paste recent sold prices (optional)</label>
+      <textarea id="soldPaste" style="min-height:90px" placeholder="Tap Check sold prices, copy a few sold listings, paste here. Messy text is fine."></textarea>
+      <div class="chips">
+        <a class="btn small" id="comps" target="_blank" rel="noopener">Check sold prices</a>
+        <a class="btn small" id="compsFb" target="_blank" rel="noopener">Local Marketplace prices</a><a class="btn small" id="compsRv" target="_blank" rel="noopener" hidden>Reverb sold prices</a>
+      </div>
+      <div class="qs" id="qs" hidden></div>
+      <div style="height:10px"></div>
+      <button class="go" id="rewrite">Update price and description</button>
+      <p class="why" id="basis"></p>
+    </details>
+    <details class="more"><summary>Delivery, site and condition</summary>
+      <div id="ownWrap" hidden><label class="f" for="own">Whose item</label><select id="own"></select></div>
+      <label class="f" for="ship">Delivery</label>
+      <select id="ship"><option value="local">Local pickup only</option><option value="ship">Will ship</option></select>
+      <label class="f" for="site">Best place to sell it</label>
+      <select id="site"></select>
+      <div class="row">
+        <div><label class="f" for="cond">Condition</label>
+          <select id="cond"><option>New</option><option>Like new</option><option>Good</option><option>Fair</option><option>For parts / not working</option></select></div>
+        <div><label class="f" for="cat">Category</label><input type="text" id="cat"></div>
+      </div>
+    </details>
+    <details class="more" id="dLogi"><summary id="logiSum">Shipping, fees and pickup</summary>
+      <div id="logiShip">
+        <label class="f" for="lDims">Item size, measured (inches, optional)</label><input type="text" id="lDims" placeholder="L x W x H from a tape measure, e.g. 16x9x10">
+        <div class="chips" style="margin-top:8px"><label class="btn small yel" style="position:relative">Size it from a photo<input id="lCam" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label></div>
+        <p class="why" style="margin-top:4px" id="refHint">For a better guess, put a credit card or a sheet of printer paper next to the item, and shoot from the front at a slight angle.</p>
+        <div class="row">
+          <div><label class="f" for="lLb">Weight packed (lb)</label><input type="number" id="lLb" inputmode="decimal" min="0"></div>
+          <div><label class="f" for="lBox">Box (inches)</label><input type="text" id="lBox" placeholder="18x14x10"></div>
+        </div>
+        <div class="row">
+          <div><label class="f" for="lCost">Label cost ($)</label><input type="number" id="lCost" inputmode="decimal" min="0"></div>
+          <div><label class="f" for="payer">Who pays shipping</label><select id="payer"><option value="buyer">Buyer pays</option><option value="seller">I pay</option></select></div>
+        </div>
+        <label class="f" for="lCarrier">How to ship</label><input type="text" id="lCarrier" placeholder="e.g. USPS Ground Advantage, eBay label">
+        <label class="f" for="lPack">Packing notes</label><input type="text" id="lPack" placeholder="e.g. Fragile, double box">
+        <div class="chips" style="margin-top:8px"><a class="btn small" href="https://www.pirateship.com/" target="_blank" rel="noopener">Cheap labels (Pirate Ship)</a><a class="btn small" href="https://postcalc.usps.com/" target="_blank" rel="noopener">USPS price check</a><a class="btn small" href="https://www.ups.com/ship/guided/origin" target="_blank" rel="noopener">UPS price check</a></div>
+        <label class="f" for="lAddr">Buyer's address, for a Pirate Ship label</label>
+        <textarea id="lAddr" style="min-height:76px" placeholder="Only for sales where the site doesn't give you a label (Craigslist, Facebook local, direct). Paste name, street, City ST ZIP."></textarea>
+        <div class="chips" style="margin-top:8px"><button class="small" id="psFile">Make Pirate Ship file</button></div>
+      </div>
+      <div class="row">
+        <div><label class="f" for="lVeh">Pickup needs</label><select id="lVeh"><option>Car</option><option>SUV</option><option>Truck or van</option></select></div>
+        <div><label class="f" for="lPeople">To carry</label><select id="lPeople"><option value="1">1 person</option><option value="2">2 people</option></select></div>
+      </div>
+      <label class="f" for="lPnote">Pickup note</label><input type="text" id="lPnote" placeholder="e.g. Legs unscrew, bring straps">
+      <h3 style="margin:14px 0 4px">What you keep</h3>
+      <div id="netTbl"></div>
+      <p class="why" id="netWhy">Fees are estimates: eBay about 13.25% + $0.40, Reverb about 8.2% + $0.49, Facebook and Craigslist local are free.</p>
+      <button class="small" id="logiAI" style="margin-top:8px">Estimate size and shipping with AI</button>
+      <p class="why">Want real measurements? A measuring app (Google Measure on Android, Measure on iPhone) can measure with your phone camera. Type the result into Item size.</p>
+    </details>
+    <details class="more"><summary>Quick replies to buyers</summary>
+      <p class="why">Tap to copy, then paste into the buyer's message.</p>
+      <div class="row"><div><label class="f" for="floor">Lowest I'll take ($)</label><input type="number" id="floor" inputmode="decimal" min="0"></div><div></div></div>
+      <label class="f" for="buyerMsg">Check a buyer message</label>
+      <textarea id="buyerMsg" style="min-height:70px" placeholder="Paste what the buyer wrote. I'll flag scams and lowballs."></textarea>
+      <button class="small" id="chkMsg" style="margin-top:6px">Check it</button>
+      <div id="chkOut"></div>
+      <div id="replies" class="replies"></div>
+    </details>
+    <div class="pick" id="pickBox" hidden>
+      <h3 style="margin:0">Pickup</h3>
+      <label class="f" for="pkName">Buyer</label><input type="text" id="pkName" placeholder="Name">
+      <label class="f" for="pkAt">When</label><input type="datetime-local" id="pkAt" style="width:100%;min-width:0;box-sizing:border-box">
+      <label class="f" for="pkSpot">Where</label><select id="pkSpot"><option value="home">My pickup address</option><option value="public">A public spot</option></select>
+      <input type="text" id="pkPublic" placeholder="e.g. Police station safe-exchange lot" hidden style="margin-top:6px">
+      <div class="chips" style="margin-top:8px"><button class="small" id="pkPropose">Copy: confirm time</button><button class="small yel" id="pkConfirm">Buyer confirmed</button></div>
+      <div id="pkAfter" hidden><div class="chips"><button class="small go" id="pkAddr" style="width:auto">Copy: address</button><a class="btn small" id="pkCal" target="_blank" rel="noopener">Add to calendar</a></div></div>
+      <p class="why" id="pkWhy">Your address is only shared after the buyer confirms a time.</p>
+    </div>
+    <div class="chips" id="statusBtns" style="margin-top:18px"></div>
+  </div>
+</section>
+<div class="modal" id="modal" hidden><div id="modalBody"></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="platform.js"></script>
+</body>
+</html>

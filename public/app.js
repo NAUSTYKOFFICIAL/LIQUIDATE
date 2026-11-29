@@ -1,0 +1,1283 @@
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = n => (n || n === 0) && !isNaN(n) ? "$" + Math.round(Number(n)).toLocaleString() : "";
+const DAY = 86400000;
+const LIVE = false;
+const REFS = {card: "a credit card (3.37 x 2.13 in)", paper: "a sheet of letter printer paper (8.5 x 11 in)", bill: "a US dollar bill (6.14 x 2.61 in)", can: "a 12 oz soda can (4.83 in tall, 2.6 in wide)", phone: "a smartphone (about 6.3 x 3 in)"};
+let REF = ""; try { REF = localStorage.getItem("liq-ref") || ""; } catch {}
+const refTxt = () => REF && REFS[REF] ? `SIZE REFERENCE: the seller put ${REFS[REF]} in at least one photo of each item. Find it and use it to scale the item's real size and the box size. Don't mention it in the listing.` : "";
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const BROWSER = IOS ? "Safari" : "Chrome";
+const PL = window.LiqPlatform || {mode: "local", ctx: {}};
+let hhMembers = [], seenPending = null, syncState = {pending: 0, online: navigator.onLine};
+let ROLE = "solo", MEM = {}, famItems = {}, ownRemote = null, dbRef = null, myUid = null, myName = "";
+let PEOPLE = [], me = "";
+try { PEOPLE = JSON.parse(localStorage.getItem("liq-people") || "[]"); me = localStorage.getItem("liq-me") || ""; } catch {}
+const NAMES = () => { const m = [...new Set(Object.values(MEM).filter(Boolean))]; return m.length ? [...new Set([...(PEOPLE.length ? PEOPLE : ["Me"]), ...m])] : PEOPLE; };
+const ownerOf = x => x._fam ? (MEM[x._fam] || "Family member") : PEOPLE.includes(x.who) ? x.who : (PEOPLE[0] || (Object.keys(MEM).length ? "Me" : ""));
+const mine = () => ROLE === "member" || NAMES().length < 2 && !PEOPLE.length || me === "*" ? items : items.filter(x => ownerOf(x) === me);
+const inReview = x => x.status === "review" || x.status === "changes";
+const newWho = () => PEOPLE.length ? (me === "*" || !PEOPLE.includes(me) ? PEOPLE[0] : me) : undefined;
+let A = {city: "", metro: "", cl: ""};
+try { A = {...A, ...JSON.parse(localStorage.getItem("liq-area") || "{}")}; } catch {}
+const town = () => (A.city || "").split(",")[0].trim() || "my area";
+const near = q => `https://www.google.com/maps/search/${encodeURIComponent(q + " near " + (A.city || ""))}`;
+const SITES = {
+  ebay:{name:"eBay", url:"https://www.ebay.com/sl/prelist/suggest", local:false},
+  reverb:{name:"Reverb", url:"https://reverb.com/my/selling/listings/new", local:false},
+  facebook:{name:"Facebook Marketplace", short:"Facebook", url:"https://www.facebook.com/marketplace/create/item", local:true},
+  craigslist:{name:"Craigslist", short:"Craigslist", get url(){ return A.cl ? `https://post.craigslist.org/c/${encodeURIComponent(A.cl.trim().toLowerCase())}` : "https://post.craigslist.org/"; }, local:true}
+};
+const OTHER = {
+  offerup:{n:"OfferUp", u:"https://offerup.com", app:"com offerup"},
+  mercari:{n:"Mercari", u:"https://www.mercari.com"},
+  poshmark:{n:"Poshmark", u:"https://poshmark.com"},
+  depop:{n:"Depop", u:"https://www.depop.com"},
+  etsy:{n:"Etsy (vintage)", u:"https://www.etsy.com/sell"},
+  discogs:{n:"Discogs", u:"https://www.discogs.com"},
+  swappa:{n:"Swappa", u:"https://swappa.com"},
+  backmarket:{n:"Back Market trade-in", u:"https://www.backmarket.com"},
+  decluttr:{n:"Decluttr", u:"https://www.decluttr.com"},
+  chairish:{n:"Chairish", u:"https://www.chairish.com"},
+  aptdeco:{n:"AptDeco", u:"https://www.aptdeco.com"},
+  kaiyo:{n:"Kaiyo", u:"https://kaiyo.com"},
+  firstdibs:{n:"1stDibs", u:"https://www.1stdibs.com"},
+  nextdoor:{n:"Nextdoor", u:"https://nextdoor.com"},
+  fbgroups:{n:"Facebook buy/sell groups", u:"https://www.facebook.com/groups/discover"},
+  sweetwater:{n:"Sweetwater Gear Exchange", u:"https://www.sweetwater.com/used/"},
+  guitarcenter:{n:"Guitar Center trade-in", u:"https://www.guitarcenter.com"},
+  officebuyers:{n:"Local office furniture buyers", get u(){ return near("used office furniture buyers"); }},
+  ewaste:{n:"Electronics recycling / parts buyers", get u(){ return near("electronics recycling"); }, give:1},
+  donate:{n:"Donation drop-off", get u(){ return near("donation center"); }, give:1},
+  habitat:{get n(){ return /dallas/i.test(A.metro + A.city) ? "Dallas Habitat ReStore (free pickup)" : "Habitat ReStore"; }, get u(){ return /dallas/i.test(A.metro + A.city) ? "https://dallasareahabitat.org" : "https://www.habitat.org/restores"; }, give:1, tip:"Takes furniture, appliances, tools and building materials, with a tax receipt. Many ReStores pick up free."},
+  salvation:{n:"Salvation Army free pickup", u:"https://satruck.org", give:1, tip:"Schedule online for furniture and household goods."},
+  vva:{n:"Vietnam Veterans of America pickup", u:"https://pickupplease.org", give:1, tip:"Porch pickup for clothes and small household items. Check that they cover Springfield."},
+  goodwill:{n:"Goodwill drop-off", get u(){ return near("Goodwill donation"); }, give:1, tip:"Drive-up drop-off, ask for a receipt."},
+  bestbuy:{n:"Best Buy recycling (free)", u:"https://www.bestbuy.com/ecycle", give:1, tip:"Free for printers, scanners, ink and toner. Up to 3 per household per day."},
+  staples:{n:"Staples ink and toner rewards", u:"https://www.staples.com/sbd/cre/noheader/sustainability-center/recycling-services/electronics", give:1, tip:"Earn store credit for empty or extra cartridges. Printers cost $9.99 to recycle here, so take those to Best Buy."},
+  buynothing:{n:"Buy Nothing group", u:"https://buynothingproject.org", give:1, tip:"Neighbors pick up free stuff fast. Great for office supplies and odds and ends."},
+  schools:{n:"Local schools and churches", get u(){ return near("schools"); }, give:1, tip:"Teachers and churches often want paper, binders, toner and office supplies. Call first."}
+};
+$("site").innerHTML = Object.entries(SITES).map(([k,s]) => `<option value="${k}">${esc(s.name)}</option>`).join("");
+function renderQuick(){ $("quick").innerHTML = [["ebay","eBay"],["reverb","Reverb"],["facebook","Facebook"],["craigslist","Craigslist"]].map(([k,l]) => `<a class="btn" href="${SITES[k].url}" target="_blank" rel="noopener">${l}</a>`).join(""); } renderQuick();
+
+let items = [], filter = "draft", cur = null, photoMem = {}, sample = null, store = null, imgMax = 4, imgLimit = 0, dl = null, lastSite = null;
+let tray = [], meta = {}, curN = 1, groups = [], bundling = false, picked = new Set();
+
+/* ---------- photo storage on this phone (IndexedDB) ---------- */
+let idbP = null;
+function idb(){
+  if (!idbP) idbP = new Promise(res => {
+    try {
+      const r = indexedDB.open("liquidate", 1);
+      r.onupgradeneeded = () => { r.result.createObjectStore("photos", {keyPath: "id"}); r.result.createObjectStore("kv"); };
+      r.onsuccess = () => res(r.result); r.onerror = () => res(null);
+    } catch { res(null); }
+  });
+  return idbP;
+}
+async function tx(storeName, mode, fn){
+  const d = await idb(); if (!d) return null;
+  return new Promise(res => { try { const t = d.transaction(storeName, mode), s = t.objectStore(storeName); const out = fn(s); t.oncomplete = () => res(out?.result ?? true); t.onerror = () => res(null); } catch { res(null); } });
+}
+const putPhoto = p => tx("photos", "readwrite", s => s.put({id: p.id, n: p.n, itemId: p.itemId || null, blob: p.blob, small: p.small, thumb: p.thumb, t: p.t, aid: p.aid || null, orig: p.orig || null, origSmall: p.origSmall || null, origThumb: p.origThumb || null}));
+const delPhoto = id => tx("photos", "readwrite", s => s.delete(id));
+const allPhotos = () => tx("photos", "readonly", s => s.getAll());
+const saveMeta = () => tx("kv", "readwrite", s => s.put({meta, curN}, "tray"));
+const loadMeta = () => tx("kv", "readonly", s => s.get("tray"));
+const withUrl = p => ({...p, u: URL.createObjectURL(p.blob)});
+
+(async () => {
+  const [ph, m] = await Promise.all([allPhotos(), loadMeta()]);
+  if (m) { meta = m.meta || {}; curN = m.curN || 1; }
+  for (const p of (ph || []).sort((a,b) => a.t - b.t)) {
+    if (p.itemId) (photoMem[p.itemId] ||= []).push(withUrl(p));
+    else tray.push(withUrl(p));
+  }
+  renderShot();
+  if (cur) renderSave();
+})();
+
+/* ---------- listings: private per-person db, else this browser ---------- */
+const local = {
+  all(){ try { return JSON.parse(localStorage.getItem("liq-items") || "[]"); } catch { return []; } },
+  put(list){ try { localStorage.setItem("liq-items", JSON.stringify(list)); } catch {} }
+};
+async function save(it){
+  it.updated = Date.now();
+  const i = items.findIndex(x => x.id === it.id);
+  if (i >= 0 && (items[i].liveAt || 0) > (it.liveAt || 0)) { it.live = items[i].live; it.liveAt = items[i].liveAt; if (cur && cur.id === it.id) { cur.live = it.live; cur.liveAt = it.liveAt; } }
+  if (i < 0) items.unshift(it); else items[i] = it;
+  render();
+  const tgt = it._fam && ROLE === "owner" && dbRef ? dbRef.collection("fam/" + it._fam + "/items") : store;
+  if (tgt) { try { const o = JSON.parse(JSON.stringify(it)); delete o._fam; await tgt.doc(it.id).set(o); } catch(e){ toast(e.code === "quota_exceeded" ? "Storage is full. Delete some sold items." : "Couldn't sync that change. It's saved on this phone."); local.put(items); } }
+  else local.put(items);
+}
+async function remove(id){
+  await dropCloud(id);
+  items = items.filter(x => x.id !== id); render();
+  for (const p of photoMem[id] || []) delPhoto(p.id);
+  delete photoMem[id];
+  const x = [...(Object.values(famItems).flat())].find(v => v.id === id);
+  const tgt = x && ROLE === "owner" && dbRef ? dbRef.collection("fam/" + x._fam + "/items") : store;
+  if (tgt) { try { await tgt.doc(id).delete(); } catch {} } else local.put(items);
+}
+items = local.all(); render();
+function mergeAll(){
+  const base = ownRemote || local.all();
+  items = [...base, ...Object.values(famItems).flat()].sort((a,b) => (b.updated||0) - (a.updated||0));
+  render();
+  if (cur && cur._fam) { const f = items.find(x => x.id === cur.id); if (f && f.updated > cur.updated && document.activeElement?.closest?.("#editor") == null) cur = f; }
+}
+(async () => {
+  try {
+    const [db, user] = await Promise.all([claude.use("db"), claude.use("user")]);
+    const uid = user && await user.id();
+    if (!db || !uid) { $("syncNote").textContent = "Listings are saved on this phone only."; return; }
+    dbRef = db; myUid = uid;
+    const isOwn = await (user.isOwner ? user.isOwner().catch(() => null) : null);
+    if (isOwn === false) {
+      ROLE = "member"; myName = localStorage.getItem("liq-myname") || ""; $("meName").value = myName; setRoleUI();
+      try { const m = await db.doc("members/" + uid).get(); if (m.exists) { myName = m.data()?.name || myName; $("meName").value = myName; } await db.doc("members/" + uid).set({name: myName || "Family member", joined: m.exists ? (m.data()?.joined || Date.now()) : Date.now()}); }
+      catch { ROLE = "solo"; setRoleUI(); $("syncNote").textContent = "Listings are saved on this phone only. Ask the owner for Contributor access to share items with them."; return; }
+      store = db.collection("fam/" + uid + "/items");
+      store.onSnapshot(snap => {
+        const remote = snap.docs.map(d => d.data()).filter(Boolean), keepLocal = local.all().filter(l => !remote.some(r => r.id === l.id));
+        if (keepLocal.length && !snap.metadata.fromCache) { keepLocal.forEach(it => { it.status = it.status === "draft" ? "review" : it.status; store.doc(it.id).set(it).catch(() => {}); }); local.put([]); }
+        items = [...remote, ...keepLocal].sort((a,b) => (b.updated||0) - (a.updated||0)); render();
+        $("syncNote").textContent = "Your items sync with the household. New items need an OK before posting.";
+      }, () => { store = null; local.put(items); $("syncNote").textContent = "Listings are saved on this phone only."; });
+      return;
+    }
+    ROLE = "owner"; setRoleUI();
+    db.collection("members").onSnapshot(ms => {
+      for (const d of ms.docs) {
+        const id = d.id; MEM[id] = d.data()?.name || "Family member";
+        if (famItems[id]) continue; famItems[id] = [];
+        db.collection("fam/" + id + "/items").onSnapshot(fs => { famItems[id] = fs.docs.map(x => ({...x.data(), _fam: id})).filter(v => v.id); mergeAll(); }, () => {});
+      }
+      setRoleUI(); mergeAll();
+    }, () => {});
+    store = db.collection("items");
+    try { const old = await db.collection("data/users/" + uid).get(); for (const d of old.docs) { const v = d.data(); if (v?.id) { await store.doc(v.id).set(v); await db.collection("data/users/" + uid).doc(d.id).delete(); } } } catch {}
+    const timer = setTimeout(() => $("syncNote").textContent = "Can't reach your saved listings yet. Showing what's on this phone.", 10000);
+    store.onSnapshot(snap => {
+      if (!snap.metadata.fromCache) { clearTimeout(timer); $("syncNote").textContent = "Listings and photos sync to your account and show on any device you sign in on."; }
+      const remote = snap.docs.map(d => d.data()).filter(Boolean);
+      const keepLocal = local.all().filter(l => !remote.some(r => r.id === l.id));
+      if (keepLocal.length && !snap.metadata.fromCache) { keepLocal.forEach(it => store.doc(it.id).set(it).catch(() => {})); local.put([]); }
+      ownRemote = [...remote, ...keepLocal]; mergeAll();
+      if (cur) { const fresh = items.find(x => x.id === cur.id); if (fresh && fresh.updated > cur.updated && document.activeElement?.closest?.("#editor") == null) { cur = fresh; } }
+    }, () => { clearTimeout(timer); store = null; local.put(items); $("syncNote").textContent = "Listings are saved on this phone only."; });
+  } catch { $("syncNote").textContent = "Listings are saved on this phone only."; }
+})();
+(async () => {
+  try {
+    sample = await claude.use("sample");
+    if (!sample) { aiOff(); return; }
+    const lim = await sample.limits().catch(() => null);
+    if (!lim?.images) aiOff("Photo reading isn't available here, so add notes on each item and I'll write from those.");
+    else { imgLimit = lim.images.maxCount || 4; imgMax = Math.min(5, imgLimit); }
+  } catch { aiOff(); }
+})();
+(async () => { try { dl = await claude.use("downloads"); } catch {} if (cur) renderSave(); })();
+/* ---------- backups: photos to your account, inventory as a spreadsheet file ---------- */
+let assets = null, cloudBusy = false, cloudErr = "";
+const ACTIVE = s => !["gone"].includes(s);
+(async () => { try { assets = await claude.use("assets"); } catch {} cloudNote(); if (assets) { setTimeout(cloudSync, 5000); setInterval(cloudSync, 60000); } })();
+function cloudNote(){
+  const n = $("cloudNote"); if (!n) return;
+  if (!assets) { n.textContent = "Photos stay on this phone. Sign in with an account to back them up."; $("cloudGo").hidden = true; return; }
+  const mine = items.filter(x => !x._fam && ACTIVE(x.status));
+  const local = mine.reduce((a, x) => a + (photoMem[x.id] || []).length, 0), safe = mine.reduce((a, x) => a + (photoMem[x.id] || []).filter(p => p.aid).length, 0);
+  const cloud = mine.reduce((a, x) => a + (x.pics || []).length, 0);
+  $("cloudGo").hidden = false;
+  n.textContent = cloudErr || (cloudBusy ? `Backing up photos… ${safe} of ${local} done.` : local && safe >= local ? `${safe === 1 ? "Your 1 photo is" : `All ${safe} photos on this phone are`} backed up. A new phone gets them back automatically.` : cloud ? `${cloud} photos are backed up${local - safe > 0 ? `, ${local - safe} still to go` : ""}.` : "No photos backed up yet.");
+}
+async function fromCloud(c, itemId){
+  try {
+    const blob = await assets.fetch(c.id); if (!blob) return null;
+    const {im, u} = await loadImg(blob); URL.revokeObjectURL(u);
+    const p = {id: "r" + c.id, n: 0, itemId, aid: c.id, t: Date.now(), blob, small: await shrink(im, 640, "blob", .7), thumb: shrink(im, 220, "url", .6)};
+    await putPhoto(p); return withUrl(p);
+  } catch { return null; }
+}
+async function cloudSync(force){
+  if (!assets || cloudBusy || document.hidden && !force) return;
+  cloudBusy = true; cloudErr = ""; cloudNote();
+  let up = 0, back = 0;
+  try {
+    for (const it0 of items.filter(x => ACTIVE(x.status))) {
+      const ph = photoMem[it0.id] || [], pics = [...(it0.pics || [])];
+      for (const p of it0._fam ? [] : ph) {
+        if (!p.aid) { const had = pics.find(c => c.p === p.id); if (had) p.aid = had.id; else { const r = await assets.upload(p.blob); p.aid = r.id; up++; } if (p.itemId === it0.id || !p.itemId) await putPhoto(p); cloudNote(); }
+        if (!pics.some(c => c.id === p.aid)) pics.push({id: p.aid, p: p.id});
+      }
+      if (!it0._fam && pics.length !== (it0.pics || []).length) {
+        const it = items.find(x => x.id === it0.id) || it0;
+        if (cur && cur.id === it.id) cur = {...cur, pics};
+        await save({...it, pics});
+      }
+      if (!ph.length && pics.length && ["draft", "posted", "pending", "review", "changes", "free"].includes(it0.status)) {
+        const got = [];
+        for (const c of pics) { const p = await fromCloud(c, it0.id); if (p) got.push(p); }
+        if (got.length) { photoMem[it0.id] = got; back += got.length; if (cur && cur.id === it0.id) renderSave(); }
+      }
+    }
+    if (back) { render(); toast(`${back} photo${back === 1 ? "" : "s"} restored from your backup.`); }
+    if (force) toast(up ? `${up} photo${up === 1 ? "" : "s"} backed up.` : "Photos are already backed up.");
+  } catch (e) {
+    cloudErr = /quota|storage|too_large|limit/i.test((e?.code || "") + (e?.message || "")) ? "Backup storage is full. Delete sold or given-away items to free space." : e?.code === "offline" || !navigator.onLine ? "You're offline. Photo backup resumes when you're back online." : "Photo backup paused. It will try again in a minute.";
+  } finally { cloudBusy = false; cloudNote(); }
+}
+$("cloudGo").onclick = () => cloudSync(true);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) cloudSync(); });
+async function dropCloud(id){
+  if (!assets) return;
+  const it = items.find(x => x.id === id), keep = new Set(items.filter(x => x.id !== id).flatMap(x => (x.pics || []).map(c => c.id)));
+  for (const c of it?.pics || []) if (!keep.has(c.id) && (ROLE === "owner" || String(c.id).includes("/" + myUid + "/"))) assets.delete(c.id).catch(() => {});
+}
+
+const csvCell = v => { const s = String(v ?? ""); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+const toCsv = rows => rows.map(r => r.map(csvCell).join(",")).join("\r\n");
+const day = t => t ? new Date(t).toISOString().slice(0, 10) : "";
+const STATUS = {draft: "To post", review: "Needs OK", changes: "Sent back", posted: "Listed", pending: "Buyer coming", sold: "Sold", free: "Free pile", gone: "Given away", bundled: "In a bundle"};
+function inventoryCsv(){
+  const head = ["Title", "Status", "Owner", "Asking price", "Sold for", "Sold date", "Low", "High", "Best site", "Posted on", "Condition", "Category", "Delivery", "Weight (lb)", "Box", "Photos backed up", "Added", "Updated", "Description"];
+  const rows = items.map(x => [x.title, STATUS[x.status] || x.status, ownerOf(x), x.price || "", x.soldFor || "", day(x.soldAt), x.low || "", x.high || "", SITES[x.site]?.name || x.site || "",
+    Object.keys(x.posted || {}).map(k => SITES[k]?.name || k).join(", "), x.cond || "", x.cat || "", x.ship === "local" ? "Pickup only" : "Will ship", x.logi?.lb || "", x.logi?.box || "", (x.pics || []).length, day(x.created), day(x.updated), (x.desc || "").slice(0, 2000)]);
+  return toCsv([head, ...rows]);
+}
+$("sheetGo").onclick = async () => {
+  const out = $("sheetNote");
+  if (!items.length) { out.textContent = "Nothing to back up yet."; return; }
+  const name = `liquidate-inventory-${new Date().toISOString().slice(0, 10)}.csv`;
+  try {
+    await (dl || {save: async () => { throw 0; }}).save({filename: name, data: new Blob(["\ufeff" + inventoryCsv()], {type: "text/csv"})});
+    out.textContent = `Saved ${items.length} items as ${name}. Open it in Google Sheets (File, Import, Upload) or Excel.`;
+    try { localStorage.setItem("liq-sheet-at", String(Date.now())); } catch {}
+  } catch { out.textContent = (await copy(inventoryCsv())) ? "Couldn't save a file here, so the spreadsheet text was copied. Paste it into a new Google Sheet." : "Couldn't save the spreadsheet on this phone."; }
+};
+
+/* Pirate Ship: one-label upload file from the buyer's address */
+let addrT;
+function parseAddr(t){
+  const L = t.split(/\n+/).map(s => s.trim()).filter(Boolean); if (L.length < 3) return null;
+  const m = L[L.length - 1].match(/^(.+?),?\s+([A-Za-z]{2})\.?,?\s+(\d{5}(?:-\d{4})?)$/); if (!m) return null;
+  return {name: L[0], a1: L[1], a2: L.slice(2, -1).join(", "), city: m[1].replace(/,$/, ""), st: m[2].toUpperCase(), zip: m[3]};
+}
+$("lAddr").addEventListener("input", () => { if (!cur) return; cur = {...cur, addr: $("lAddr").value}; clearTimeout(addrT); addrT = setTimeout(() => save(cur), 700); });
+$("psFile").onclick = async () => {
+  if (!cur) return;
+  let a = parseAddr($("lAddr").value);
+  if (!a && sample && $("lAddr").value.trim()) {
+    try { const r = await sample.json(`Split this US mailing address into parts. Reply with only JSON {"name":"","a1":"street line","a2":"apt/suite or empty","city":"","st":"2-letter state","zip":""}.\n${$("lAddr").value.slice(0, 500)}`, {cache: false}); if (r?.a1 && r?.zip) a = r; } catch {}
+  }
+  if (!a) { toast("Paste the buyer's name, street, and City, ST ZIP on separate lines."); return; }
+  const [L, W, H] = String(cur.logi?.box || "").split(/\s*[x×*]\s*/i).map(Number);
+  const csv = toCsv([["Name", "Address", "Address Line 2", "City", "State", "Zipcode", "Country", "Pounds", "Length", "Width", "Height", "Order ID"],
+    [a.name, a.a1, a.a2 || "", a.city, a.st, a.zip, "US", cur.logi?.lb || "", L || "", W || "", H || "", (cur.title || "").slice(0, 40)]]);
+  const name = `pirate-ship-${(cur.title || "item").replace(/[^a-z0-9]+/gi, "-").slice(0, 30)}.csv`;
+  if (dl) { try { await dl.save({filename: name, data: new Blob([csv], {type: "text/csv"})}); toast("Saved. On Pirate Ship tap Import, then upload this file."); return; } catch {} }
+  try { await navigator.clipboard.writeText(csv); toast("Copied. Paste it into a spreadsheet, save as CSV, and import on Pirate Ship."); } catch { toast("Couldn't save the file here. Open Liquidate in Chrome."); }
+};
+function aiOff(msg){ const n = $("aiNote"); n.hidden = false; n.textContent = msg || (window.LiqPlatform?.mode === "local" ? "AI writing needs an account. You're using this phone-only mode, so add notes and write listings yourself, or sign in from Setup." : "AI writing isn't available right now."); }
+
+/* ---------- quick shot ---------- */
+function loadImg(file){ return new Promise((res, rej) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => res({im, u}); im.onerror = () => { URL.revokeObjectURL(u); rej(); }; im.src = u; }); }
+function shrink(im, max, type, q){
+  const s = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
+  const c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s);
+  c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+  return type === "url" ? c.toDataURL("image/jpeg", q) : new Promise(r => c.toBlob(r, "image/jpeg", q));
+}
+async function addFiles(e){
+  const fromCam = e.target.id === "cam", files = [...e.target.files].slice(0, 80); e.target.value = "";
+  if (!files.length) return;
+  let bad = 0, n = fromCam ? curN : null;
+  if (!fromCam) { n = trayCount(curN) ? nextN() : curN; }
+  for (const [i, f] of files.entries()) {
+    if (files.length > 1) busy(`Saving photos… ${i + 1} of ${files.length}`);
+    try {
+      const {im, u} = await loadImg(f); URL.revokeObjectURL(u);
+      const p = {id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2,6), n, t: Date.now(), blob: await shrink(im, 1600, "blob", .86), small: await shrink(im, 640, "blob", .7), thumb: shrink(im, 220, "url", .6)};
+      await putPhoto(p); tray.push(withUrl(p));
+    } catch { bad++; }
+  }
+  busy();
+  if (!fromCam) { curN = n; meta[n] ||= {}; meta[n].lib = files.length > 1; }
+  saveMeta(); renderShot();
+  if (bad) toast(`${bad} photo${bad === 1 ? "" : "s"} couldn't be read.`);
+  else if (fromCam) toast(`Saved. Item ${curN}: ${trayCount(curN)} photo${trayCount(curN) === 1 ? "" : "s"}. Shoot more of it, or tap Next item.`);
+  else toast(`${files.length} photo${files.length === 1 ? "" : "s"} added. Review will sort them into items.`);
+}
+const trayCount = n => tray.filter(p => p.n === n).length;
+const nextN = () => Math.max(curN, ...tray.map(p => p.n)) + 1;
+function itemNums(){ return [...new Set(tray.map(p => p.n))].sort((a,b) => a - b); }
+function renderShot(){
+  const nums = itemNums(), has = tray.length > 0;
+  const bs = $("bShoot"); bs.hidden = !has; bs.textContent = nums.length;
+  $("shotBar").hidden = !has;
+  $("shotNow").textContent = trayCount(curN) ? `Item ${nums.indexOf(curN) + 1}: ${trayCount(curN)} photo${trayCount(curN) === 1 ? "" : "s"}` : `Item ${nums.length + 1}: ready`;
+  $("shotCount").textContent = `${tray.length} photo${tray.length === 1 ? "" : "s"} saved, ${nums.length} item${nums.length === 1 ? "" : "s"}`;
+  $("reviewBtn").disabled = !has; syncShotNote();
+  $("reviewBtn").textContent = has ? `Review ${nums.length} item${nums.length === 1 ? "" : "s"}` : "Review";
+  $("shotSub").textContent = has ? "Tap to shoot the current item. Photos are saved on this phone even if you close the app." : "Walk the pile and shoot. Tap Next item between things. Review and post later.";
+}
+$("cam").addEventListener("change", addFiles);
+let dict = null, micOn = false;
+function syncShotNote(){ const el = $("shotNote"); if (document.activeElement !== el) el.value = meta[curN]?.note || ""; $("shotNote").placeholder = `Note for item ${(itemNums().indexOf(curN) + 1) || itemNums().length + 1}. ${dict ? "Tap the mic to talk." : "Tap the keyboard mic to talk."}`; }
+$("shotNote").addEventListener("input", () => { (meta[curN] ||= {}).note = $("shotNote").value; clearTimeout($("shotNote")._t); $("shotNote")._t = setTimeout(saveMeta, 400); });
+(async () => { try { dict = await claude.use("dictation"); } catch {} if (dict) { $("micBtn").hidden = false; syncShotNote();
+  dict.onFinal(({text}) => { const m = (meta[curN] ||= {}); m.note = [m.note, String(text || "").trim()].filter(Boolean).join(" "); $("shotNote").value = m.note; saveMeta(); });
+  dict.onPartial(({text}) => { $("shotNote").placeholder = String(text || "…"); });
+  dict.onState(({state, reason}) => { micOn = state === "listening"; $("micBtn").classList.toggle("on", micOn); $("micBtn").textContent = micOn ? "■" : "🎤"; if (!micOn) syncShotNote(); if (reason === "not_granted") { $("micBtn").hidden = true; toast("No mic access. Use the keyboard mic instead."); } });
+} })();
+$("micBtn").onclick = () => { if (!dict) return; if (micOn) { dict.stop().catch(() => {}); return; } dict.start().catch(e => { if (e?.code === "not_granted") { $("micBtn").hidden = true; } }); };
+$("file").addEventListener("change", addFiles);
+$("nextItem").onclick = () => { if (!trayCount(curN)) { toast("Shoot this item first."); return; } curN = nextN(); saveMeta(); renderShot(); toast(`Item ${itemNums().length + 1}: tap Quick shot.`); };
+
+/* ---------- review ---------- */
+const GROUP = (n, known) => `These ${n} photos were taken by someone photographing a pile of used items to sell. Each item usually has several photos (front, back, labels, damage), mostly taken one after another. Photos are numbered 1 to ${n} in the order attached.
+Group the photos by physical item: every photo of the same object goes in one group. A close-up of a label, serial plate, or damage belongs with the item it is on, usually the item in the photos just before or after it. Separate items that are different, even if similar (two different printers are two groups).
+${known ? `Items already found in earlier photos (reuse an id if a photo shows one of these same objects):\n${known}\n` : ""}Reply with only JSON: {"groups":[{"id":"${known ? "G1 if it is an existing item, else " : ""}new","label":"short name, e.g. 'Black Fender guitar amp'","photos":[1,2,3]}]}. Every photo number must appear exactly once.`;
+async function aiSortPhotos(list){
+  const size = Math.max(2, Math.min(imgLimit, 20)), found = [];
+  for (let s = 0; s < list.length; s += size) {
+    const chunk = list.slice(s, s + size);
+    busy(`Sorting photos into items… ${Math.min(s + size, list.length)} of ${list.length}`);
+    const known = found.map((g, i) => `G${i + 1}: ${g.label || "item"}`).join("\n");
+    const r = await sample.json(GROUP(chunk.length, known), {images: chunk.map(p => p.small)});
+    const used = new Set();
+    for (const g of (Array.isArray(r?.groups) ? r.groups : [])) {
+      const nums = (Array.isArray(g.photos) ? g.photos : []).map(Number).filter(n => n >= 1 && n <= chunk.length && !used.has(n));
+      if (!nums.length) continue;
+      nums.forEach(n => used.add(n));
+      const m = /^G(\d+)$/i.exec(String(g.id || ""));
+      let tgt = m ? found[Number(m[1]) - 1] : null;
+      if (!tgt) { tgt = {label: String(g.label || "Item").slice(0, 60), ph: []}; found.push(tgt); }
+      nums.forEach(n => tgt.ph.push(chunk[n - 1]));
+    }
+    chunk.forEach((p, i) => { if (!used.has(i + 1)) found.push({label: "", ph: [p]}); });
+  }
+  return found;
+}
+async function reassign(found, keepNums){
+  let n = keepNums ? 0 : Math.max(0, ...tray.map(p => p.n));
+  for (const g of found) { n++; meta[n] = {...(meta[n] || {}), label: g.label || meta[n]?.label || ""}; for (const p of g.ph) { p.n = n; await putPhoto(p); } }
+  curN = n + 1; await saveMeta();
+}
+$("reviewBtn").onclick = async () => {
+  cur = null; $("editor").hidden = true; showView("vShoot");
+  // library batches with many photos in one item get AI-sorted first
+  const libNs = itemNums().filter(n => meta[n]?.lib && trayCount(n) > 1);
+  if (libNs.length && sample && imgLimit) {
+    try { for (const n of libNs) { const found = await aiSortPhotos(tray.filter(p => p.n === n)); meta[n].lib = false; await reassign(found); } }
+    catch (e) { toast(errMsg(e) || "Couldn't sort automatically. Move photos by hand."); }
+    finally { busy(); }
+  }
+  openReview();
+};
+$("aiSort").onclick = async () => {
+  if (!sample || !imgLimit) { aiOff(); return; }
+  try { const found = await aiSortPhotos([...tray].sort((a,b) => a.t - b.t)); meta = {}; await reassign(found, true); }
+  catch (e) { toast(errMsg(e) || "Couldn't sort automatically."); }
+  finally { busy(); }
+  openReview();
+};
+function openReview(){
+  renderShot(); renderGroups();
+  $("review").hidden = !tray.length;
+  if (tray.length) $("review").scrollIntoView({behavior: "smooth", block: "start"});
+}
+$("reviewClose").onclick = () => { $("review").hidden = true; window.scrollTo({top: 0, behavior: "smooth"}); };
+function renderGroups(){
+  const nums = itemNums();
+  groups = nums.map(n => ({n, ph: tray.filter(p => p.n === n), ...(meta[n] || {})}));
+  $("groupHead").textContent = `${nums.length} item${nums.length === 1 ? "" : "s"} to list`;
+  $("write").textContent = nums.length === 1 ? "Write the listing" : `Write all ${nums.length} listings`;
+  $("groups").innerHTML = groups.map((g, gi) => `<div class="grp"><div class="gh"><b>${gi + 1}. ${esc(g.label || "Item")}</b><span>${g.ph.length} photo${g.ph.length === 1 ? "" : "s"}</span></div>
+    <div class="thumbs">${g.ph.map(p => `<figure><img alt="" src="${esc(p.u)}"><select data-p="${esc(p.id)}" aria-label="Move this photo">${groups.map((x, k) => `<option value="${x.n}"${x.n === g.n ? " selected" : ""}>Item ${k + 1}</option>`).join("")}<option value="new">New item</option><option value="x">Delete photo</option></select></figure>`).join("")}</div>
+    <details class="more"><summary>${g.note || g.ship ? "Notes: " + esc([g.note, g.ship === "local" ? "pickup only" : g.ship === "ship" ? "will ship" : ""].filter(Boolean).join(", ")) : "Add notes or delivery"}</summary>
+      <input type="text" class="gnote" data-n="${g.n}" value="${esc(g.note || "")}" placeholder="e.g. no HDD, no GPU / doesn't power on">
+      <select class="gship" data-n="${g.n}" aria-label="Delivery" style="margin-top:8px">${[["","Delivery: let AI decide"],["local","Local pickup only"],["ship","Will ship"]].map(([v,l]) => `<option value="${v}"${(g.ship||"") === v ? " selected" : ""}>${l}</option>`).join("")}</select>
+    </details></div>`).join("");
+}
+$("groups").addEventListener("change", async e => {
+  const t = e.target;
+  if (t.classList.contains("gship")) { (meta[t.dataset.n] ||= {}).ship = t.value; saveMeta(); return; }
+  if (!t.dataset.p) return;
+  const p = tray.find(x => x.id === t.dataset.p); if (!p) return;
+  if (t.value === "x") { tray = tray.filter(x => x !== p); await delPhoto(p.id); }
+  else { p.n = t.value === "new" ? nextN() : Number(t.value); await putPhoto(p); }
+  renderShot(); renderGroups();
+});
+$("groups").addEventListener("input", e => { if (e.target.classList.contains("gnote")) { (meta[e.target.dataset.n] ||= {}).note = e.target.value; clearTimeout(e.target._t); e.target._t = setTimeout(saveMeta, 500); } });
+
+/* ---------- AI writing ---------- */
+const RULESF = () => `You help a person in ${A.city || "the United States"}${A.metro ? ` (${A.metro})` : ""} sell used items FAST with as little hassle as possible. They want it gone, at a fair price.
+Pick the ONE site where this item sells fastest for a fair price: "ebay", "reverb", "facebook" (Marketplace, local pickup) or "craigslist" (local pickup).
+Starting points only. Judge each item on its own (condition, size, value, local demand) rather than defaulting by category:
+- Music gear (guitars, amps, pedals, keyboards, pro audio, DJ, recording): reverb if it ships easily and is worth about $100+; facebook if bulky, heavy, or cheap. Also list on ebay or facebook as backup.
+- Furniture and big or heavy things: facebook first, craigslist as backup. Local pickup only.
+- Printers or electronics that don't power on, or are untested: ebay, condition "For parts / not working", unless heavy and worth under about $40, then facebook as cheap or free for parts.
+- Printing and office supplies (toner, ink, paper, labels, desk accessories): ebay if sealed, name-brand and worth $20+; otherwise facebook as a bundle.
+Never claim something works unless the person said so. If function is unknown, say "untested". If they say it doesn't power on, condition is "For parts / not working" and say so plainly in the title and description.
+Identify the item as precisely as the photos and notes allow: brand, model, size, color, visible specs, included accessories, visible wear or damage. Don't invent model numbers you can't see; ask for them in "questions" instead.
+Price: research it from what you know of recent sold prices for this exact model and condition (eBay sold listings, Reverb price guide, local Marketplace prices in ${A.metro || A.city || "their area"}), then set what it should actually sell for within about a week on the chosen site, leaning a little below market for speed. "low" and "high" are the typical sold range.
+If the seller gives ITEM NOTES, they are facts that override the photos. Price for them the way a buyer would: missing parts (e.g. a PC with no hard drive and no GPU, a printer with no toner, a guitar with no case or power supply) lower the price by roughly what the buyer must spend to make it complete, and the description must state them plainly up front.
+If the seller pastes RECENT SOLD LISTINGS, treat them as the main pricing evidence: use sold prices of the same or closest model in a similar condition and configuration, ignore active or unsold listings, outliers and shipping, and adjust for differences from this item.
+Description: plain, honest, scannable, 60-150 words. Short opening line, then key details and condition, then what's included. No emoji, no hype, no ALL CAPS. For local sites end with "Pickup in ${town()}." For ebay or reverb don't mention pickup.
+Also write a version tuned to each platform's own market and conventions, in "versions", for every site that fits (only facebook and craigslist if pickup only):
+- ebay: title up to 80 chars packed with search keywords (brand, model, part or model number, key specs, "For Parts" if applicable, no filler words). Price covers eBay's roughly 13% fees, so usually 10-15% above the local price, before shipping. Description: one-line summary, then condition details, what's included, "Packed carefully, ships fast." No pickup line.
+- reverb: title as Make + Model + year or finish if known. Price in line with Reverb's sold prices (buyers there pay a bit more for gear; fees about 8%). Description for musicians: playability, electronics, mods, wear, case or accessories.
+- facebook: short, plain title buyers would search (brand + item), round-number price at the local fair price (buyers will haggle a little), 2-5 short lines, ends with "Pickup in ${town()}."
+- craigslist: title brand + model + item, round price, plain concise text, ends with "Pickup in ${town()}. If the ad is up, it's available."
+AUCTION CHECK: fixed price is the default. Recommend an eBay auction only when the item is likely to fetch MORE at auction than at a fixed price: rare, collectible, vintage, discontinued, high demand with several bidders likely, or prices currently rising (e.g. vintage or boutique music gear, collectible electronics). Never for ordinary used goods, office supplies, or anything worth under about $75. If recommended, give a starting bid (low enough to attract bidders, usually 40-60% of expected), a reserve only if the expected price is high and a low final would really hurt (else 0), length 7 days, and an end time when bidders are online (e.g. "Sunday 7-9 PM Central"). If you recommend an auction and the item can ship, set "site" to "ebay".
+RANKING: rank every site that fits this item, best first, for selling fast at a fair price (all four unless pickup only; leave out a site only if it truly makes no sense, e.g. Reverb for non-music items). For each give: site, price (realistic listing price on that site), days (typical days to sell there), why (12 words max). "site" must equal the first ranked site.
+OTHER PLATFORMS: only if this item would do NOTICEABLY better (more money or much faster) somewhere other than the four sites, add up to 2 entries to "other", using keys from: ${Object.keys(OTHER).join(", ")}. Examples: clothing or shoes to poshmark/depop/mercari, records to discogs, phones and tablets to swappa or backmarket, designer or vintage furniture to chairish/aptdeco/kaiyo, high-end antiques to firstdibs, mass-market small items to offerup/mercari, music gear trade-ins to sweetwater/guitarcenter when faster, office furniture lots to officebuyers, dead electronics with no resale to ewaste, and for anything NOT worth selling (low_value "free", dead with no parts value) suggest where to give or recycle it instead: furniture, appliances, tools or building materials to habitat (free pickup) or salvation; clothes and small housewares to goodwill, salvation or vva; dead printers, scanners and electronics to bestbuy (free); ink and toner cartridges to staples (rewards) or bestbuy; office and school supplies to schools or buynothing; random usable odds and ends to buynothing. For each: key, why (15 words max), price (expected there, 0 if not a sale), gain (short, e.g. "+$40" or "sells in days, not weeks"). Usually leave "other" empty.
+LOGISTICS: estimate how it moves. Judge size from the photos, using any known object for scale (credit card 3.4x2.1 in, letter paper 8.5x11 in, soda can 4.8 in tall, door 80 in tall, standard outlet cover 4.5 in tall). Packed shipping weight in pounds and a sensible box size in inches (LxWxH); the cheapest sensible way to ship it (e.g. "USPS Ground Advantage", "UPS Ground", "eBay label", "Reverb label", "Freight" for over about 70 lb or very large); a typical label cost to ship it about 1,000 miles; a short packing note; fragile and freight flags. For pickup: what vehicle it needs ("Car", "SUV", "Truck or van") and whether it takes 2 people to carry, plus a short pickup note (e.g. "Legs unscrew", "Bring straps").
+LOW VALUE: if the item is worth under about $15 and would sell better grouped with similar cheap things, set "low_value" to "bundle". If it is worth under about $5 or not worth the hassle of listing, set "low_value" to "free". Otherwise "".
+Reply with only JSON of this shape:
+{"title":"string, max 70 chars, brand + model + key spec","ebay_title":"string, max 80 chars, keyword-rich","description":"string","condition":"New|Like new|Good|Fair|For parts / not working","category":"short category","site":"ebay|reverb|facebook|craigslist","also":["other good sites, 0-2"],"why":"one sentence on why that site","price":number,"low":number,"high":number,"fast":number,"questions":["0-3 short things to check that would raise the price or prevent returns"],"search":"short search phrase for checking sold prices","basis":"one sentence on how you got the price, e.g. which comps or adjustments","shippable":true or false (false if heavy, bulky, fragile or too cheap to be worth shipping),"ranking":[{"site":"facebook","price":0,"days":3,"why":""}],"other":[{"key":"","why":"","price":0,"gain":""}],"low_value":"" or "bundle" or "free","logistics":{"dims":"item LxWxH inches","lb":0,"box":"18x14x10","carrier":"","ship_cost":0,"pack":"","fragile":false,"freight":false,"vehicle":"Car|SUV|Truck or van","people":1,"pickup_note":""},"auction":{"recommend":false,"why":"one sentence","start":0,"reserve":0,"days":7,"end":"Sunday 7-9 PM Central","expect":0},"versions":{"ebay":{"title":"","price":0,"description":""},"reverb":{...},"facebook":{...},"craigslist":{...}}}`;
+const ERR = {not_granted:"This account can't use AI writing. Ask the household owner.", offline:"You're offline. Your photos are saved. Write the listings when you're back online.", ai_not_configured:"AI writing isn't set up on the server yet. The owner needs to add the AI key (see the setup guide).", upstream_error:"The AI service didn't answer. Try again in a minute.", bad_request:"That request was too big. Try fewer photos.", sampling_disabled:"AI writing isn't available on this account.", rate_limited:"You've hit a usage limit. Try again in a bit.", refused:"The AI wouldn't write this one. Try different photos or notes.", invalid_json:"A listing came back garbled. Tap again to retry.", image_rejected:"One of those photos couldn't be read.", session_expired:"You've been signed out. Sign in again from Setup, then retry."};
+const errMsg = e => ERR[e?.code];
+const STOP = ["not_granted", "sampling_disabled", "rate_limited", "session_expired", "offline", "ai_not_configured"];
+const SHIPTXT = {get local(){ return `DELIVERY: LOCAL PICKUP ONLY. The seller will not ship this. Choose facebook or craigslist only, and end the description with "Local pickup only, ${town()}."`; }, ship: "DELIVERY: the seller is willing to ship this. Weigh shipping cost against local demand when choosing the site: heavy, bulky or low-value items can still sell faster locally."};
+async function draft(imgs, notes, edited){
+  let ask = RULESF() + "\n\n" + (refTxt() ? refTxt() + "\n\n" : "");
+  ask += imgs.length ? `There are ${imgs.length} photos of ONE item attached.\n` : "No photos this time; work from the text.\n";
+  if (notes) ask += `${notes}\n`;
+  if (edited) ask += `The seller edited the draft. Keep their facts, fix and improve the rest:\n${edited}\n`;
+  const r = await sample.json(ask, {images: imgs.length ? imgs : undefined, cache: false});
+  if (!r || typeof r !== "object" || !r.title) throw {code: "invalid_json"};
+  const rank = (Array.isArray(r.ranking) ? r.ranking : []).filter((x, i, a) => SITES[x?.site] && a.findIndex(y => y.site === x.site) === i).map(x => ({site: x.site, price: Number(x.price) || 0, days: Number(x.days) || 0, why: String(x.why || "").slice(0, 120)}));
+  if (rank.length) r.site = rank[0].site;
+  const site = SITES[r.site] ? r.site : "facebook";
+  const pv = r.versions?.[site];
+  if (pv?.title) { r.title = pv.title; if (pv.description) r.description = pv.description; if (Number(pv.price)) r.price = Number(pv.price); }
+  return {
+    title: String(r.title).slice(0,120), ebayTitle: String(r.ebay_title || r.title).slice(0,80),
+    desc: String(r.description || ""), cond: String(r.condition || "Good"), cat: String(r.category || ""),
+    site, siteAI: site, also: Array.isArray(r.also) ? r.also.filter(s => SITES[s] && s !== site) : [],
+    why: String(r.why || ""), price: Number(r.price) || 0, low: Number(r.low) || 0, high: Number(r.high) || 0, fast: Number(r.fast) || 0,
+    qs: Array.isArray(r.questions) ? r.questions.map(String).slice(0,3) : [], search: String(r.search || r.title), basis: String(r.basis || ""), shippable: r.shippable !== false,
+    other: (Array.isArray(r.other) ? r.other : []).filter(x => OTHER[x?.key]).slice(0, 2).map(x => ({key: x.key, why: String(x.why || "").slice(0, 140), price: Number(x.price) || 0, gain: String(x.gain || "").slice(0, 60)})),
+    logi: parseLogi(r.logistics), rank, low_value: ["bundle","free"].includes(r.low_value) ? r.low_value : "",
+    auction: r.auction?.recommend ? {why: String(r.auction.why || ""), start: Number(r.auction.start) || 0, reserve: Number(r.auction.reserve) || 0, days: Number(r.auction.days) || 7, end: String(r.auction.end || "Sunday evening"), expect: Number(r.auction.expect) || 0} : null,
+    v: Object.fromEntries(Object.keys(SITES).filter(k => r.versions?.[k]?.title).map(k => { const x = r.versions[k]; return [k, {title: String(x.title).slice(0, k === "ebay" ? 80 : 120), price: Number(x.price) || 0, desc: String(x.description || "")}]; }))
+  };
+}
+const newId = () => "i" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+$("write").onclick = async () => {
+  if (!sample) { aiOff(); return; }
+  renderGroups();
+  const all = $("hint").value.trim(), todo = groups.filter(g => g.ph.length);
+  if (!todo.length) { toast("Shoot some items first."); return; }
+  let done = 0, last = null, lastErr = null;
+  $("write").disabled = true;
+  for (const [i, g] of todo.entries()) {
+    busy(`Writing listing ${i + 1} of ${todo.length}…`);
+    try {
+      const notes = [g.label ? `Rough guess at what it is (may be wrong): ${g.label}` : "", g.note ? `ITEM NOTES (facts, override photos): ${g.note}` : "", SHIPTXT[g.ship] || "", all ? `Seller's notes for every item: ${all}` : ""].filter(Boolean).join("\n");
+      const f = await draft(imgLimit ? g.ph.slice(0, imgMax).map(p => p.blob) : [], notes);
+      const it = {id: newId(), who: newWho(), status: ROLE === "member" ? "review" : "draft", posted: {}, created: Date.now(), thumb: g.ph[0]?.thumb || "", hint: all, notes: (g.note || "").split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), ...f};
+      it.ship = g.ship || (f.shippable ? "ship" : "local"); fixSite(it);
+      photoMem[it.id] = g.ph;
+      for (const p of g.ph) { p.itemId = it.id; await putPhoto(p); }
+      tray = tray.filter(p => !g.ph.includes(p)); delete meta[g.n];
+      await save(it); last = it; done++;
+    } catch (e) { lastErr = e; if (STOP.includes(e?.code)) { toast(errMsg(e)); break; } }
+  }
+  await saveMeta();
+  busy(); $("write").disabled = false; renderShot();
+  if (tray.length) { renderGroups(); toast(!done && lastErr ? (errMsg(lastErr) || "Couldn't write the listings. Your photos are kept. Tap Write to try again.") : `${done} written. ${itemNums().length} still to do. Tap Write again for those.${lastErr && errMsg(lastErr) ? " " + errMsg(lastErr) : ""}`); }
+  else {
+    curN = 1; saveMeta(); $("review").hidden = true; $("hint").value = "";
+    if (done === 1 && last) { showView("vPile"); openEditor(last); }
+    else { setTab("draft"); showView("vPile"); toast(`${done} listings ready. Tap one to post.`); }
+  }
+};
+
+/* ---------- editor ---------- */
+function photosOf(it){ return photoMem[it.id] || []; }
+function openEditor(it){
+  cur = it; lastSite = null; const ed = $("editor"); const fresh = ed.hidden; ed.hidden = false; if (fresh) ed.scrollTop = 0; document.body.style.overflow = "hidden";
+  $("edHead").textContent = {review: ROLE === "member" ? "Waiting for OK" : "Review", changes: "Sent back", sold: "Sold", posted: "Listed", pending: "Buyer coming", free: "Free pile", gone: "Given away"}[it.status] || "Ready to post";
+  renderRev(); renderLogi(); renderPick(); renderPhFix(); $("floor").value = it.floor || ""; $("floor").placeholder = String(floorOf(it)); $("buyerMsg").value = ""; $("chkOut").innerHTML = ""; $("scanNote").textContent = "Shoot the model sticker, barcode or serial plate up close. I'll read the exact model and add it to the notes.";
+  $("ownWrap").hidden = PEOPLE.length < 2 || !!it._fam || ROLE === "member"; $("own").innerHTML = PEOPLE.map(n => `<option>${esc(n)}</option>`).join(""); $("own").value = ownerOf(it);
+  $("ship").value = it.ship === "local" ? "local" : "ship"; syncSiteOpts();
+  $("site").value = it.site;
+  $("title").value = it.title || ""; $("price").value = it.price || "";
+  $("cond").value = it.cond; $("cat").value = it.cat || ""; $("desc").value = it.desc || "";
+  $("why").textContent = it.status === "free" ? "Free pile: post it on Facebook or Craigslist as free, or donate it." : (it.why ? `Best on ${SITES[it.site].name}: ${it.why}` : "");
+  $("range").textContent = (it.low && it.high ? `Sells ${money(it.low)} to ${money(it.high)}` : "") + (it.liveAt ? ` · live check ${ago(it.liveAt)}` : LIVE ? " · estimate, live check pending" : " · AI estimate");
+  $("priceChips").innerHTML = it.status === "free" ? "" : [["Live price", it.live?.[it.site]?.price], ["Quick sale", it.fast], ["Middle", it.low && it.high ? (it.low + it.high) / 2 : 0], ["Top", it.high]]
+    .filter(x => x[1]).map(([l,v]) => `<button class="small" data-p="${Math.round(v)}">${esc(l)} ${money(v)}</button>`).join("");
+  const qs = $("qs"); qs.hidden = !it.qs?.length;
+  qs.innerHTML = `<b>Worth checking</b><ul>${(it.qs||[]).map(q => `<li>${esc(q)}</li>`).join("")}</ul>`;
+  const q = encodeURIComponent(it.search || it.title);
+  $("comps").href = `https://www.ebay.com/sch/i.html?_nkw=${q}&LH_Sold=1&LH_Complete=1`; $("comps").textContent = "eBay sold prices";
+  $("compsRv").href = `https://reverb.com/marketplace?query=${q}&show_only_sold=true`; $("compsRv").hidden = !(it.site === "reverb" || (it.also || []).includes("reverb") || /music|guitar|amp|audio|keyboard|synth|drum|pedal|mic|speaker|instrument/i.test((it.cat || "") + " " + (it.title || "")));
+  $("lAddr").value = it.addr || "";
+  $("compsFb").href = /dallas/i.test(A.metro + A.city) ? `https://www.facebook.com/marketplace/dallas/search?query=${q}` : `https://www.facebook.com/marketplace/search?query=${q}`;
+  $("compsFb").textContent = "Local Marketplace prices";
+  $("soldPaste").value = it.sold || ""; $("basis").textContent = [it.basis ? "How it was priced: " + it.basis : "", it.liveNote ? `Live check ${ago(it.liveAt)}: ${it.liveNote}` : ""].filter(Boolean).join(" ");
+  const au = it.auction, ac = $("auc"); ac.hidden = !au || it.status === "free";
+  if (au) ac.innerHTML = `<b>Auction pick: should beat a fixed price on eBay</b><div>${esc(au.why)}${it.ship === "local" ? " Switch Delivery to Will ship to auction it." : ""}</div>
+    <dl><dt>Format</dt><dd>eBay auction, ${esc(au.days)} days</dd><dt>Start bid</dt><dd>${money(au.start)}</dd><dt>Reserve</dt><dd>${au.reserve ? money(au.reserve) : "None"}</dd><dt>End it</dt><dd>${esc(au.end)}</dd>${au.expect ? `<dt>Likely final</dt><dd>${money(au.expect)}</dd>` : ""}</dl>`;
+  renderOthers(); renderNudge(); renderNotes(); titleNote(); renderPosts(); renderSave(); renderReplies(); renderStatus();
+}
+function titleNote(){ const n = $("title").value.length; $("titleNote").textContent = cur?.site === "ebay" ? `${n}/80 characters` : ""; }
+$("priceChips").onclick = e => { const b = e.target.closest("button"); if (b) { $("price").value = b.dataset.p; flush(); renderPosts(); } };
+let t; const flushSoon = () => { clearTimeout(t); t = setTimeout(flush, 700); };
+function flush(){
+  clearTimeout(t); if (!cur) return;
+  const next = {...cur, title:$("title").value, price:Number($("price").value)||0, cond:$("cond").value, cat:$("cat").value, desc:$("desc").value, sold:$("soldPaste").value, notes:[...$("noteRows").querySelectorAll("input")].map(i => i.value.trim()).filter(Boolean)};
+  if (JSON.stringify(next) !== JSON.stringify(cur)) { cur = next; save(cur); }
+}
+["title","price","cat","desc"].forEach(id => $(id).addEventListener("input", () => { flushSoon(); if (id === "title") titleNote(); }));
+$("cond").addEventListener("change", flush);
+$("soldPaste").addEventListener("input", flushSoon);
+
+/* notes */
+function renderNotes(){
+  const n = cur.notes || [];
+  $("noteRows").innerHTML = n.map((x, i) => `<tr><td><input type="text" value="${esc(x)}" aria-label="Note ${i + 1}"></td><td><button class="small" data-del="${i}" aria-label="Remove note">×</button></td></tr>`).join("") || `<tr><td colspan="2" class="why" style="padding:8px 0">No notes yet.</td></tr>`;
+}
+$("noteChips").onclick = e => {
+  const b = e.target.closest("[data-n]"); if (!b) return;
+  flush(); const v = b.dataset.n;
+  cur = {...cur, notes: [...(cur.notes || []), v || " "]}; renderNotes();
+  const ins = $("noteRows").querySelectorAll("input"), last = ins[ins.length - 1];
+  if (!v) last.value = "";
+  last.focus(); last.setSelectionRange(last.value.length, last.value.length);
+  if (!/: $/.test(v) && v) flush();
+};
+$("noteRows").addEventListener("input", flushSoon);
+$("noteRows").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; flush(); const n = [...(cur.notes || [])]; n.splice(Number(b.dataset.del), 1); cur = {...cur, notes: n}; save(cur); renderNotes(); });
+$("rewrite").onclick = async () => {
+  flush(); if (!sample) { aiOff(); return; }
+  const ph = photosOf(cur);
+  busy("Updating price and description…"); $("rewrite").disabled = true;
+  try {
+    const notes = (cur.notes || []).filter(Boolean), extra = [SHIPTXT[cur.ship] || "", cur.hint ? `Seller's general notes: ${cur.hint}` : "",
+      notes.length ? `ITEM NOTES (facts, override photos):\n- ${notes.join("\n- ")}` : "",
+      cur.sold ? `RECENT SOLD LISTINGS pasted by the seller:\n${cur.sold.slice(0, 6000)}` : "",
+      cur.bundleOf ? "This is a BUNDLE (one lot) of several items." : ""].filter(Boolean).join("\n");
+    const f = await draft(imgLimit ? ph.slice(0, imgMax).map(p => p.blob) : [], extra, `Title: ${cur.title}\nCondition: ${cur.cond}\nPrice they set: ${cur.price} (replace it if the notes or sold listings say otherwise)\nDescription: ${cur.desc}`);
+    cur = {...cur, ...f}; fixSite(cur); await save(cur); openEditor(cur);
+  } catch (e) { toast(errMsg(e) || "Something went wrong. Tap to try again."); }
+  finally { busy(); $("rewrite").disabled = false; }
+};
+
+/* delivery and site */
+function adoptSite(it, k){
+  if (k === it.site) return it;
+  const v = {...(it.v || {})};
+  v[it.site] = {title: it.title, price: it.price, desc: it.desc};
+  const x = v[k]; it = {...it, site: k, v};
+  if (x) { it.title = x.title; it.price = x.price || it.price; it.desc = x.desc || it.desc; }
+  return it;
+}
+function fixSite(it){
+  if (it.ship !== "local" && it.status !== "free") return;
+  if (!SITES[it.site].local) { Object.assign(it, adoptSite(it, "facebook")); it.why = "Local pickup only, so Facebook Marketplace, with Craigslist as backup."; }
+  it.also = ["facebook","craigslist"].filter(k => k !== it.site);
+}
+function syncSiteOpts(){ for (const o of $("site").options) o.disabled = (cur?.ship === "local" || cur?.status === "free") && !SITES[o.value].local; }
+$("own").addEventListener("change", () => { flush(); cur = {...cur, who: $("own").value}; save(cur); toast(`Moved to ${cur.who}'s items.`); });
+$("ship").addEventListener("change", () => {
+  flush(); cur = {...cur, ship: $("ship").value}; fixSite(cur); save(cur); openEditor(cur);
+  toast(cur.ship === "local" ? "Pickup only: Facebook and Craigslist, and the listing says no shipping." : "Will ship: eBay and Reverb are open again.");
+});
+$("site").addEventListener("change", () => {
+  flush(); cur = adoptSite(cur, $("site").value); save(cur); openEditor(cur);
+});
+
+/* posting */
+function listingText(it, k){
+  if (k !== it.site && it.v?.[k]) { const x = it.v[k]; it = {...it, title: x.title, desc: x.desc || it.desc, price: x.price || it.price}; }
+  let title = it.title || "", price = it.price, body = (it.desc || "").trim().replace(new RegExp(`\\n*\\s*(Local )?pickup (only )?(in )?,? ?${town().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.?( No shipping\\.)?( If the ad is up, it's available\\.)?\\s*$`, "i"), "");
+  if (it.status === "free") { title = "FREE: " + title.replace(/^free:?\s*/i, ""); price = 0; body += `\n\nFree. Pickup in ${town()}, first come first served.`; }
+  else if (it.ship === "local") body += `\n\nLocal pickup only, ${town()}. No shipping.`;
+  if ((it.ship === "local" || it.status === "free" || SITES[k]?.local) && it.logi && (it.logi.people > 1 || it.logi.vehicle === "Truck or van")) body += `\n${it.logi.vehicle === "Truck or van" ? "Bring a truck or van" : it.logi.vehicle === "SUV" ? "Needs an SUV or bigger" : ""}${it.logi.people > 1 ? (it.logi.vehicle !== "Car" ? " and a helper" : "Bring a helper") : ""}.${it.logi.pnote ? " " + it.logi.pnote.replace(/\.$/, "") + "." : ""}`;
+  else if (SITES[k].local) body += k === "craigslist" ? `\n\nPickup in ${town()}. If the ad is up, it's available.` : `\n\nPickup in ${town()}.`;
+  if (k === "ebay" && title.length > 80) title = it.ebayTitle || title.slice(0, 80);
+  return {title, body, price, all: `${title}\n${it.status === "free" ? "Free" : money(price)}\nCondition: ${it.cond}\n\n${body}`};
+}
+function siteOrder(it){
+  const local = it.ship === "local" || it.status === "free";
+  const ranked = (it.rank || []).map(x => x.site);
+  return [it.site, ...ranked, ...(it.also||[]), ...Object.keys(SITES)].filter((v,i,a) => a.indexOf(v) === i).filter(k => !local || SITES[k].local).filter(k => k === it.site || !it.rank?.length || ranked.includes(k) || local);
+}
+function ago(t){ const h = Math.round((Date.now() - t) / 3600000); return h < 1 ? "just now" : h < 24 ? `${h}h ago` : `${Math.round(h / 24)}d ago`; }
+function sitePrice(it, k){ const lv = it.live?.[k]; return lv?.price || it.v?.[k]?.price || it.rank?.find(x => x.site === k)?.price || (it.price || 0); }
+const LF = {lDims: "dims", lLb: "lb", lBox: "box", lCost: "cost", lCarrier: "carrier", lPack: "pack", lVeh: "vehicle", lPeople: "people", lPnote: "pnote"};
+function renderLogi(){
+  const it = cur, L = it.logi || {};
+  for (const [id, k] of Object.entries(LF)) $(id).value = k === "people" ? String(L.people || 1) : k === "vehicle" ? (L.vehicle || "Car") : (L[k] ?? "") === 0 ? "" : (L[k] ?? "");
+  $("payer").value = it.payer === "seller" ? "seller" : "buyer";
+  const shipping = it.ship !== "local" && it.status !== "free";
+  $("logiShip").hidden = !shipping;
+  $("logiSum").textContent = "Shipping, fees and pickup" + (logiLine(it) ? " · " + logiLine(it) : "");
+  const rows = siteOrder(it).map(k => { const n = netFor(it, k); return `<tr><td>${esc(SITES[k].short || SITES[k].name)}</td><td>${money(n.price) || "?"}</td><td>${n.fee ? "−" + money(n.fee) : "$0"}</td><td>${n.sh ? (it.payer === "seller" ? "−" + (money(n.shipCost) || "?") : "buyer") : "pickup"}</td><td><b>${money(n.keep) || "$0"}</b></td></tr>`; }).join("");
+  $("netTbl").innerHTML = it.status === "free" ? `<p class="why">Free item: nothing to keep but the space.</p>` : `<table class="ntbl"><tr><th>Site</th><th>Price</th><th>Fees</th><th>Ship</th><th>Keep</th></tr>${rows}</table>`;
+  $("logiAI").hidden = !sample;
+}
+Object.keys(LF).forEach(id => $(id).addEventListener("change", () => {
+  if (!cur) return; flush(); const L = {...(cur.logi || {})};
+  for (const [i, k] of Object.entries(LF)) { const v = $(i).value.trim(); L[k] = ["lb","cost","people"].includes(k) ? Math.max(0, Number(v) || 0) : v; }
+  L.people = L.people >= 2 ? 2 : 1; cur = {...cur, logi: L}; save(cur); renderLogi(); renderPosts();
+}));
+$("payer").addEventListener("change", () => { if (!cur) return; flush(); cur = {...cur, payer: $("payer").value}; save(cur); renderLogi(); });
+async function sizeLogi(extra){
+  if (!sample || !cur) { toast("AI isn't available in this view."); return; } flush(); const b = $("logiAI"); b.disabled = true; b.textContent = "Estimating…"; busyLogi = true;
+  try {
+    const imgs = [...(extra ? [extra] : []), ...photosOf(cur).map(p => p.small).filter(Boolean)].slice(0, Math.min(imgMax || 4, 4));
+    const dims = (cur.logi?.dims || "").trim();
+    const r = await sample.json(`Estimate shipping and pickup logistics for this used item being sold from ${A.city || "the US"}.\nItem: ${cur.title}\nCategory: ${cur.cat || ""}\nDetails: ${(cur.desc || "").slice(0, 600)}\nNotes: ${(cur.notes || []).join(", ")}\n${dims ? `MEASURED item size (trust this over the photos): ${dims} inches.\n` : imgs.length && refTxt() ? refTxt() + "\n" : imgs.length ? "Judge the size from the photos. Use any known object for scale: credit card 3.4x2.1 in, letter paper 8.5x11 in, soda can 4.8 in tall, standard door 80 in tall, outlet cover 4.5 in tall. If there's no reference, use typical sizes for this exact model.\n" : ""}Pick a box about 2 inches bigger than the item on every side (more if fragile), and estimate the packed weight. Price a typical label for about 1,000 miles with the cheapest sensible service.\nReply with only JSON: {"dims":"item LxWxH inches","lb":packed weight in pounds,"box":"LxWxH inches","carrier":"cheapest sensible way to ship, e.g. USPS Ground Advantage, UPS Ground, eBay label, Freight","ship_cost":typical label cost in USD to ship about 1000 miles,"pack":"short packing note","fragile":true/false,"freight":true/false,"vehicle":"Car|SUV|Truck or van","people":1 or 2,"pickup_note":"short note"}`, {images: imgs.length ? imgs : undefined, cache: false});
+    const L = parseLogi(r); if (L) { if (dims) L.dims = dims; cur = {...cur, logi: L}; await save(cur); renderLogi(); renderPosts(); toast(dims ? "Box and shipping figured from your measurement." : "Size and shipping estimated from the photos. A tape measure and scale make it exact."); }
+  } catch { toast("Couldn't estimate right now. Fill it in by hand."); }
+  busyLogi = false; b.disabled = false; b.textContent = "Estimate size and shipping with AI";
+}
+let busyLogi = false;
+$("logiAI").onclick = () => sizeLogi();
+function syncRef(){ $("refObj").value = REF; $("refHint").textContent = `Put ${REF && REFS[REF] ? REFS[REF].replace(/ \(.*\)/, "") : "a credit card or a sheet of printer paper"} right next to the item, at the same distance from the camera, and shoot from the front.`; }
+$("refObj").addEventListener("change", () => { REF = $("refObj").value; try { localStorage.setItem("liq-ref", REF); } catch {} syncRef(); toast(REF ? `Got it. I'll use the ${REFS[REF].replace(/^an? |^a 12 oz | \(.*\)/g, "")} for scale.` : "OK, no size reference."); });
+syncRef();
+$("lCam").addEventListener("change", async e => {
+  const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+  try { const {im, u} = await loadImg(f); const sc = Math.min(1, 1024 / Math.max(im.width, im.height)), cv = document.createElement("canvas");
+    cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u);
+    const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.85)); await sizeLogi(blob);
+  } catch { toast("Couldn't read that photo."); }
+});
+function renderRev(){
+  const it = cur, box = $("revBox"); box.hidden = !inReview(it); if (box.hidden) return;
+  const who = esc(ownerOf(it));
+  if (ROLE === "member") box.innerHTML = it.status === "review"
+    ? `<b>Waiting for an OK</b><p class="why">The account owner checks it before it's posted. You can still edit it.</p>`
+    : `<b>Sent back</b><p class="why">${esc(it.reviewNote || "Needs a few changes.")}</p><div class="chips"><button class="yel small" data-rv="resend">Fixed. Send for OK</button></div>`;
+  else box.innerHTML = it.status === "review"
+    ? `<b>From ${who}: check and approve</b><p class="why">Edit anything below, then approve so it can be posted.</p><div class="chips"><button class="go small" data-rv="ok" style="width:auto">Approve</button><button class="small" data-rv="back">Send back</button></div>`
+    : `<b>Sent back to ${who}</b><p class="why">${esc(it.reviewNote || "")}</p><div class="chips"><button class="go small" data-rv="ok" style="width:auto">Approve anyway</button></div>`;
+}
+$("revBox").addEventListener("click", async e => {
+  const b = e.target.closest("[data-rv]"); if (!b) return; flush();
+  const v = b.dataset.rv;
+  if (v === "ok") { cur = {...cur, status: "draft", reviewNote: "", okAt: Date.now()}; await save(cur); openEditor(cur); toast("Approved. It's ready to post."); }
+  if (v === "resend") { cur = {...cur, status: "review", reviewNote: ""}; await save(cur); openEditor(cur); toast("Sent for an OK."); }
+  if (v === "back") ask(`<h2 style="margin-top:0">What should change?</h2><input type="text" id="rvNote" placeholder="e.g. Price too low, add a photo of the back"><div class="chips"><button id="mNo">Cancel</button><button class="yel" id="mYes">Send back</button></div>`,
+    async () => { cur = {...cur, status: "changes", reviewNote: $("rvNote").value.trim() || "Needs a few changes."}; await save(cur); openEditor(cur); toast("Sent back."); });
+});
+function renderPosts(){
+  const it = cur, order = siteOrder(it);
+  if (inReview(it)) { $("posts").innerHTML = `<p class="why">Post buttons show up once it's approved.</p>`; return; }
+  const ls = lastSite && order.includes(lastSite) ? lastSite : it.site;
+  $("posts").innerHTML = (["sold","gone"].includes(it.status) ? "" : order.map((k,i) => {
+    const s = SITES[k], done = it.posted?.[k], pr = listingText(it, k).price, rk = it.rank?.find(x => x.site === k), lv = it.live?.[k];
+    const info = [i === 0 ? "Best pick" : `#${i + 1}`, rk?.days ? `sells in ~${rk.days} day${rk.days === 1 ? "" : "s"}` : "", rk?.why || "", lv ? `live comps ${money(lv.low)}–${money(lv.high)} (${lv.n} sold, ${ago(it.liveAt)})` : ""].filter(Boolean).join(" · ");
+    return `<div class="post ${i === 0 ? "main" : ""}"><a class="btn" href="${s.url}" target="_blank" rel="noopener" data-k="${k}">${i === 0 ? "Post to " : ""}${esc(s.short || s.name)}${it.status === "free" ? " · free" : pr ? ` · ${money(pr)}` : ""}</a>
+      ${done ? `<span class="done">Posted ✓</span>` : `<button class="small" data-mark="${k}">Posted it</button>`}<div class="pinfo">${esc(info)}</div></div>`;
+  }).join("") + `<p class="note" style="margin:2px 0 0">Tap a site: its version of the listing is copied and the sell page opens. Paste, add photos, then tap Posted it.</p><div class="chips"><button class="small" data-copy="title">Copy title</button><button class="small" data-copy="price">Copy price</button><button class="small" data-copy="body">Copy description</button><span class="note" style="align-self:center">${esc(SITES[ls].name)} version</span></div>`);
+}
+async function copy(text){ try { await navigator.clipboard.writeText(text); return true; } catch { return false; } }
+$("posts").addEventListener("click", async e => {
+  const a = e.target.closest("a[data-k]"), m = e.target.closest("[data-mark]"), c = e.target.closest("[data-copy]");
+  if (a) { flush(); const k = a.dataset.k; lastSite = k; const ok = await copy(listingText(cur, k).all); renderPosts(); toast(ok ? `Copied. Paste into ${SITES[k].name}, add photos, then tap Posted it.` : "Couldn't copy automatically. Use the Copy buttons."); }
+  if (m) { flush(); cur = {...cur, posted: {...cur.posted, [m.dataset.mark]: Date.now()}, status: ["free","pending"].includes(cur.status) ? cur.status : "posted", listedAt: cur.listedAt || Date.now()}; await save(cur); openEditor(cur); }
+  if (c) { flush(); const k = lastSite && SITES[lastSite] ? lastSite : cur.site, txt = listingText(cur, k); const v = c.dataset.copy === "price" ? String(Math.round(txt.price||0)) : txt[c.dataset.copy]; toast(await copy(v) ? "Copied." : "Couldn't copy. Long-press the field instead."); }
+});
+
+/* other platforms */
+function renderOthers(){
+  let o = (cur.other || []).filter(x => OTHER[x.key]);
+  if (cur.status === "free") o = o.filter(x => OTHER[x.key].give);
+  if (cur.status === "free" && !o.length) o = [...["buynothing", "habitat", "goodwill"].map(key => ({key, why: OTHER[key].tip, price: 0, gain: ""}))];
+  const box = $("others"), giving = o.some(x => OTHER[x.key].give);
+  box.hidden = !o.length || ["sold","gone"].includes(cur.status);
+  box.innerHTML = `<h3 style="margin-top:18px">${cur.status === "free" ? "Give it away or donate" : "Also consider"}</h3><p class="why" style="margin-top:2px">${cur.status === "free" ? "Free options that clear it out fast." : "Places you don't use yet where this could do better."}</p>` + o.map(x => { const P = OTHER[x.key], added = extras[x.key] ? true : undefined;
+    return `<div class="oth"><b>${esc(P.n)}</b>${x.gain ? `<span class="gain">${esc(x.gain)}</span>` : ""}${x.price ? ` <span class="why">· about ${money(x.price)}</span>` : ""}<p class="why">${esc(x.why || P.tip || "")}</p>
+      <div class="chips"><a class="btn small" href="${P.u}" target="_blank" rel="noopener">${P.give || x.key === "officebuyers" ? (P.u.includes("/maps/") ? "Find nearby" : "How it works") : "Set up account"}</a>${P.give ? "" : added !== undefined ? `<span class="done">In your setup ✓</span>` : `<button class="small yel" data-addp="${x.key}">Add to my setup</button>`}${P.give ? "" : `<button class="small" data-copyl="1">Copy listing</button>`}</div></div>`; }).join("") + (giving ? `<p class="note">Tax tip: ask for a donation receipt and keep this item's photos. Donations only lower your taxes if you itemize deductions. Value used items at thrift-store prices, and if your donated goods total over $500 in a year, the IRS wants Form 8283.</p>` : "");
+}
+$("others").addEventListener("click", async e => {
+  const a = e.target.closest("[data-addp]"), c = e.target.closest("[data-copyl]");
+  if (a) { setup["x_" + a.dataset.addp] = false; extras[a.dataset.addp] = true; await saveSetup(); renderSetup(); renderOthers(); toast(`${OTHER[a.dataset.addp].n} added to Setup.`); }
+  if (c) { flush(); toast(await copy(listingText(cur, cur.site).all) ? "Listing copied. Paste it on the new site." : "Couldn't copy."); }
+});
+
+/* save photos */
+function renderSave(){
+  if (!cur) return;
+  const ph = photosOf(cur);
+  $("savePh").hidden = !ph.length || ["sold","gone"].includes(cur.status);
+  $("savePh").textContent = ph.length === 1 ? "Save the photo to my phone" : `Save ${ph.length} photos to my phone`;
+}
+function showPhotosToSave(ph){
+  const urls = ph.map(p => URL.createObjectURL(p.blob));
+  ask(`<h2 style="margin-top:0">Save photos</h2><p class="why">${IOS ? "Press and hold each photo, then tap Save to Photos." : "Press and hold each photo, then tap Download image."}</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:60vh;overflow:auto">${urls.map((u, i) => `<img src="${u}" alt="Photo ${i + 1}" style="width:100%;border-radius:10px">`).join("")}</div><div class="chips" style="margin-top:10px"><button id="mNo">Done</button><button id="mYes" hidden></button></div>`, () => {});
+  const done = () => urls.forEach(u => URL.revokeObjectURL(u)); const no = $("mNo").onclick; $("mNo").onclick = () => { no(); done(); };
+}
+$("savePh").onclick = async () => {
+  if (!dl || IOS) { const ph = photosOf(cur); if (!ph.length) return;
+    try { const base0 = (cur.title || "item").replace(/[^a-z0-9]+/gi, "-").slice(0, 30) || "item"; const files = ph.map((p, i) => new File([p.blob], `${base0}-${i + 1}.jpg`, {type: "image/jpeg"}));
+      if (navigator.canShare && navigator.canShare({files})) { await navigator.share({files}); toast(IOS ? "Tap Save Images to put them in Photos." : "Shared."); return; } } catch (e) { if (e?.name === "AbortError") return; }
+    showPhotosToSave(ph); return; }
+  const ph = photosOf(cur), base = (cur.title || "item").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(0, 40) || "item";
+  let saved = 0; $("savePh").disabled = true;
+  for (const [i, p] of ph.entries()) {
+    $("savePh").textContent = `Saving ${i + 1} of ${ph.length}…`;
+    const name = `${base}-${i + 1}.jpg`;
+    try { await dl.save({filename: name, data: p.blob}); saved++; }
+    catch (e) {
+      if (e?.code === "rate_limited") { await new Promise(r => setTimeout(r, 1500)); try { await dl.save({filename: name, data: p.blob}); saved++; continue; } catch { break; } }
+      if (e?.code === "host_unavailable") { showPhotosToSave(ph.slice(i)); }
+      break;
+    }
+  }
+  $("savePh").disabled = false; renderSave();
+  if (saved) toast(`${saved} saved to Downloads (Google Photos, Library, Download).`);
+};
+
+/* price drop nudge */
+function dropInfo(it){
+  if (it.status !== "posted" || !it.price) return null;
+  const since = it.lastDrop || it.listedAt || Math.min(...Object.values(it.posted || {}).map(Number).filter(Boolean), Infinity);
+  if (!isFinite(since)) return null;
+  const days = Math.floor((Date.now() - since) / DAY);
+  if (days < 6) return null;
+  const to = it.price >= 20 ? Math.max(5, Math.floor(it.price * 0.85 / 5) * 5) : Math.max(1, Math.round(it.price * 0.8));
+  return to < it.price ? {days, to} : null;
+}
+function renderNudge(){
+  const d = dropInfo(cur), n = $("nudge"); n.hidden = !d;
+  if (d) n.innerHTML = `<b>${d.days} days listed, no sale yet.</b> Drop to ${money(d.to)} to get it moving.<div class="chips"><button class="yel small" id="doDrop">Drop to ${money(d.to)}</button><button class="small" id="skipDrop">Not yet</button></div>`;
+}
+$("nudge").addEventListener("click", async e => {
+  if (e.target.id === "doDrop") {
+    const d = dropInfo(cur), r = d.to / cur.price;
+    const v = Object.fromEntries(Object.entries(cur.v || {}).map(([k, x]) => [k, {...x, price: Math.max(1, Math.round((x.price || 0) * r))}]));
+    cur = {...cur, price: d.to, v, lastDrop: Date.now(), drops: (cur.drops || 0) + 1}; await save(cur); openEditor(cur);
+    toast(`Price is now ${money(d.to)}. Change it on ${Object.keys(cur.posted || {}).map(k => SITES[k].name).join(" and ") || "each site"} too.`);
+  }
+  if (e.target.id === "skipDrop") { cur = {...cur, lastDrop: Date.now() - 3 * DAY}; await save(cur); renderNudge(); }
+});
+
+/* quick replies */
+function renderReplies(){
+  const it = cur, p = it.price || 0, low = it.status === "free" ? 0 : floorOf(it);
+  const R = it.status === "free" ? [
+    ["Still free?", `Yes, it's still available and free. Pickup in ${town()}. When can you come get it?`],
+    ["First come", "It goes to whoever picks it up first. I'll send the address when you're on your way."],
+    ["Gone", "Sorry, it's been picked up. Thanks!"]
+  ] : [
+    ["Available", `Hi! Yes, the ${it.title.split(/[,(–-]/)[0].trim()} is still available.${it.ship === "local" ? ` Pickup in ${town()}. When works for you?` : ""}`],
+    ["Lowest price", `Thanks for the offer. The lowest I can do is ${money(low)}.`],
+    ["Price is firm", `Thanks! The price is firm at ${money(p)}.`],
+    ["Pickup time", `I can do pickup in ${town()} this evening or tomorrow. Tell me a time and I'll send the address.`],
+    ["No holds", "I can't hold it, but it's yours if you're the first one here with cash."],
+    ...(it.ship !== "local" ? [["Shipping", "Yes, I can ship. Buy through the listing and it goes out within 2 business days."]] : []),
+    ["Sold", "Sorry, it's sold. Thanks for asking!"]
+  ];
+  $("replies").innerHTML = R.map(([l, txt], i) => `<button class="reply" data-r="${i}"><b>${esc(l)}</b><span>${esc(txt)}</span></button>`).join("");
+  $("replies")._r = R;
+}
+$("replies").addEventListener("click", async e => { const b = e.target.closest("[data-r]"); if (b) toast(await copy($("replies")._r[Number(b.dataset.r)][1]) ? "Reply copied. Paste it to the buyer." : "Couldn't copy."); });
+
+/* status */
+function parseLogi(l){
+  if (!l || typeof l !== "object") return null;
+  const veh = ["Car","SUV","Truck or van"].includes(l.vehicle) ? l.vehicle : "Car";
+  return {dims: String(l.dims || "").slice(0, 24), lb: Math.max(0, Number(l.lb) || 0), box: String(l.box || "").slice(0, 20), carrier: String(l.carrier || "").slice(0, 40), cost: Math.max(0, Number(l.ship_cost) || 0),
+    pack: String(l.pack || "").slice(0, 120), fragile: !!l.fragile, freight: !!l.freight, vehicle: veh, people: Number(l.people) >= 2 ? 2 : 1, pnote: String(l.pickup_note || "").slice(0, 80)};
+}
+function shipsOn(it, k){ return it.ship !== "local" && it.status !== "free" && !SITES[k]?.local; }
+function feeFor(k, p){ return k === "ebay" ? p * 0.1325 + 0.4 : k === "reverb" ? p * 0.0819 + 0.49 : 0; }
+function netFor(it, k){
+  const L = it.logi || {}, pr = Number(sitePrice(it, k)) || 0, sh = shipsOn(it, k), cost = sh ? (L.cost || 0) : 0, sellerPays = it.payer === "seller";
+  const gross = pr + (sh && !sellerPays ? cost : 0), fee = feeFor(k, gross);
+  return {price: pr, fee, ship: sh ? (sellerPays ? cost : 0) : 0, shipCost: cost, keep: Math.max(0, pr + (sh && !sellerPays ? cost : 0) - fee - cost), sh};
+}
+function logiLine(it){
+  const L = it.logi; if (!L) return "";
+  if (it.ship === "local" || it.status === "free") return [L.vehicle === "Car" ? "Fits in a car" : L.vehicle === "SUV" ? "Needs an SUV" : "Needs a truck", L.people > 1 ? "2 people" : "", L.lb ? L.lb + " lb" : ""].filter(Boolean).join(" · ");
+  return [L.freight ? "Freight" : "", L.lb ? L.lb + " lb" : "", L.box || "", L.cost ? `ship ~${money(L.cost)} (${it.payer === "seller" ? "you pay" : "buyer pays"})` : "", L.fragile ? "fragile" : ""].filter(Boolean).join(" · ");
+}
+function payLinks(it){
+  const amt = Math.max(0, Math.round(Number(it.price) || 0)), note = encodeURIComponent((it.title || "item").slice(0, 40)), L = [];
+  if (A.venmo) L.push(["Venmo", `https://venmo.com/?txn=pay&recipients=${encodeURIComponent(A.venmo.replace(/^@/, ""))}${amt ? "&amount=" + amt : ""}&note=${note}`]);
+  if (A.cash) L.push(["Cash App", `https://cash.app/$${encodeURIComponent(A.cash.replace(/^\$/, ""))}${amt ? "/" + amt : ""}`]);
+  if (A.pp) L.push(["PayPal", `https://paypal.me/${encodeURIComponent(A.pp)}${amt ? "/" + amt + "USD" : ""}`]);
+  return L;
+}
+function qrSvg(text){
+  try { const q = qrcode(0, "M"); q.addData(text); q.make(); const n = q.getModuleCount(); let d = "";
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+    return `<svg class="qr" viewBox="-2 -2 ${n + 4} ${n + 4}" role="img" aria-label="QR code"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+  } catch { return `<p class="why">Couldn't make a QR for that.</p>`; }
+}
+function showPay(it, i = 0){
+  const L = payLinks(it); if (!L.length) { toast("Add your Venmo, Cash App or PayPal in Setup first."); return; }
+  ask(`<h2 style="margin-top:0">Scan to pay ${esc(money(it.price) || "")}</h2><div class="qrtabs">${L.map(([n], j) => `<button class="small${j === i ? " yel" : ""}" data-pq="${j}">${esc(n)}</button>`).join("")}</div>${qrSvg(L[i][1])}<p class="why" style="text-align:center">${esc(it.title || "")}<br>Check the payment shows up before they leave.</p><div class="chips"><button id="mNo">Done</button><button id="mYes" hidden></button></div>`, () => {});
+  $("modalBody").querySelectorAll("[data-pq]").forEach(b => b.onclick = () => showPay(it, +b.dataset.pq));
+}
+async function saveTag(it){
+  const L = payLinks(it), code = (it.id || "").slice(-4).toUpperCase(), cv = document.createElement("canvas"), W = 600, H = 800; cv.width = W; cv.height = H;
+  const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.fillStyle = "#111"; g.textAlign = "center";
+  g.font = "bold 96px system-ui, sans-serif"; g.fillText(it.status === "free" ? "FREE" : money(it.price) || "", W / 2, 120);
+  g.font = "bold 34px system-ui, sans-serif"; const t = (it.title || "").slice(0, 60); const words = t.split(" "); let line = "", y = 180;
+  for (const w of words) { if (g.measureText(line + w).width > W - 60) { g.fillText(line.trim(), W / 2, y); y += 42; line = ""; } line += w + " "; } g.fillText(line.trim(), W / 2, y);
+  const text = L.length && it.status !== "free" ? L[0][1] : `${it.title || "Item"} ${it.status === "free" ? "FREE" : money(it.price)} #${code}`;
+  try { const q = qrcode(0, "M"); q.addData(text); q.make(); const n = q.getModuleCount(), s = Math.floor(400 / n), x0 = (W - s * n) / 2, y0 = y + 30;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(x0 + c * s, y0 + r * s, s, s);
+    g.font = "28px system-ui, sans-serif"; g.fillText(L.length && it.status !== "free" ? `Scan to pay with ${L[0][0]}` : "Ask me about this one", W / 2, y0 + s * n + 44);
+  } catch {}
+  g.font = "bold 30px system-ui, sans-serif"; g.fillText("#" + code, W / 2, H - 30);
+  const blob = await new Promise(r => cv.toBlob(r, "image/png"));
+  const name = `tag-${(it.title || "item").replace(/[^a-z0-9]+/gi, "-").slice(0, 30)}-${code}.png`;
+  if (dl) { try { await dl.save({filename: name, data: blob}); toast("Tag saved to Downloads. Print it or tape your phone screen to the item."); return; } catch {} }
+  const u = URL.createObjectURL(blob); ask(`<h2 style="margin-top:0">Item tag</h2><img src="${u}" alt="Tag" style="width:100%;border-radius:12px"><p class="why">Long-press the tag to save or share it.</p><div class="chips"><button id="mNo">Done</button><button id="mYes" hidden></button></div>`, () => {});
+}
+function renderStatus(){
+  const s = cur.status, B = [];
+  if (inReview(cur)) { $("statusBtns").innerHTML = `<button class="small" id="del">Delete</button>`; return; }
+  if (!["sold","gone"].includes(s)) { if (s !== "free" && payLinks(cur).length) B.push(`<button class="small" id="payQr">Pay QR</button>`); B.push(`<button class="small" id="tagQr">Save tag</button>`); }
+  if (s === "draft" || s === "posted") B.push(`<button class="small" data-s="pending">Buyer coming</button>`);
+  if (s === "pending") B.push(`<button class="small" data-s="posted">Fell through</button>`);
+  if (!["sold","gone","free"].includes(s)) B.push(`<button class="yel small" data-s="sold">Sold</button>`);
+  if (!["sold","gone","free"].includes(s)) B.push(`<button class="small" data-s="free">Give away free</button>`);
+  if (s === "free") B.push(`<button class="yel small" data-s="gone">It's gone</button>`, `<button class="small" data-s="draft">Back to selling</button>`);
+  B.push(`<button class="small" id="del">Delete</button>`);
+  $("statusBtns").innerHTML = B.join("");
+}
+$("statusBtns").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return; flush();
+  if (b.id === "close") { closeEditor(); return; }
+  if (b.id === "payQr") { showPay(cur); return; }
+  if (b.id === "tagQr") { saveTag(cur); return; }
+  if (b.id === "del") { ask(`<h2 style="margin-top:0">Delete this item?</h2><p>${esc(cur.title)}</p><div class="chips"><button id="mNo">Keep it</button><button class="go" id="mYes" style="width:auto">Delete</button></div>`, async () => { const id = cur.id; closeEditor(); await remove(id); toast("Deleted."); }); return; }
+  const s = b.dataset.s;
+  if (s === "sold") { ask(`<h2 style="margin-top:0">Sold for how much?</h2><input type="number" id="soldAmt" inputmode="decimal" value="${esc(cur.price||"")}"><p class="note">Remember to mark it sold or delete it on the other sites.</p><div class="chips"><button id="mNo">Cancel</button><button class="yel" id="mYes">Mark sold</button></div>`,
+      async () => { cur = {...cur, status: "sold", soldFor: Number($("soldAmt").value) || cur.price, soldAt: Date.now()}; await save(cur); toast("Nice. One less thing."); closeEditor(); }); return; }
+  if (s === "free") { cur = {...cur, status: "free", prevShip: cur.ship}; fixSite(cur); await save(cur); openEditor(cur); toast("Moved to the free pile. Post it free on Facebook or Craigslist."); return; }
+  if (s === "draft" && cur.status === "free") { cur = {...cur, status: Object.keys(cur.posted || {}).length ? "posted" : "draft", ship: cur.prevShip || cur.ship}; await save(cur); openEditor(cur); return; }
+  cur = {...cur, status: s, [s + "At"]: Date.now()}; await save(cur);
+  if (s === "gone") { toast("Gone. Nice."); closeEditor(); return; }
+  openEditor(cur);
+  if (s === "pending") toast("Marked buyer coming. Use Sold or Fell through after.");
+});
+function closeEditor(){ cur = null; $("editor").hidden = true; document.body.style.overflow = ""; render(); }
+function ask(html, yes){
+  $("modalBody").innerHTML = html; $("modal").hidden = false;
+  $("mNo").onclick = () => $("modal").hidden = true;
+  $("mYes").onclick = () => { $("modal").hidden = true; yes(); };
+}
+
+
+/* ---------- label scan ---------- */
+async function shrinkFile(f, max = 1400){ const {im, u} = await loadImg(f); const sc = Math.min(1, max / Math.max(im.width, im.height)), cv = document.createElement("canvas"); cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); return {blob: await new Promise(r => cv.toBlob(r, "image/jpeg", 0.88)), cv}; }
+$("scanLbl").addEventListener("change", async e => {
+  const f = e.target.files?.[0]; e.target.value = ""; if (!f || !cur) return; flush();
+  const n = $("scanNote"); n.textContent = "Reading the label…";
+  try {
+    const {blob, cv} = await shrinkFile(f, 1600); let code = "";
+    if ("BarcodeDetector" in window) { try { const bd = new BarcodeDetector(); const r = await bd.detect(cv); code = r[0]?.rawValue || ""; } catch {} }
+    if (!sample) { if (code) { addNotes([`Barcode: ${code}`]); n.textContent = `Barcode ${code} added to notes.`; } else n.textContent = "AI isn't available here. Type the model into a note instead."; return; }
+    const r = await sample.json(`Read this product label, barcode sticker or serial plate photo for a used item ("${cur.title || "unknown item"}").${code ? ` A barcode scanner read: ${code}.` : ""} Copy exactly what's printed; don't guess characters you can't read.
+Reply with only JSON: {"brand":"","model":"exact model number","serial":"","upc":"barcode digits if visible","specs":"key specs printed, e.g. voltage, wattage, capacity, year","title":"better listing title using brand + model if this changes it, else \"\""}`, {images: [blob], cache: false});
+    const add = [r.brand && r.model ? `Model: ${String(r.brand).trim()} ${String(r.model).trim()}` : r.model ? `Model: ${String(r.model).trim()}` : "", r.specs ? `Label specs: ${String(r.specs).trim()}` : "", (r.upc || code) ? `UPC: ${String(r.upc || code).trim()}` : "", r.serial ? `Serial: ${String(r.serial).trim()}` : ""].filter(Boolean).map(x => x.slice(0, 120));
+    if (!add.length) { n.textContent = "Couldn't read it. Try closer, with more light and no glare."; return; }
+    addNotes(add);
+    if (r.title && String(r.title).trim() && !cur.titleLocked) { cur = {...cur, title: String(r.title).trim().slice(0, 120)}; $("title").value = cur.title; save(cur); }
+    n.textContent = `Added: ${add.join(" · ")}. Tap Update price and description to use it.`;
+  } catch { n.textContent = "Couldn't read that photo. Try again closer, with more light."; }
+});
+function addNotes(add){ const have = cur.notes || []; cur = {...cur, notes: [...have, ...add.filter(a => !have.includes(a))]}; save(cur); renderNotes(); }
+
+/* ---------- photo cleanup ---------- */
+async function enhanceBlob(blob, max){
+  const {im, u} = await loadImg(blob); const sc = Math.min(1, max / Math.max(im.width, im.height)), cv = document.createElement("canvas"), W = cv.width = Math.round(im.width * sc), H = cv.height = Math.round(im.height * sc), g = cv.getContext("2d");
+  g.drawImage(im, 0, 0, W, H); URL.revokeObjectURL(u);
+  const d = g.getImageData(0, 0, W, H), a = d.data, hist = new Uint32Array(256), n = W * H;
+  for (let i = 0; i < a.length; i += 4) hist[(a[i] * 77 + a[i + 1] * 150 + a[i + 2] * 29) >> 8]++;
+  let lo = 0, hi = 255, c = 0; while (lo < 255 && (c += hist[lo]) < n * 0.01) lo++; c = 0; while (hi > 0 && (c += hist[hi]) < n * 0.01) hi--;
+  if (hi - lo < 40) { lo = Math.max(0, lo - 20); hi = Math.min(255, hi + 20); }
+  let mean = 0; for (let v = 0; v < 256; v++) mean += v * hist[v]; mean /= n;
+  const gamma = Math.max(0.6, Math.min(1.2, Math.log(0.5) / Math.log(Math.max(0.05, Math.min(0.95, (mean - lo) / Math.max(1, hi - lo))))));
+  const lut = new Uint8ClampedArray(256); for (let v = 0; v < 256; v++) lut[v] = 255 * Math.pow(Math.min(1, Math.max(0, (v - lo) / Math.max(1, hi - lo))), gamma);
+  for (let i = 0; i < a.length; i += 4) { const r = lut[a[i]], gg = lut[a[i + 1]], b = lut[a[i + 2]], y = (r + gg + b) / 3; a[i] = y + (r - y) * 1.12; a[i + 1] = y + (gg - y) * 1.12; a[i + 2] = y + (b - y) * 1.12; }
+  g.putImageData(d, 0, 0);
+  return {blob: await new Promise(r => cv.toBlob(r, "image/jpeg", 0.9)), cv};
+}
+function renderPhFix(){ const ph = photosOf(cur); $("phFix").hidden = !ph.length || ["sold","gone"].includes(cur.status); $("unbright").hidden = !ph.some(p => p.orig); }
+$("brighten").onclick = async () => {
+  const ph = photosOf(cur); if (!ph.length) return; const b = $("brighten"); b.disabled = true;
+  try {
+    for (const [i, p] of ph.entries()) {
+      b.textContent = `Cleaning ${i + 1} of ${ph.length}…`;
+      const src = p.orig || p.blob; const big = await enhanceBlob(src, 1600), sm = await enhanceBlob(src, 640);
+      const tc = document.createElement("canvas"), ts = Math.min(1, 160 / Math.max(sm.cv.width, sm.cv.height)); tc.width = Math.round(sm.cv.width * ts); tc.height = Math.round(sm.cv.height * ts); tc.getContext("2d").drawImage(sm.cv, 0, 0, tc.width, tc.height);
+      if (!p.orig) { p.orig = p.blob; p.origSmall = p.small; p.origThumb = p.thumb; }
+      p.blob = big.blob; p.small = sm.blob; p.thumb = tc.toDataURL("image/jpeg", 0.7); p.aid = null;
+      if (p.url) { try { URL.revokeObjectURL(p.url); } catch {} p.url = URL.createObjectURL(p.blob); }
+      await putPhotoX(p);
+    }
+    cur = {...cur, thumb: ph[0].thumb}; await save(cur); openEditor(cur); toast("Photos brightened. Undo if you liked them better before.");
+  } catch { toast("Couldn't clean up these photos."); }
+  b.disabled = false; b.textContent = "Brighten and clean up photos";
+};
+$("unbright").onclick = async () => {
+  const ph = photosOf(cur);
+  for (const p of ph) if (p.orig) { p.blob = p.orig; p.small = p.origSmall || p.small; p.thumb = p.origThumb || p.thumb; delete p.orig; delete p.origSmall; delete p.origThumb; p.aid = null; if (p.url) { try { URL.revokeObjectURL(p.url); } catch {} p.url = URL.createObjectURL(p.blob); } await putPhotoX(p); }
+  cur = {...cur, thumb: ph[0]?.thumb || cur.thumb}; await save(cur); openEditor(cur); toast("Back to the original photos.");
+};
+const putPhotoX = p => putPhoto(p);
+
+/* ---------- pickup scheduler ---------- */
+let HOME = ""; try { HOME = localStorage.getItem("liq-home") || ""; } catch {}
+$("homeAddr").value = HOME;
+$("homeAddr").addEventListener("change", () => { HOME = $("homeAddr").value.trim(); try { localStorage.setItem("liq-home", HOME); } catch {} toast(HOME ? "Address saved on this phone only." : "Address cleared."); });
+function fmtWhen(v){ if (!v) return ""; const d = new Date(v); return isNaN(d) ? "" : d.toLocaleString([], {weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}); }
+function renderPick(){
+  const it = cur, show = it.status === "pending" || (it.status === "free" && it.pick); $("pickBox").hidden = !show; if (!show) return;
+  const k = it.pick || {}; $("pkName").value = k.name || ""; $("pkAt").value = k.at || ""; $("pkSpot").value = k.spot || "home"; $("pkPublic").value = k.place || ""; $("pkPublic").hidden = (k.spot || "home") !== "public";
+  $("pkAfter").hidden = !k.ok; $("pkConfirm").textContent = k.ok ? "Confirmed ✓" : "Buyer confirmed"; $("pkConfirm").disabled = !!k.ok;
+  $("pkWhy").textContent = k.ok ? `Confirmed${k.at ? " for " + fmtWhen(k.at) : ""}. Now send the address.` : (k.spot || "home") === "home" && !HOME ? "Add your pickup address in Setup. It's only shared after the buyer confirms." : "Your address is only shared after the buyer confirms a time.";
+  if (k.ok && k.at) { const d = new Date(k.at), e = new Date(d.getTime() + 30 * 60000), z = x => x.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+    $("pkCal").href = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent("Pickup: " + (it.title || "item") + (k.name ? " (" + k.name + ")" : ""))}&dates=${z(d)}/${z(e)}&details=${encodeURIComponent("Liquidate pickup. Price " + (money(it.price) || "free"))}`; $("pkCal").hidden = false; } else $("pkCal").hidden = true;
+}
+function savePick(patch){ cur = {...cur, pick: {...(cur.pick || {}), ...patch}}; save(cur); renderPick(); }
+$("pkName").addEventListener("change", () => savePick({name: $("pkName").value.trim().slice(0, 40)}));
+$("pkAt").addEventListener("change", () => savePick({at: $("pkAt").value}));
+$("pkSpot").addEventListener("change", () => savePick({spot: $("pkSpot").value}));
+$("pkPublic").addEventListener("change", () => savePick({place: $("pkPublic").value.trim().slice(0, 100)}));
+$("pkPropose").onclick = async () => { const k = cur.pick || {}; const when = fmtWhen(k.at);
+  const t = `Hi${k.name ? " " + k.name : ""}! ${when ? `Does ${when} work for picking up the ${cur.title}?` : `When can you pick up the ${cur.title}?`}${cur.status !== "free" && cur.price ? ` It's ${money(cur.price)}${payLinks(cur).length ? ", cash or " + payLinks(cur).map(x => x[0]).join(" or ") : ", cash"}.` : ""} Reply to confirm and I'll send the ${(k.spot || "home") === "public" ? "meeting spot" : "address"}.`;
+  toast(await copy(t) ? "Copied. Paste it to the buyer." : "Couldn't copy."); };
+$("pkConfirm").onclick = () => { savePick({ok: Date.now()}); toast("Confirmed. Now copy the address for them."); };
+$("pkAddr").onclick = async () => { const k = cur.pick || {}; const where = (k.spot || "home") === "public" ? (k.place || "") : HOME;
+  if (!where) { toast((k.spot || "home") === "public" ? "Type the meeting spot first." : "Add your pickup address in Setup first."); return; }
+  const t = `See you ${fmtWhen(k.at) || "soon"}. ${(k.spot || "home") === "public" ? "Meet at" : "Address"}: ${where}. Please message me when you're on your way.${cur.logi && (cur.logi.people > 1 || cur.logi.vehicle === "Truck or van") ? ` Heads up: bring ${cur.logi.vehicle === "Truck or van" ? "a truck or van" : "enough room"}${cur.logi.people > 1 ? " and a helper" : ""}.` : ""}`;
+  toast(await copy(t) ? "Address message copied." : "Couldn't copy."); };
+
+/* ---------- scam and lowball filter ---------- */
+const FLAGS = [
+  [/\b(verification|verify|google voice|6[- ]?digit)\b.*\bcode\b|\bcode\b.*\b(verify|verification|text(ed)?|sent)\b/i, "Asks for a verification code. This is the #1 Marketplace scam. Never share it."],
+  [/\bzelle\b|\bcash ?app\b.*\b(business|upgrade)\b|\bupgrade\b.*\baccount\b/i, "Payment-app trick (Zelle or 'upgrade your account'). Take cash or pay in person only."],
+  [/\b(cashier'?s?|certified) check\b|\bmoney order\b|\bcheck\b.*\bmail/i, "Check or money order. These bounce days later."],
+  [/\bover ?pa(y|id)|\bextra\b.*\b(refund|send back)\b|\bsend (me )?(the )?(difference|change|rest)\b/i, "Overpayment refund scam."],
+  [/\b(shipping|moving) (agent|company)\b|\bmy (mover|agent|courier)\b|\bpick ?up agent\b/i, "Fake shipping agent or mover."],
+  [/\bpaypal\b.*\b(friends|family|invoice|email)\b/i, "PayPal email or invoice trick."],
+  [/https?:\/\/|bit\.ly|tinyurl/i, "Contains a link. Don't click links from buyers."],
+  [/\b(email|e-mail) me\b|@\w+\.\w+|\btext me (at|on)\b|\bwhats ?app\b|\btelegram\b/i, "Wants to move off the app. Scammers do this to avoid platform protection."],
+  [/\b(out of town|offshore|abroad|overseas|deployed|at sea)\b/i, "Buyer 'out of town' and can't meet. Common scam setup."],
+  [/\bdeposit\b.*\bhold\b|\bhold\b.*\bdeposit\b/i, "Deposit-to-hold request. Fine only if they pay in person."],
+  [/\bis this (still )?available\??\s*$/i, "Just 'Is this available?'. Often a bot. Reply once and see if they engage."]
+];
+function floorOf(it){ return Number(it.floor) || Math.max(1, Math.round((it.fast || (it.price || 0) * 0.85) / 5) * 5); }
+$("floor").addEventListener("change", () => { if (!cur) return; flush(); cur = {...cur, floor: Math.max(0, Number($("floor").value) || 0)}; save(cur); renderReplies(); });
+$("chkMsg").onclick = () => {
+  if (!cur) return; const t = $("buyerMsg").value.trim(), out = $("chkOut"); if (!t) { out.innerHTML = ""; return; }
+  const hits = FLAGS.filter(([re]) => re.test(t)).map(([, m]) => m);
+  const nums = [...t.matchAll(/\$\s?(\d{1,6}(?:\.\d{2})?)|\b(\d{1,6})\s?(?:dollars|bucks|cash)\b|\b(?:do|take|offer|give you|pay)\s+\$?(\d{1,6})\b/gi)].map(m => Number(m[1] || m[2] || m[3])).filter(n => n > 0 && n < 1e6);
+  const offer = nums.length ? Math.min(...nums) : 0, fl = floorOf(cur), p = Number(cur.price) || 0;
+  let cls = "ok", head = "Looks normal.", reply = "";
+  const scam = hits.filter(h => !/^Just/.test(h));
+  if (scam.length) { cls = "bad"; head = "Likely scam. Don't reply with personal info, codes or links."; reply = "Sorry, cash or in-app payment at pickup only."; }
+  else if (offer && offer < fl) { cls = "warn"; head = `Lowball: ${money(offer)} is under your floor of ${money(fl)}.`; reply = `Thanks for the offer. The lowest I can do is ${money(fl)}.`; }
+  else if (offer && offer < p) { head = `Fair offer: ${money(offer)} is at or above your floor (${money(fl)}).`; reply = `Deal at ${money(offer)}. ${cur.ship === "local" || cur.status === "free" ? "When can you pick it up?" : "Send the offer through the listing and I'll accept."}`; }
+  else if (hits.length) { cls = "warn"; head = hits[0]; reply = `Yes, it's available.${cur.ship === "local" ? " When can you pick it up?" : ""}`; }
+  out.innerHTML = `<div class="scan ${cls}"><b>${esc(head)}</b>${scam.length > 1 || (scam.length && hits.length > 1) ? `<ul style="margin:6px 0 0 18px;padding:0">${hits.map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : scam.length ? `<div>${esc(scam[0])}</div>` : ""}${reply ? `<div class="chips" style="margin-top:8px"><button class="small" id="chkCopy">Copy reply</button></div>` : ""}</div>`;
+  if (reply) $("chkCopy").onclick = async () => toast(await copy(reply) ? "Reply copied." : "Couldn't copy.");
+};
+
+/* ---------- weekly report ---------- */
+function weekReport(){
+  const now = Date.now(), wk = now - 7 * 864e5, pool = mine();
+  const sold = pool.filter(x => x.status === "sold" && (x.soldAt || x.updated || 0) >= wk), gone = pool.filter(x => x.status === "gone" && (x.goneAt || x.updated || 0) >= wk);
+  const soldSum = sold.reduce((a, x) => a + (Number(x.soldFor) || 0), 0);
+  const keep = sold.reduce((a, x) => { const k = Object.keys(x.posted || {})[0] || x.site; return a + Math.max(0, (Number(x.soldFor) || 0) - feeFor(k, Number(x.soldFor) || 0) - (x.payer === "seller" && shipsOn(x, k) ? (x.logi?.cost || 0) : 0)); }, 0);
+  const newL = pool.filter(x => (x.listedAt || 0) >= wk).length, live = pool.filter(x => x.status === "posted" || x.status === "pending");
+  const days = sold.filter(x => x.listedAt && x.soldAt).map(x => (x.soldAt - x.listedAt) / 864e5), avg = days.length ? days.reduce((a, b) => a + b, 0) / days.length : 0;
+  const stale = live.filter(x => x.listedAt && now - x.listedAt > 14 * 864e5);
+  const bySite = {}; for (const x of sold) { const k = Object.keys(x.posted || {})[0] || x.site; bySite[k] = (bySite[k] || 0) + (Number(x.soldFor) || 0); }
+  const best = Object.entries(bySite).sort((a, b) => b[1] - a[1])[0];
+  const allSold = pool.filter(x => x.status === "sold").reduce((a, x) => a + (Number(x.soldFor) || 0), 0);
+  const people = NAMES().length > 1 && me === "*" ? NAMES().map(n => [n, items.filter(x => ownerOf(x) === n && x.status === "sold" && (x.soldAt || 0) >= wk).reduce((a, x) => a + (Number(x.soldFor) || 0), 0)]) : [];
+  const rows = [["Sold this week", `${sold.length} · ${money(soldSum) || "$0"}`], ["You kept (after fees)", money(keep) || "$0"], ["Given away", String(gone.length)], ["Newly listed", String(newL)], ["Still listed", `${live.length} · ${money(live.reduce((a, x) => a + (Number(x.price) || 0), 0)) || "$0"}`], ["Average days to sell", avg ? avg.toFixed(1) : "–"], ["Best site this week", best ? `${SITES[best[0]]?.short || SITES[best[0]]?.name || best[0]} (${money(best[1])})` : "–"], ["Sold all time", money(allSold) || "$0"], ...people.map(([n, v]) => [`${n} this week`, money(v) || "$0"])];
+  const todo = [...stale.slice(0, 5).map(x => `Drop the price on ${x.title} (listed ${Math.round((now - x.listedAt) / 864e5)} days)`), ...pool.filter(x => x.status === "draft").slice(0, 3).map(x => `Post ${x.title}`), ...pool.filter(inReview).filter(x => x.status === "review").slice(0, 3).map(x => `Review ${x.title} from ${ownerOf(x)}`)];
+  const text = `Liquidate weekly report (${new Date(wk).toLocaleDateString()} – ${new Date(now).toLocaleDateString()})\n` + rows.map(([a, b]) => `${a}: ${b}`).join("\n") + (todo.length ? "\n\nTo do:\n- " + todo.join("\n- ") : "");
+  return {rows, todo, text};
+}
+$("repBtn").onclick = () => {
+  const r = weekReport();
+  ask(`<div class="rep"><h2 style="margin-top:0">Your week</h2><table>${r.rows.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join("")}</table>${r.todo.length ? `<h3 style="margin:12px 0 4px">Next up</h3><ul style="margin:0 0 0 18px;padding:0">${r.todo.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}</div><div class="chips" style="margin-top:12px"><button id="mNo">Done</button><button class="yel" id="mYes">Copy report</button></div>`,
+    async () => toast(await copy(r.text) ? "Report copied. Paste it anywhere." : "Couldn't copy."));
+};
+
+/* ---------- bundles ---------- */
+async function makeBundle(){
+  const its = items.filter(x => picked.has(x.id));
+  if (its.length < 2) { toast("Pick at least 2 items."); return; }
+  const sum = its.reduce((a, x) => a + (Number(x.price) || 0), 0);
+  let it = {id: newId(), who: ownerOf(its[0]), status: "draft", posted: {}, created: Date.now(), thumb: its[0].thumb, bundleOf: its.map(x => x.id), notes: [], ship: its.some(x => x.ship === "local") ? "local" : "ship",
+    title: `Lot of ${its.length}: ` + its.map(x => x.title.split(/[,(–-]/)[0].trim()).join(", ").slice(0, 90), price: Math.max(5, Math.round(sum * 0.75 / 5) * 5), cond: "Good", cat: its[0].cat || "Bundle", site: "facebook", also: ["craigslist"],
+    desc: "Selling these together as one lot:\n" + its.map(x => `- ${x.title} (${x.cond})`).join("\n"), why: "Cheap items move faster together.", search: its[0].search || its[0].title};
+  if (sample) {
+    busy("Writing the bundle listing…");
+    try {
+      const f = await draft([], `This is a BUNDLE: sell these ${its.length} separate items together as ONE lot, priced below the sum of their individual prices (${money(sum)}) so it moves fast. Items:\n` + its.map(x => `- ${x.title}, ${x.cond}, about ${money(x.price)}. ${x.desc.slice(0, 200)}`).join("\n") + (it.ship === "local" ? "\n" + SHIPTXT.local : ""));
+      it = {...it, ...f, ship: it.ship}; fixSite(it);
+    } catch (e) { toast(errMsg(e) || "Wrote a simple bundle listing. Tap Update to improve it."); }
+    finally { busy(); }
+  }
+  photoMem[it.id] = its.flatMap(x => photoMem[x.id] || []);
+  for (const x of its) await save({...x, status: "bundled", bundledInto: it.id});
+  await save(it); bundling = false; picked.clear(); render(); openEditor(it);
+}
+
+/* ---------- pile ---------- */
+function setTab(f){ filter = f; bundling = false; picked.clear(); [...$("tabs").children].forEach(x => x.setAttribute("aria-pressed", x.dataset.f === f)); render(); }
+$("tabs").onclick = e => { const b = e.target.closest("button"); if (b) setTab(b.dataset.f); };
+$("list").onclick = e => {
+  const b = e.target.closest("[data-id]"); if (!b) return;
+  if (bundling) { const id = b.dataset.id; picked.has(id) ? picked.delete(id) : picked.add(id); render(); return; }
+  flush(); openEditor(items.find(x => x.id === b.dataset.id));
+};
+$("bundleBar").onclick = e => {
+  if (e.target.id === "bundleGo") makeBundle();
+  if (e.target.id === "bundleOn") { bundling = true; picked.clear(); render(); }
+  if (e.target.id === "bundleOff") { bundling = false; picked.clear(); render(); }
+};
+function render(){
+  renderWho(); renderPeople();
+  const pool = mine(), by = (...s) => pool.filter(x => s.includes(x.status));
+  const sum = (arr, f) => arr.reduce((a, x) => a + (Number(x[f]) || 0), 0);
+  const drops = by("posted").filter(dropInfo).length;
+  $("stats").innerHTML = `<span class="stat"><b>${by("draft").length}</b>to post</span><span class="stat"><b>${by("posted").length}</b>listed · ${money(sum(by("posted"), "price")) || "$0"}</span>${by("pending").length ? `<span class="stat"><b>${by("pending").length}</b>buyer coming</span>` : ""}<span class="stat"><b>${money(sum(by("sold"), "soldFor")) || "$0"}</b>sold (${by("sold").length})</span>${drops ? `<span class="stat hot"><b>${drops}</b>need a price drop</span>` : ""}`;
+  const revN = (ROLE === "owner" ? items : pool).filter(inReview).length;
+  const counts = {review: revN, draft: by("draft").length, posted: by("posted").length, pending: by("pending").length, sold: by("sold", "gone").length, free: by("free").length};
+  const rt = $("tabs").querySelector('[data-f="review"]'); rt.hidden = !revN; if (!revN && filter === "review") { filter = "draft"; [...$("tabs").children].forEach(x => x.setAttribute("aria-pressed", x.dataset.f === "draft")); }
+  for (const b of $("tabs").children) { const c = counts[b.dataset.f]; b.innerHTML = esc({review: ROLE === "member" ? "Waiting for OK" : "Needs your OK", draft: "To post", posted: "Listed", pending: "Buyer coming", sold: "Sold", free: "Free pile"}[b.dataset.f]) + (c ? ` <span class="ct">${c}</span>` : ""); }
+  const bpN = ROLE === "owner" && revN ? revN : counts.draft; const bp = $("bPile"); bp.hidden = !bpN; bp.textContent = bpN;
+  const rows = filter === "sold" ? by("sold", "gone") : filter === "review" ? (ROLE === "owner" ? items : pool).filter(inReview) : by(filter);
+  $("bundleBar").innerHTML = filter !== "draft" || by("draft").length < 2 ? "" : bundling
+    ? `<span>Tap items to bundle (${picked.size} picked)</span><button class="go small" id="bundleGo" ${picked.size < 2 ? "disabled" : ""}>Bundle ${picked.size}</button><button class="small" id="bundleOff">Cancel</button>`
+    : `<button class="small" id="bundleOn">Bundle cheap items</button>`;
+  $("list").innerHTML = rows.length ? rows.map(x => {
+    const where = x.status === "pending" && x.pick?.at ? `Pickup ${fmtWhen(x.pick.at)}${x.pick.name ? " · " + x.pick.name : ""}${x.pick.ok ? " ✓" : " (not confirmed)"}` : x.status === "review" ? (ROLE === "member" ? "Waiting for OK" : "Needs your OK") : x.status === "changes" ? "Sent back: " + (x.reviewNote || "needs changes") : x.status === "sold" ? `Sold ${money(x.soldFor)}` : x.status === "gone" ? "Given away" : x.status === "posted" || x.status === "pending" ? "On " + Object.keys(x.posted||{}).map(k => SITES[k]?.name || k).join(", ") : x.status === "free" ? "Free pile" : "Best on " + (SITES[x.site]?.name || "");
+    const tags = [x.auction && x.status === "draft" ? "Auction pick" : "", x.ship === "local" ? "Pickup only" : "", x.bundleOf ? "Bundle" : "", x.status === "draft" && x.low_value === "bundle" ? "Bundle it?" : "", x.status === "draft" && x.low_value === "free" ? "Free pile?" : "", dropInfo(x) ? "Drop price" : ""].filter(Boolean);
+    const img = typeof x.thumb === "string" && x.thumb.startsWith("data:image/") ? `<img alt="" src="${esc(x.thumb)}">` : `<div class="ph"></div>`;
+    return `<button class="item${picked.has(x.id) ? " sel" : ""}" data-id="${esc(x.id)}">${img}<div><div class="t">${esc(x.title)}</div>${NAMES().length > 1 && (me === "*" || x.status === "review") ? `<span class="tg">${esc(ownerOf(x))}</span>` : ""}<div class="m">${tags.map(g => `<span class="tg">${esc(g)}</span>`).join("")}${esc(where)}</div>${["draft","posted","pending"].includes(x.status) ? `<span class="glance">${esc(siteOrder(x).map(k => `${{ebay:"eBay",reverb:"Reverb",facebook:"FB",craigslist:"CL"}[k]} ${money(sitePrice(x, k)) || "?"}`).join(" · "))}${x.liveAt ? " · live " + esc(ago(x.liveAt)) : ""}</span>` : ""}${["draft","posted","pending","free","review","changes"].includes(x.status) && x.logi ? `<span class="glance">${esc(logiLine(x))}${x.status !== "free" ? ` · keep ~${esc(money(netFor(x, siteOrder(x)[0] || x.site).keep))}` : ""}</span>` : ""}</div><div class="p">${x.status === "free" || x.status === "gone" ? "Free" : money(x.status === "sold" ? x.soldFor : x.price)}</div></button>`;
+  }).join("") : `<div class="empty">${{draft: "Nothing to post yet. Tap Quick shot and walk the pile.", posted: "Nothing listed yet.", pending: "No buyers on the way yet.", sold: "Nothing sold yet. Soon.", review: "Nothing waiting.", free: "Nothing in the free pile. Use Give away free on anything not worth selling."}[filter]}</div>`;
+}
+
+/* ---------- views ---------- */
+function showView(v){
+  for (const s of document.querySelectorAll(".view")) s.hidden = s.id !== v;
+  for (const b of document.querySelectorAll(".nav button")) b.toggleAttribute("aria-current", b.dataset.v === v), b.dataset.v === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+  window.scrollTo({top: 0});
+}
+document.querySelector(".nav").addEventListener("click", e => { const b = e.target.closest("button[data-v]"); if (b) showView(b.dataset.v); });
+$("back").onclick = () => { flush(); closeEditor(); };
+
+/* ---------- setup guide ---------- */
+const PLAY = id => IOS ? `https://apps.apple.com/app/id${{"com.ebay.mobile": "282614216", "com.reverb.app": "674604876", "com.facebook.katana": "284882215", "com.google.android.gm": "422689480"}[id]}` : `https://play.google.com/store/apps/details?id=${id}`;
+const GMAILQ = "from:(ebay.com OR reverb.com OR craigslist.org OR facebookmail.com)";
+const STEPS = [
+  {k: "ebay", t: "eBay", d: "For shippable items, auctions and parts.", s: [
+    "Install the eBay app and sign in (or create a free account).",
+    "In the app: My eBay → Settings → Notifications. Turn on messages, offers and purchases.",
+    "Security: Account settings → Sign in and security → turn on 2-step verification."],
+    a: [["Get the eBay app", PLAY("com.ebay.mobile")], ["Open eBay selling", "https://www.ebay.com/sl/prelist/suggest"]]},
+  {k: "reverb", t: "Reverb", d: "For music gear. Skip if you have none.", s: [
+    "Install the Reverb app and sign in.",
+    "Set up your shop's payout method in Shop settings so sales can pay you.",
+    "Turn on notifications for messages and offers, and two-factor authentication in account settings."],
+    a: [["Get the Reverb app", PLAY("com.reverb.app")], ["Open Reverb selling", "https://reverb.com/my/selling/listings/new"]]},
+  {k: "facebook", t: "Facebook Marketplace", d: "Fastest for furniture and local pickup.", s: [
+    `Open Marketplace in the Facebook app and set your location to ${A.city || "your town"}.`,
+    "Settings → Notifications → Marketplace: turn everything on.",
+    "Security: Settings → Accounts Center → Password and security → Two-factor authentication."],
+    a: [["Get Facebook", PLAY("com.facebook.katana")], ["Open Marketplace selling", "https://www.facebook.com/marketplace/create/item"]]},
+  {k: "craigslist", t: "Craigslist", d: "Backup for local pickup. No app needed.", s: [
+    `Open the Craigslist account page in ${BROWSER} and create a free account (email only).`,
+    "Sign in and tick \"stay logged in\".",
+    IOS ? "Open Craigslist posting in Safari, tap Share → Add to Home Screen for one-tap access." : "Open Craigslist posting, then Chrome ⋮ menu → Add to Home screen for one-tap access."],
+    a: [["Open Craigslist account", "https://accounts.craigslist.org/login"], ["Open posting page", "https://post.craigslist.org/"]]},
+  {k: "alerts", t: "Phone alerts that actually ring", d: "So buyers don't wait on you.", s: [
+    ...(IOS ? ["iPhone Settings → Notifications → eBay: Allow Notifications, Lock Screen, Banners, Sounds. Turn on Time Sensitive if shown. Repeat for Reverb and Facebook.",
+      "If you use a Focus mode, add these apps to its allowed list so buyer messages get through."] : ["Android Settings → Apps → eBay → Notifications: set to Alerting and allow on lock screen. Repeat for Reverb and Facebook.",
+    "Same screen → Battery → Unrestricted, so Android doesn't delay the alerts."])]},
+  {k: "gmail", t: "Gmail selling alerts", d: "Catches Craigslist replies and anything the apps miss.", s: [
+    "On your PC, open Gmail, paste the search below into the search box and press Enter.",
+    "Click the filter icon in the search box → Create filter → Apply the label → New label \"Selling\". Also tick Never send it to Spam.",
+    IOS ? "In the Gmail app on your iPhone: Settings → Notifications → All new mail. (Gmail on iPhone can't alert for just one label, so this is the reliable choice.)" : "In the Gmail app on your phone: Settings → your account → Manage labels → Selling → Label notifications on → Notify for every message.",
+    ...(LIVE ? ["I also check your selling mail every 2 hours and message you in Claude if a buyer is waiting."] : [])],
+    copy: GMAILQ, a: [["Get Gmail", PLAY("com.google.android.gm")]]},
+  {k: "install", t: "Put Liquidate on your home screen", d: "Opens like an app, works offline.", s: [
+    IOS ? "In Safari, tap the Share button (square with an arrow), then Add to Home Screen. Open Liquidate from the new icon from now on." : "In Chrome, tap the ⋮ menu, then Install app or Add to Home screen. Or tap Install below if it shows.",
+    IOS ? "Sign in once inside the home screen app. iPhone keeps it separate from Safari." : "Allow camera access the first time you tap Quick shot."]},
+  {k: "safety", t: "Stay safe and scam-free", d: "Read once.", s: [
+    "Turn on 2-step verification for your Google account too.",
+    "Never share a verification code a buyer asks for. That's the most common Marketplace scam.",
+    "Take payment through the platform, or cash in person. No checks, no overpayment refunds.",
+    "Meet at a police station safe-exchange spot for pricier items, and only share your address once a pickup time is set."],
+    a: [["Google 2-step verification", "https://myaccount.google.com/signinoptions/two-step-verification"]]}
+];
+let setup = {}, extras = {};
+try { extras = JSON.parse(localStorage.getItem("liq-extras") || "{}"); } catch {}
+try { setup = JSON.parse(localStorage.getItem("liq-setup") || "{}"); } catch {}
+let setupDoc = null;
+async function saveSetup(){ try { localStorage.setItem("liq-setup", JSON.stringify(setup)); localStorage.setItem("liq-extras", JSON.stringify(extras)); localStorage.setItem("liq-area", JSON.stringify(A)); } catch {} if (setupDoc) { try { await setupDoc.set({...setup, _extras: extras, _area: A, _people: PEOPLE}); } catch {} } }
+function renderWho(){
+  const N = ROLE === "member" ? [] : NAMES(), bar = $("whoBar"); bar.hidden = !N.length;
+  if (!N.length) return;
+  if (me !== "*" && !N.includes(me)) me = N[0];
+  $("who").innerHTML = N.map(n => `<option value="${esc(n)}">${n === "Me" ? "My items" : esc(n) + "'s items"}</option>`).join("") + (N.length > 1 ? `<option value="*">Everyone</option>` : "");
+  $("who").value = me;
+  const sold = items.filter(x => x.status === "sold").reduce((a, x) => a + (Number(x.soldFor) || 0), 0);
+  $("hhTot").textContent = N.length > 1 ? `Household sold ${money(sold) || "$0"}` : "";
+}
+$("who").addEventListener("change", () => { me = $("who").value; try { localStorage.setItem("liq-me", me); } catch {} picked.clear(); bundling = false; render(); });
+function renderPeople(){
+  $("ppl").innerHTML = PEOPLE.length ? PEOPLE.map(n => { const c = items.filter(x => ownerOf(x) === n).length; return `<span class="tg" style="font-size:14px;padding:6px 10px">${esc(n)} · ${c} item${c === 1 ? "" : "s"}${PEOPLE.length > 1 && !c ? ` <button data-rmp="${esc(n)}" style="min-height:0;padding:0 2px;margin-left:4px;background:none;border:0;color:inherit;font-weight:800" aria-label="Remove ${esc(n)}">✕</button>` : ""}</span>`; }).join("") : `<span class="why">Just you for now. Add names to split items by person.</span>`;
+}
+async function savePeople(){ try { localStorage.setItem("liq-people", JSON.stringify(PEOPLE)); } catch {} await saveSetup(); renderPeople(); render(); }
+$("meName").addEventListener("change", async () => {
+  myName = $("meName").value.trim().replace(/[<>"]/g, "").slice(0, 20);
+  try { localStorage.setItem("liq-myname", myName); } catch {}
+  if (dbRef && myUid) { try { await dbRef.doc("members/" + myUid).set({name: myName || "Family member", joined: Date.now()}); toast("Name saved."); } catch {} }
+});
+function setRoleUI(){
+  const m = ROLE === "member";
+  $("meNameWrap").hidden = !m;
+  $("famWhy").textContent = m ? "You're adding items to a shared household. The owner approves each item before it's posted." : PL.mode === "local" ? "Sign in with an account to share a household with family. They add items, you approve them before they're posted." : ROLE === "owner" && Object.keys(MEM).length ? `Family members: ${Object.values(MEM).filter(Boolean).join(", ")}. Their new items land in Needs your OK.` : "Family scans the QR or enters the code after making their own account. You approve them, then approve their items before they post.";
+  renderAcct(); renderHH();
+  for (const id of ["aVenmo","aCash","aPp","aCity","aMetro","aCl"]) $(id).disabled = m;
+}
+$("pAdd").onclick = async () => {
+  const n = $("pName").value.trim().replace(/[<>"]/g, ""); if (!n) return;
+  if (PEOPLE.some(p => p.toLowerCase() === n.toLowerCase())) { toast(`${n} is already on the list.`); return; }
+  const first = !PEOPLE.length; PEOPLE.push(n); $("pName").value = "";
+  if (first) { me = n; try { localStorage.setItem("liq-me", me); } catch {} }
+  await savePeople();
+  toast(first ? `Added ${n}. Items you already have are ${n}'s.` : `Added ${n}. Switch people at the top.`);
+};
+$("ppl").addEventListener("click", async e => { const b = e.target.closest("[data-rmp]"); if (!b) return; PEOPLE = PEOPLE.filter(n => n !== b.dataset.rmp); if (me === b.dataset.rmp) me = PEOPLE[0] || ""; await savePeople(); });
+const AF = {aCity: "city", aMetro: "metro", aCl: "cl", aVenmo: "venmo", aCash: "cash", aPp: "pp"};
+function fillArea(){ for (const [id, k] of Object.entries(AF)) $(id).value = A[k] || ""; renderJoin(); }
+function renderJoin(){ renderHH(); }
+Object.keys(AF).forEach(id => $(id).addEventListener("change", async () => {
+  for (const [i, k] of Object.entries(AF)) A[k] = $(i).value.trim();
+  A.cl = (A.cl || "").toLowerCase(); A.cash = (A.cash || "").replace(/^\$/, ""); A.venmo = (A.venmo || "").replace(/^@/, "");
+  renderJoin();
+  await saveSetup(); renderQuick(); toast("Area saved.");
+}));
+fillArea(); renderPeople();
+function allSteps(){ return [...STEPS, ...Object.keys(extras).filter(k => extras[k] && OTHER[k]).map(k => ({k: "x_" + k, t: OTHER[k].n, d: "Suggested for one of your items.", s: [
+  ["officebuyers","ewaste","donate"].includes(k) ? "Open the map, call one or two places and ask what they take and pay." : `Sign up on the official ${OTHER[k].n} site or app. Use a strong, unique password.`,
+  ...(["officebuyers","ewaste","donate"].includes(k) ? [] : ["Turn on notifications for messages and offers.", "Turn on 2-step verification in its security settings if offered."])],
+  a: [["Open " + OTHER[k].n, OTHER[k].u]], extra: true}))]; }
+function renderSetup(){
+  const ST = allSteps(), done = ST.filter(s => setup[s.k]).length, left = ST.length - done;
+  $("setupCount").textContent = left ? `${done} of ${ST.length} done` : "All set up";
+  $("setupBar").style.width = `${Math.round(done / ST.length * 100)}%`;
+  $("setupHint").textContent = left ? `Next: ${ST.find(s => !setup[s.k]).t}` : "You're ready to sell. Head to Shoot.";
+  $("steps").innerHTML = ST.map((s, i) => `<div class="step${setup[s.k] ? " ok" : ""}"><div class="sh"><button class="check" data-ck="${s.k}" aria-label="${setup[s.k] ? "Mark not done" : "Mark done"}: ${esc(s.t)}">${setup[s.k] ? "✓" : i + 1}</button><div><h3>${esc(s.t)}</h3><p class="why" style="margin-top:2px">${esc(s.d)}</p></div></div>
+    ${setup[s.k] ? "" : `<ol>${s.s.map(x => `<li>${esc(x)}</li>`).join("")}</ol>${s.copy ? `<p style="margin:8px 0 0"><code>${esc(s.copy)}</code></p>` : ""}
+    <div class="chips">${(s.a || []).map(([l, u]) => `<a class="btn small" href="${u}" target="_blank" rel="noopener">${esc(l)}</a>`).join("")}${s.copy ? `<button class="small" data-cp="${s.k}">Copy search</button>` : ""}<button class="small yel" data-ck="${s.k}">Done</button>${s.extra ? `<button class="small" data-rmx="${s.k.slice(2)}">Remove</button>` : ""}</div>`}</div>`).join("");
+  const b = $("bSetup"); b.hidden = !left; b.textContent = left;
+  const bn = $("setupBanner"); bn.hidden = !left || items.length > 3;
+  bn.innerHTML = `<span>Finish setup: <b>${done} of ${ST.length}</b> done. Link your accounts so posting is one tap.</span>`;
+}
+$("steps").addEventListener("click", async e => {
+  const c = e.target.closest("[data-ck]"), p = e.target.closest("[data-cp]"), x = e.target.closest("[data-rmx]");
+  if (x) { delete extras[x.dataset.rmx]; delete setup["x_" + x.dataset.rmx]; await saveSetup(); renderSetup(); return; }
+  if (c) { setup[c.dataset.ck] = !setup[c.dataset.ck]; await saveSetup(); renderSetup(); }
+  if (p) toast(await copy(STEPS.find(s => s.k === p.dataset.cp).copy) ? "Search copied. Paste it into Gmail on your PC." : "Couldn't copy. Long-press the text instead.");
+});
+$("setupBanner").onclick = () => showView("vSetup");
+renderSetup();
+if (!Object.keys(setup).length && !items.length) showView("vSetup");
+(async () => {
+  try {
+    const db = await claude.use("db"); if (!db) return;
+    setupDoc = db.doc("prefs/setup");
+    const snap = await setupDoc.get();
+    if (snap.exists) { const d = {...snap.data()}; extras = {...(d._extras || {}), ...extras}; if (d._area && !localStorage.getItem("liq-area")) { A = {...A, ...d._area}; fillArea(); } if (Array.isArray(d._people)) { PEOPLE = [...new Set([...d._people, ...PEOPLE])]; try { localStorage.setItem("liq-people", JSON.stringify(PEOPLE)); } catch {} renderPeople(); render(); } delete d._extras; delete d._area; delete d._people; setup = {...d, ...setup}; renderSetup(); }
+    if (Object.keys(setup).length || Object.keys(extras).length) await setupDoc.set({...setup, _extras: extras, _area: A, _people: PEOPLE});
+  } catch {}
+})();
+
+/* ---------- accounts and households (standalone app) ---------- */
+function renderAcct(){
+  const c = PL.ctx || {}, box = $("acctBox"); if (!box) return;
+  const inst = window.liqInstall ? `<button class="small yel" id="acInstall">Install app</button>` : "";
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const iosTip = IOS && !standalone ? `<p class="why">Tip: tap Share, then Add to Home Screen, so Liquidate opens like an app.</p>` : "";
+  if (PL.mode !== "account") { box.innerHTML = `<h3>Account</h3><p class="why" style="margin-top:2px">Phone-only mode. Nothing syncs, there's no photo backup, and AI writing is off.</p>${iosTip}<div class="chips">${inst}<button class="small yel" id="acSignIn">Sign in or create an account</button></div>`; return; }
+  const others = (c.list || []).filter(m => m.status === "approved" && m.id !== c.hh);
+  const sync = !syncState.online ? "Offline. Changes are saved on this phone and sync when you're back online." : syncState.pending ? `Syncing ${syncState.pending} change${syncState.pending === 1 ? "" : "s"}…` : "Everything is synced.";
+  box.innerHTML = `<h3>Account</h3><p class="why" style="margin-top:2px">${esc(c.email)}<br>${ROLE === "owner" ? "Owner" : "Member"} of <b>${esc(c.hhName || "household")}</b></p><p class="note" id="syncState" style="margin:4px 0">${esc(sync)}</p>${iosTip}
+    <div class="chips">${inst}${others.map(m => `<button class="small" data-sw="${esc(m.id)}">Switch to ${esc(m.name)}</button>`).join("")}<button class="small" id="acNew">Join or start another household</button>${ROLE === "member" ? `<button class="small" id="acLeave">Leave household</button>` : ""}<button class="small" id="acOut">Sign out</button></div>`;
+}
+$("acctBox")?.addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "acInstall" && window.liqInstall) { window.liqInstall.prompt(); try { await window.liqInstall.userChoice; } catch {} window.liqInstall = null; renderAcct(); }
+  if (b.id === "acSignIn") PL.signIn?.();
+  if (b.id === "acOut") PL.signOut?.();
+  if (b.id === "acLeave") PL.leave?.();
+  if (b.id === "acNew") PL.newHousehold?.();
+  if (b.dataset.sw) PL.switchTo?.(b.dataset.sw);
+});
+window.addEventListener("liq-installable", renderAcct);
+window.addEventListener("liq-sync", e => { syncState = e.detail; const n = $("syncState"); if (n) renderAcct(); });
+window.addEventListener("liq-sync-error", e => toast(e.detail?.quota ? "Storage is full. Delete some sold items." : "A change couldn't sync and was undone: " + String(e.detail?.message || "").slice(0, 80)));
+window.addEventListener("liq-update", () => { const b = $("updBanner"); if (b) b.hidden = false; });
+$("updBanner")?.addEventListener("click", () => location.reload());
+async function loadMembers(){
+  if (PL.mode !== "account" || ROLE !== "owner") return;
+  try { hhMembers = await PL.listMembers(); } catch { return; }
+  const pend = hhMembers.filter(m => m.status === "pending");
+  if (seenPending && pend.some(m => !seenPending.has(m.uid))) toast(`${pend.find(m => !seenPending.has(m.uid)).name} asked to join. Approve them in Setup.`);
+  seenPending = new Set(pend.map(m => m.uid));
+  const jb = $("joinBanner"); if (jb) { jb.hidden = !pend.length; jb.innerHTML = `<span><b>${esc(pend.map(m => m.name).join(", "))}</b> ${pend.length === 1 ? "wants" : "want"} to join your household. Tap to review.</span>`; }
+  renderHH();
+}
+function renderHH(){
+  const box = $("hhBox"); if (!box) return;
+  if (PL.mode !== "account") { box.innerHTML = ""; return; }
+  if (ROLE !== "owner") { box.innerHTML = ""; return; }
+  const link = PL.inviteLink(), c = PL.ctx;
+  const row = (m, btns) => `<div class="mrow"><div><b>${esc(m.name)}</b><span class="why"> · ${esc({pending: "asked to join", approved: m.role === "owner" ? "owner" : "member", denied: "not approved"}[m.status])}</span></div><div class="chips" style="margin:0">${btns}</div></div>`;
+  const pend = hhMembers.filter(m => m.status === "pending"), ok = hhMembers.filter(m => m.status === "approved"), no = hhMembers.filter(m => m.status === "denied");
+  box.innerHTML = `<label class="f" for="hhName">Household name</label><input type="text" id="hhName" maxlength="40" value="${esc(c.hhName || "")}">
+    <p style="margin:14px 0 4px">Household code: <b class="code">${esc(c.code || "")}</b></p>
+    ${link ? qrSvg(link) + `<p class="why" style="text-align:center">Family scans this with their phone camera, makes an account, and asks to join. You approve them here.</p>` : ""}
+    <div class="chips"><button class="small" id="hhCopy">Copy invite link</button>${navigator.share ? `<button class="small" id="hhShare">Share invite</button>` : ""}<button class="small" id="hhRotate">New code</button></div>
+    ${pend.length ? `<h3 style="margin:16px 0 4px">Asking to join</h3>${pend.map(m => row(m, `<button class="go small" style="width:auto" data-ok="${esc(m.uid)}">Approve</button><button class="small" data-no="${esc(m.uid)}">Deny</button>`)).join("")}` : ""}
+    <h3 style="margin:16px 0 4px">People</h3>${ok.map(m => row(m, m.role === "owner" ? "" : `<button class="small" data-rm="${esc(m.uid)}">Remove</button>`)).join("") || `<p class="why">Just you so far.</p>`}
+    ${no.length ? no.map(m => row(m, `<button class="small" data-ok="${esc(m.uid)}">Approve</button><button class="small" data-rm="${esc(m.uid)}">Forget</button>`)).join("") : ""}`;
+}
+$("hhBox")?.addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  try {
+    if (b.id === "hhCopy") toast(await copy(PL.inviteLink()) ? "Invite link copied. Send it to family." : "Couldn't copy.");
+    if (b.id === "hhShare") { try { await navigator.share({title: "Join my Liquidate household", text: `Join ${PL.ctx.hhName || "my household"} on Liquidate. Code: ${PL.ctx.code}`, url: PL.inviteLink()}); } catch {} }
+    if (b.id === "hhRotate") ask(`<h2 style="margin-top:0">Make a new code?</h2><p>The old code and QR stop working. People already in the household stay in.</p><div class="chips"><button id="mNo">Cancel</button><button class="yel" id="mYes">New code</button></div>`, async () => { await PL.rotateCode(); renderHH(); toast("New code ready."); });
+    if (b.dataset.ok) { b.disabled = true; await PL.setStatus(b.dataset.ok, "approved"); toast("Approved. Their items will show up in Needs your OK."); await loadMembers(); }
+    if (b.dataset.no) { b.disabled = true; await PL.setStatus(b.dataset.no, "denied"); toast("Request denied."); await loadMembers(); }
+    if (b.dataset.rm) { const m = hhMembers.find(x => x.uid === b.dataset.rm); ask(`<h2 style="margin-top:0">Remove ${esc(m?.name || "them")}?</h2><p>They lose access right away. Items they already added stay in your pile.</p><div class="chips"><button id="mNo">Cancel</button><button class="go" id="mYes" style="width:auto">Remove</button></div>`, async () => { await PL.removeMember(b.dataset.rm); toast("Removed."); await loadMembers(); }); }
+  } catch (err) { toast("Couldn't do that: " + String(err?.message || "try again").slice(0, 80)); b.disabled = false; }
+});
+$("hhBox")?.addEventListener("change", async e => { if (e.target.id === "hhName") { const n = e.target.value.trim().slice(0, 40); if (!n) return; try { await PL.renameHousehold(n); toast("Household renamed."); renderAcct(); } catch { toast("Couldn't rename."); } } });
+$("joinBanner")?.addEventListener("click", () => { showView("vSetup"); setTimeout(() => $("famCard").scrollIntoView({behavior: "smooth"}), 50); });
+renderAcct();
+if (PL.mode === "account") { PL.onMembers?.(loadMembers); setTimeout(loadMembers, 300); setInterval(() => { if (!document.hidden) loadMembers(); }, 45000); }
+
+function busy(msg){ $("busy").hidden = !msg; if (msg) $("busyTxt").textContent = msg; }
+let tt; function toast(m){ const el = $("toast"); el.textContent = m; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, 4200); }
+}

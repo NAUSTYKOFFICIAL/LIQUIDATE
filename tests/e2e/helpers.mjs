@@ -1,0 +1,36 @@
+import { expect } from "@playwright/test";
+export const BASE = "http://localhost:4173";
+export const mock = async (route, body = {}) => (await fetch(BASE + "/mock" + route, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})).json();
+export const state = () => mock("/_state");
+let n = 0;
+export const email = tag => `${tag}-${Date.now().toString(36)}-${n++}@example.com`;
+
+export function watchErrors(page){
+  const errs = [];
+  page.on("pageerror", e => errs.push(e.message));
+  page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|net::ERR/.test(m.text())) errs.push(m.text()); });
+  page.on("dialog", d => d.accept());
+  return errs;
+}
+export async function signUp(page, addr, pw = "password123"){
+  await page.goto("/");
+  await page.click("#gUp");
+  await page.fill("#gEmail", addr); await page.fill("#gPw", pw); await page.click("#gGo");
+  await expect(page.locator("#gJoin")).toBeVisible();
+}
+export async function createHousehold(page, name = "Sam"){
+  await page.fill("#gHh", "Test house"); await page.fill("#gMe", name); await page.click("#gNew");
+  await expect(page.locator("#gate")).toBeHidden();
+}
+export async function owner(page, tag = "owner"){
+  const e = email(tag); await signUp(page, e); await createHousehold(page); return e;
+}
+export async function go(page, view){ await page.click(`nav button[data-v="${view}"]`); await expect(page.locator("#" + view)).toBeVisible(); }
+export async function shoot(page, files){ for (const f of files) { await page.setInputFiles("#cam", `tests/fixtures/${f}`); await expect(page.locator("#toast")).toContainText("Saved"); } }
+export async function writeOne(page, files = ["p1.jpg", "p2.jpg"]){
+  await go(page, "vShoot"); await shoot(page, files);
+  await page.click("#reviewBtn"); await page.click("#write");
+  await expect(page.locator("#editor")).toBeVisible({timeout: 20_000});
+}
+export async function closeEditor(page){ await page.click("#back"); await expect(page.locator("#editor")).toBeHidden(); }
+export const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);

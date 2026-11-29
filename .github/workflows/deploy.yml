@@ -27,7 +27,10 @@ jobs:
     environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
     steps:
       - uses: actions/checkout@v4
-      - run: sed -i "s/const VERSION = \"liq-v1\"/const VERSION = \"liq-${GITHUB_SHA::8}\"/" public/sw.js && sed -i "s/version: \"1\"/version: \"${GITHUB_SHA::8}\"/" public/config.js
+      - name: Stamp version
+        run: |
+          sed -i "s/const VERSION = \"liq-v1\"/const VERSION = \"liq-${GITHUB_SHA::8}\"/" public/sw.js
+          sed -i "s/version: \"1\"/version: \"${GITHUB_SHA::8}\"/" public/config.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: public }

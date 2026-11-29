@@ -60,7 +60,7 @@ function supabaseBackend(url, key){
     async docsUpsert(hh, path, id, data){ must(await sb.from("docs").upsert({household_id: hh, path, id, data}, {onConflict: "household_id,path,id"})); },
     async docsDelete(hh, path, id){ must(await sb.from("docs").delete().eq("household_id", hh).eq("path", path).eq("id", id)); },
     subscribe(hh, onChange){
-      const ch = sb.channel("hh-" + hh)
+      const ch = sb.channel("hh-" + hh + "-" + rid())  // unique name: supabase-js reuses a channel with the same name and then refuses new listeners
         .on("postgres_changes", {event: "*", schema: "public", table: "docs", filter: `household_id=eq.${hh}`}, () => onChange("docs"))
         .on("postgres_changes", {event: "*", schema: "public", table: "members", filter: `household_id=eq.${hh}`}, () => onChange("members"))
         .subscribe();

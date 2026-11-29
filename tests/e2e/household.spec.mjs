@@ -141,7 +141,7 @@ test("bring your own AI: others are locked until they connect a key; the key is 
   const ownerEmail = await owner(own, "byo-owner");
   await mock("/_ai", {byoOnly: true, serverEmail: ownerEmail});
   await go(own, "vSetup");
-  await expect(own.locator("#aiBox")).toContainText("household owner's AI");
+  await expect(own.locator("#aiBox")).toContainText("AI is on, using your server key");
 
   const p2 = await browser.newPage(); const errs2 = watchErrors(p2);
   await owner(p2, "byo-other");

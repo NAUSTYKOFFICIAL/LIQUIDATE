@@ -168,17 +168,18 @@ http.createServer((req, res) => {
   if (!u.pathname.startsWith("/mock/")) return serveFile(req, res);
   let raw = "";
   req.on("data", c => { raw += c; if (raw.length > 60e6) req.destroy(); });
-  req.on("end", () => {
+  req.on("end", async () => {
     const send = (st, o) => { res.writeHead(st, {"Content-Type": "application/json"}); res.end(JSON.stringify(o)); };
     let b = {}; try { b = raw ? JSON.parse(raw) : {}; } catch { return send(400, {message: "bad json"}); }
     const route = u.pathname.slice(5);
     // test controls
     if (route === "/_reset") { reset(); return send(200, {}); }
     if (route === "/_state") return send(200, {users: Object.values(S.users).map(x => ({uid: x.uid, email: x.email})), hh: S.hh, members: S.members, docs: Object.values(S.docs), files: Object.keys(S.files), ai: S.ai});
-    if (route === "/_ai") { S.ai.mode = b.mode || ""; if ("byoOnly" in b) { S.ai.byoOnly = !!b.byoOnly; S.ai.serverEmail = b.serverEmail || ""; } if (b.limit) S.aiLimit = b.limit; return send(200, {}); }
+    if (route === "/_ai") { S.ai.mode = b.mode || ""; if ("byoOnly" in b) { S.ai.byoOnly = !!b.byoOnly; S.ai.serverEmail = b.serverEmail || ""; } if (b.limit) S.aiLimit = b.limit; if ("delay" in b) S.ai.delay = b.delay; return send(200, {}); }
     const fn = api[route]; if (!fn) return send(404, {message: "no route"});
     const uid = S.tokens[req.headers["x-mock-token"] || ""];
     if (!route.startsWith("/auth/") && !uid) return send(401, {message: "JWT expired", code: "session_expired"});
+    if (route === "/ai" && S.ai.delay && !b.status) await new Promise(r => setTimeout(r, S.ai.delay));
     try { send(200, fn(b, uid) ?? {}); } catch (e) { send(e.status || 500, {message: e.message, code: e.code}); }
   });
 }).listen(PORT, () => console.log(`test server on http://localhost:${PORT}`));

@@ -15,6 +15,7 @@ self.addEventListener("fetch", e => {
   if (url.origin !== location.origin) return; // Supabase, AI, storage: always live
   // App files: network first (so updates land), cache when offline. Strip ?v= so one copy is kept.
   const key = new Request(url.origin + url.pathname);
-  e.respondWith(fetch(req).then(r => { if (r.ok) caches.open(VERSION).then(c => c.put(key, r.clone())); return r; })
+  // cache: "no-cache" revalidates with the server, so GitHub Pages' 10-minute browser cache can't mix old and new files.
+  e.respondWith(fetch(req, {cache: "no-cache"}).then(r => { if (r.ok) caches.open(VERSION).then(c => c.put(key, r.clone())); return r; })
     .catch(async () => (await caches.match(key)) || (req.mode === "navigate" ? caches.match("index.html") : Response.error())));
 });

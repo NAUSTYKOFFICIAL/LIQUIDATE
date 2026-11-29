@@ -126,6 +126,7 @@ button[disabled]{opacity:.5}
 .glance{display:block;font-size:12px;color:var(--mute);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tg{display:inline-block;background:var(--hot);color:var(--hotInk);font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;margin-right:4px}
 .empty{color:var(--mute);padding:28px 18px;text-align:center;border:1.5px dashed var(--line);border-radius:18px}
+.werr{margin-top:10px;padding:12px 14px;border-radius:14px;border:2px solid #e5484d;background:color-mix(in srgb,#e5484d 14%,var(--surface));font-weight:600;line-height:1.4}.werr small{display:block;font-weight:400;color:var(--mute);margin-top:4px;word-break:break-word}
 .bbar{height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}.bbar i{display:block;height:100%;width:0;background:var(--hot);transition:width .4s}
 .busy{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:25;width:min(92vw,560px);display:flex;align-items:center;gap:12px;padding:14px;background:var(--surface);border:1.5px solid var(--hot);border-radius:14px;box-shadow:0 8px 24px #0003;font-weight:600}
 .dot{width:14px;height:14px;border-radius:50%;background:var(--hot);animation:p 1s ease-in-out infinite}
@@ -287,6 +288,7 @@ input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;co
     </details>
     <div style="height:12px"></div>
     <button class="go" id="write">Add to inventory (AI values each item)</button>
+    <div class="werr" id="writeErr" role="alert" hidden></div>
     <button class="small" id="reviewClose" style="width:100%;margin-top:8px">Keep shooting, review later</button>
   </section>
 </section>

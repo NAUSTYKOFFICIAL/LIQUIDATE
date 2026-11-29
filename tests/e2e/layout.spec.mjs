@@ -16,6 +16,7 @@ test("all screens fit the phone", async ({ page }, info) => {
   expect(await noOverflow(page)).toBe(true); await snap(page, info, "2-household");
   await page.fill("#gHh", "Test house"); await page.fill("#gMe", "Robb"); await page.click("#gNew");
   await expect(page.locator("#gate")).toBeHidden();
+  await expect(page.locator("#vShoot")).toBeVisible(); await go(page, "vSetup");
   expect(await noOverflow(page)).toBe(true); await snap(page, info, "3-setup");
   await page.locator("#famCard").scrollIntoViewIfNeeded(); await snap(page, info, "3b-family");
   await writeOne(page);

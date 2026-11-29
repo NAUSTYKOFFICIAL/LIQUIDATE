@@ -229,3 +229,16 @@ test("original box: toggle while shooting, AI uses it, editor toggle edits the l
   await expect.poll(async () => (await state()).docs.filter(d => d.data.box === true).length).toBe(1);
   expect(errs).toEqual([]);
 });
+
+test("a new account lands on Shoot, and Setup has a way back to shooting", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "fresh");
+  await expect(page.locator("#vShoot")).toBeVisible();
+  await go(page, "vSetup");
+  await page.fill("#aCity", "Coppell, TX"); await page.locator("#aCity").blur();
+  await expect(page.locator("#toast")).toContainText("Start shooting");
+  await page.click("#goShoot");
+  await expect(page.locator("#vShoot")).toBeVisible();
+  await shoot(page, ["p1.jpg"]);
+  expect(errs).toEqual([]);
+});

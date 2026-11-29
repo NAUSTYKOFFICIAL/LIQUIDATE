@@ -1193,7 +1193,7 @@ Object.keys(AF).forEach(id => $(id).addEventListener("change", async () => {
   for (const [i, k] of Object.entries(AF)) A[k] = $(i).value.trim();
   A.cl = (A.cl || "").toLowerCase(); A.cash = (A.cash || "").replace(/^\$/, ""); A.venmo = (A.venmo || "").replace(/^@/, "");
   renderJoin();
-  await saveSetup(); renderQuick(); toast("Area saved.");
+  await saveSetup(); renderQuick(); toast(items.length ? "Area saved." : "Area saved. Tap Start shooting at the top when you're ready.");
 }));
 fillArea(); renderPeople();
 function allSteps(){ return [...STEPS, ...Object.keys(extras).filter(k => extras[k] && OTHER[k]).map(k => ({k: "x_" + k, t: OTHER[k].n, d: "Suggested for one of your items.", s: [
@@ -1220,7 +1220,7 @@ $("steps").addEventListener("click", async e => {
 });
 $("setupBanner").onclick = () => showView("vSetup");
 renderSetup();
-if (!Object.keys(setup).length && !items.length) showView("vSetup");
+$("goShoot").onclick = () => { showView("vShoot"); scrollTo(0, 0); };
 (async () => {
   try {
     const db = await claude.use("db"); if (!db) return;

@@ -71,7 +71,7 @@ function supabaseBackend(url, key){
     async remove(path){ must(await sb.storage.from("photos").remove([path])); },
     async ai(body){
       let r;
-      const ac = new AbortController(), t = setTimeout(() => ac.abort(), body.status ? 15000 : 120000);
+      const ac = new AbortController(), t = setTimeout(() => ac.abort(), body.status ? 15000 : 150000);
       try { r = await fetch(url.replace(/\/$/, "") + "/functions/v1/ai", {method: "POST", signal: ac.signal, headers: {"Content-Type": "application/json", apikey: key, Authorization: "Bearer " + await this.token()}, body: JSON.stringify(body)}); }
       catch (e) { clearTimeout(t); throw ac.signal.aborted ? {code: "timeout", message: "The AI took too long to answer."} : {code: isOffline(e) ? "offline" : "upstream_error", message: errOf(e)}; }
       clearTimeout(t);

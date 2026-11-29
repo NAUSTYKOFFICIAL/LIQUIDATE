@@ -19,7 +19,7 @@ const CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const DEFAULT_OPENAI = "gpt-5-mini", PROVIDERS = ["gemini", "claude", "openai"];
-const DEFAULT_GEMINI = ["gemini-flash-latest", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
+const DEFAULT_GEMINI = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
 const MAX_IMAGES = 6, MAX_IMAGE_B64 = 3_000_000, MAX_PROMPT = 60_000;
 
 const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -53,23 +53,37 @@ export function emailAllowed(email, list) {
   return list.toLowerCase().split(",").map(s => s.trim()).filter(Boolean).some(r => r.startsWith("@") ? e.endsWith(r) : e === r);
 }
 
-async function callGemini({ prompt, images, key, models, fetchFn }) {
+// Gemini "thinking" can add a minute or more per item; listings don't need deep reasoning.
+const thinkingFor = model => /2\.5/.test(model) ? { thinkingBudget: /lite/.test(model) ? 0 : 512 } : { thinkingLevel: "low" };
+async function callGemini({ prompt, images, key, models, fetchFn, perModelMs = 55_000, totalMs = 135_000 }) {
   let last = { code: "upstream_error", message: "No Gemini model answered." };
+  const t0 = Date.now();
   for (const model of models) {
+    const left = totalMs - (Date.now() - t0);
+    if (left < 8_000) { last = { code: "timeout", message: `The AI was too slow (tried up to ${model}).` }; break; }
     const parts = [...images.map(im => ({ inline_data: { mime_type: im.type, data: im.data } })), { text: prompt }];
-    let r;
-    try {
-      r = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.4, maxOutputTokens: 16384 } }),
-      });
-    } catch (e) { last = { code: "upstream_error", message: String(e?.message || e) }; continue; }
+    let think = true, r, j;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const ac = new AbortController(), timer = setTimeout(() => ac.abort(), Math.min(perModelMs, left));
+      try {
+        r = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: "POST", signal: ac.signal,
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.4, maxOutputTokens: 8192, ...(think ? { thinkingConfig: thinkingFor(model) } : {}) } }),
+        });
+      } catch (e) { r = null; last = { code: ac.signal.aborted ? "timeout" : "upstream_error", message: ac.signal.aborted ? `${model} took too long.` : String(e?.message || e) }; }
+      finally { clearTimeout(timer); }
+      if (!r) break;
+      j = await r.json().catch(() => null);
+      // Older or newer models may not take the thinking setting: retry once without it.
+      if (r.status === 400 && think && /thinking/i.test(j?.error?.message || "")) { think = false; continue; }
+      break;
+    }
+    if (!r) continue;
     if (r.status === 404 || r.status === 429 || r.status >= 500) {
       last = r.status === 429 ? { code: "rate_limited", message: "Free AI limit reached for now." } : { code: "upstream_error", message: `${model} answered ${r.status}` };
       continue;
     }
-    const j = await r.json().catch(() => null);
     if (!r.ok) {
       const msg = j?.error?.message || `Gemini error ${r.status}`;
       if (r.status === 400 && /image|inline_data|mime/i.test(msg)) return { error: { code: "image_rejected", message: msg } };
@@ -78,9 +92,9 @@ async function callGemini({ prompt, images, key, models, fetchFn }) {
     }
     const cand = j?.candidates?.[0];
     if (!cand || cand.finishReason === "SAFETY" || j?.promptFeedback?.blockReason) return { error: { code: "refused", message: "The AI declined this one." } };
-    const text = (cand.content?.parts || []).map(p => p.text || "").join("");
+    const text = (cand.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("");
     const json = extractJson(text);
-    if (!json) { last = { code: "invalid_json", message: "Garbled answer." }; continue; }
+    if (!json) { last = { code: "invalid_json", message: cand.finishReason === "MAX_TOKENS" ? "Answer was cut off." : "Garbled answer." }; continue; }
     return { json, model };
   }
   return { error: last };
@@ -179,7 +193,7 @@ export async function handle(req, deps) {
   if (own) {
     if (own.provider === "claude") out = await callClaude({ prompt: body.prompt, images, key: own.key, model: own.model || env.CLAUDE_MODEL || "claude-haiku-5-5", makeClient });
     else if (own.provider === "openai") out = await callOpenAI({ prompt: body.prompt, images, key: own.key, model: own.model || DEFAULT_OPENAI, fetchFn });
-    else out = await callGemini({ prompt: body.prompt, images, key: own.key, models: own.model ? [own.model, ...DEFAULT_GEMINI] : DEFAULT_GEMINI, fetchFn });
+    else out = await callGemini({ prompt: body.prompt, images, key: own.key, models: own.model ? [own.model, ...DEFAULT_GEMINI] : DEFAULT_GEMINI, fetchFn, ...(deps.geminiTiming || {}) });
     if (out.error && out.error.code === "ai_not_configured") out.error.code = "bad_key";
     if (out.error) return reply({ rate_limited: 429, refused: 422, image_rejected: 400, bad_key: 400 }[out.error.code] || 502, { error: out.error });
     return reply(200, { json: out.json, model: out.model, own: true });
@@ -191,11 +205,11 @@ export async function handle(req, deps) {
   } else if (provider === "gemini") {
     if (!env.GEMINI_API_KEY) return fail(500, "ai_not_configured", "GEMINI_API_KEY isn't set.");
     const models = (env.GEMINI_MODELS || "").split(",").map(s => s.trim()).filter(Boolean);
-    out = await callGemini({ prompt: body.prompt, images, key: env.GEMINI_API_KEY, models: models.length ? models : DEFAULT_GEMINI, fetchFn });
+    out = await callGemini({ prompt: body.prompt, images, key: env.GEMINI_API_KEY, models: models.length ? models : DEFAULT_GEMINI, fetchFn, ...(deps.geminiTiming || {}) });
   } else return fail(500, "ai_not_configured", "No AI key is set on the server.");
 
   if (out.error) {
-    const status = { rate_limited: 429, refused: 422, image_rejected: 400, invalid_json: 502, ai_not_configured: 500 }[out.error.code] || 502;
+    const status = { rate_limited: 429, refused: 422, image_rejected: 400, invalid_json: 502, ai_not_configured: 500, timeout: 504 }[out.error.code] || 502;
     return reply(status, { error: out.error });
   }
   return reply(200, { json: out.json, model: out.model });

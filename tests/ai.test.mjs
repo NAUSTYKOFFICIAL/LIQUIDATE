@@ -67,7 +67,7 @@ test("happy path: images go to Gemini inline, JSON comes back", async () => {
 test("falls back through models on 404 / 429", async () => {
   const net = fakeNet({ gemini: [json(404, {}), json(429, {}), okGemini({ ok: 1 })] });
   const r = await handle(req({ prompt: "x" }), { env: ENV, fetchFn: net.fetchFn });
-  assert.equal((await r.json()).model, "gemini-3.5-flash-lite");
+  assert.equal((await r.json()).model, "gemini-2.5-flash");
 });
 test("all models busy → rate_limited 429", async () => {
   const net = fakeNet({ gemini: [json(429, {}), json(429, {}), json(429, {}), json(429, {})] });
@@ -147,4 +147,17 @@ test("own Gemini key that Google rejects is reported as the person's key", async
   const net = fakeNet({ own: { provider: "gemini", model: "", key: "BAD" }, gemini: [json(400, { error: { message: "API key not valid. Please pass a valid API key." } })] });
   const j = await (await handle(req({ prompt: "x" }), { env: SVC, fetchFn: net.fetchFn })).json();
   assert.equal(j.error.code, "bad_key"); assert.match(j.error.message, /API key not valid/);
+});
+test("a slow model is cut off and the next one answers", async () => {
+  const slow = (url, init) => new Promise((res, rej) => init.signal.addEventListener("abort", () => rej(Object.assign(new Error("aborted"), { name: "AbortError" }))));
+  const net = fakeNet({ gemini: [slow, (url, init) => { assert.match(url, /flash-lite-latest/); assert.equal(JSON.parse(init.body).generationConfig.thinkingConfig.thinkingLevel, "low"); return okGemini({ title: "Router" }); }] });
+  const { handle: h } = await import("../supabase/functions/ai/index.ts");
+  const t0 = Date.now();
+  const r = await h(req({ prompt: "x" }), { env: ENV, fetchFn: net.fetchFn, geminiTiming: { perModelMs: 200 } });
+  assert.equal((await r.json()).json.title, "Router"); assert.ok(Date.now() - t0 < 2000);
+});
+test("a model that rejects the thinking setting is retried without it", async () => {
+  const net = fakeNet({ gemini: [json(400, { error: { message: "Thinking is not supported by this model." } }), (url, init) => { assert.equal(JSON.parse(init.body).generationConfig.thinkingConfig, undefined); return okGemini({ ok: 1 }); }] });
+  const r = await handle(req({ prompt: "x" }), { env: ENV, fetchFn: net.fetchFn });
+  assert.equal(r.status, 200);
 });

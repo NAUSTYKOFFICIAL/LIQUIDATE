@@ -62,7 +62,12 @@ const OTHER = {
 $("site").innerHTML = Object.entries(SITES).map(([k,s]) => `<option value="${k}">${esc(s.name)}</option>`).join("");
 function renderQuick(){ $("quick").innerHTML = [["ebay","eBay"],["reverb","Reverb"],["facebook","Facebook"],["craigslist","Craigslist"]].map(([k,l]) => `<a class="btn" href="${SITES[k].url}" target="_blank" rel="noopener">${l}</a>`).join(""); } renderQuick();
 
-let tabPicked = false;
+let tabPicked = false, busyStop = null;
+function reportErr(e){ const m = String(e?.message || e?.reason?.message || e?.reason || e || "error").slice(0, 300); console.error("Liquidate error:", e);
+  try { const L = JSON.parse(localStorage.getItem("liq-errors") || "[]"); L.unshift({t: Date.now(), m, v: window.LIQ_CONFIG?.version || ""}); localStorage.setItem("liq-errors", JSON.stringify(L.slice(0, 8))); } catch {}
+  const el = document.getElementById("toast"); if (el) { el.textContent = "Something went wrong: " + m.slice(0, 140); el.hidden = false; setTimeout(() => el.hidden = true, 9000); } }
+window.addEventListener("error", e => reportErr(e.error || e.message));
+window.addEventListener("unhandledrejection", e => reportErr(e.reason));
 let items = [], filter = "inv", cur = null, photoMem = {}, sample = null, store = null, imgMax = 4, imgLimit = 0, dl = null, lastSite = null;
 let tray = [], meta = {}, curN = 1, groups = [], bundling = false, picked = new Set();
 
@@ -512,7 +517,8 @@ async function draft(imgs, notes, edited){
 }
 let stopWrite = false;
 const newId = () => "i" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
-$("write").onclick = async () => {
+$("write").onclick = async () => { try { await writeAll(); } catch (e) { reportErr(e); clearInterval(window._wt); busy(); $("write").disabled = false; const w = $("writeErr"); if (w) { w.hidden = false; w.innerHTML = `Something broke while writing. Your photos are kept.<small>Details: ${esc(String(e?.message || e?.code || e).slice(0, 200))}</small>`; } } };
+async function writeAll(){
   if (!sample) { aiOff(); return; }
   renderGroups();
   const all = $("hint").value.trim(), todo = groups.filter(g => g.ph.length);
@@ -548,7 +554,7 @@ $("write").onclick = async () => {
     if (done === 1 && last) { setTab("inv"); showView("vPile"); openEditor(last); }
     else { setTab("inv"); showView("vPile"); toast(`${done} items added to your inventory, with values. Decide what to sell.`); }
   }
-};
+}
 
 /* ---------- editor ---------- */
 function photosOf(it){ return photoMem[it.id] || []; }
@@ -1361,7 +1367,8 @@ async function renderAI(){
   box.hidden = false;
   try { const [st, mine] = await Promise.all([PL.aiKey.status(), PL.aiKey.get()]); aiState = {...st, mine}; } catch (e) { aiState = aiState || {err: true}; }
   const st = aiState, m = st.mine;
-  const head = m ? `Connected: <b>${esc(AIP[m.provider]?.n || m.provider)}</b>, key ending ${esc(m.hint)}${m.model ? ` (${esc(m.model)})` : ""}. AI features use your key.` : st.server ? "You're using the household owner's AI. You can connect your own key instead." : st.err ? "Couldn't check your AI connection. Try again when you're online." : "<b>Connect your AI to unlock</b> identifying, valuing and writing listings. Photos, inventory and manual entry work without it.";
+  const head = m ? `Connected: <b>${esc(AIP[m.provider]?.n || m.provider)}</b>, key ending ${esc(m.hint)}${m.model ? ` (${esc(m.model)})` : ""}. AI features use your key.` : st.server ? (ROLE === "owner" ? "AI is on, using your server key. Other people connect their own key here." : "AI is on, using the server's key. You can connect your own key instead.") : st.err ? "Couldn't check your AI connection. Try again when you're online." : "<b>Connect your AI to unlock</b> identifying, valuing and writing listings. Photos, inventory and manual entry work without it.";
+  const keep = {key: $("aiKey")?.value || "", prov: $("aiProv")?.value, model: $("aiModel")?.value, open: box.querySelector("details")?.open};
   const sel = m?.provider || "gemini";
   box.innerHTML = `<h3>Your AI</h3><p class="why" style="margin-top:2px">${head}</p>
     <details class="more"${!m && !st.server ? " open" : ""}><summary>${m ? "Change or remove your key" : "Connect your own AI key"}</summary>
@@ -1372,6 +1379,7 @@ async function renderAI(){
       <div class="chips" style="margin-top:10px"><button class="go small" id="aiSave" style="width:auto">Save and test</button>${m ? `<button class="small" id="aiClear">Remove my key</button>` : ""}</div>
       <p class="note" style="margin-top:6px">Your key is stored encrypted on the server. Nobody in your household can see it, and this app never shows it again. Usage is billed by that service to you; Gemini's free tier covers normal use.</p>
     </details>`;
+  if (keep.key) { $("aiKey").value = keep.key; if (keep.prov) $("aiProv").value = keep.prov; if (keep.model != null) $("aiModel").value = keep.model; box.querySelector("details").open = true; }
   aiGetTxt();
 }
 function aiGetTxt(){ const p = AIP[$("aiProv")?.value]; if (!p) return; $("aiGet").innerHTML = `<a href="${p.get}" target="_blank" rel="noopener">${p.free ? "Get a free Gemini key" : "Get a " + esc(p.n) + " key"}</a>, copy it, then paste it below.`; $("aiKey").placeholder = p.ph; }
@@ -1433,12 +1441,11 @@ $("hhBox")?.addEventListener("click", async e => {
 $("hhBox")?.addEventListener("change", async e => { if (e.target.id === "hhName") { const n = e.target.value.trim().slice(0, 40); if (!n) return; try { await PL.renameHousehold(n); toast("Household renamed."); renderAcct(); } catch { toast("Couldn't rename."); } } });
 $("joinBanner")?.addEventListener("click", () => { showView("vSetup"); setTimeout(() => $("famCard").scrollIntoView({behavior: "smooth"}), 50); });
 renderAcct(); renderAI();
-if (PL.mode === "account") { PL.onMembers?.(loadMembers); setTimeout(loadMembers, 300); setInterval(() => { if (!document.hidden) loadMembers(); }, 45000); }
+if (PL.mode === "account") { try { PL.onMembers?.(loadMembers); } catch (e) { reportErr(e); } setTimeout(loadMembers, 300); setInterval(() => { if (!document.hidden) loadMembers(); }, 45000); }
 
 function busy(msg, o = {}){ if (!$("busy") || !$("busyBar") || !$("busyStop")) { if ($("busyTxt")) $("busyTxt").textContent = msg || ""; if ($("busy")) $("busy").hidden = !msg; return; } $("busy").hidden = !msg; if (!msg) { $("busyBar").hidden = true; $("busyStop").hidden = true; busyStop = null; return; } $("busyTxt").textContent = msg;
   if (o.pct != null) { $("busyBar").hidden = false; $("busyBar").firstChild.style.width = Math.max(3, Math.min(100, o.pct)) + "%"; }
   if (o.stop) { busyStop = o.stop; $("busyStop").hidden = false; } }
-let busyStop = null;
 if ($("busyStop")) $("busyStop").onclick = () => { if (busyStop) { busyStop(); $("busyStop").hidden = true; $("busyTxt").textContent = "Stopping after this item…"; } };
 let tt; function toast(m){ const el = $("toast"); el.textContent = m; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, Math.min(12000, Math.max(3500, String(m).length * 70))); }
 }

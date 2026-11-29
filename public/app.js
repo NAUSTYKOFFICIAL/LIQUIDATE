@@ -245,9 +245,9 @@ const toCsv = rows => rows.map(r => r.map(csvCell).join(",")).join("\r\n");
 const day = t => t ? new Date(t).toISOString().slice(0, 10) : "";
 const STATUS = {draft: "To post", review: "Needs OK", changes: "Sent back", posted: "Listed", pending: "Buyer coming", sold: "Sold", free: "Free pile", gone: "Given away", bundled: "In a bundle"};
 function inventoryCsv(){
-  const head = ["Title", "Status", "Owner", "Asking price", "Sold for", "Sold date", "Low", "High", "Best site", "Posted on", "Condition", "Category", "Delivery", "Weight (lb)", "Box", "Photos backed up", "Original box", "Added", "Updated", "Description"];
+  const head = ["Title", "Status", "Owner", "Asking price", "Sold for", "Sold date", "Low", "High", "Best site", "Posted on", "Condition", "Category", "Delivery", "Weight (lb)", "Box", "Photos backed up", "Original box", "Room", "Brand", "Model", "Serial", "Bought on", "Price paid", "Replacement value", "Receipt notes", "Added", "Updated", "Description"];
   const rows = items.map(x => [x.title, STATUS[x.status] || x.status, ownerOf(x), x.price || "", x.soldFor || "", day(x.soldAt), x.low || "", x.high || "", SITES[x.site]?.name || x.site || "",
-    Object.keys(x.posted || {}).map(k => SITES[k]?.name || k).join(", "), x.cond || "", x.cat || "", x.ship === "local" ? "Pickup only" : "Will ship", x.logi?.lb || "", x.logi?.box || "", (x.pics || []).length, x.box ? "Yes" : "", day(x.created), day(x.updated), (x.desc || "").slice(0, 2000)]);
+    Object.keys(x.posted || {}).map(k => SITES[k]?.name || k).join(", "), x.cond || "", x.cat || "", x.ship === "local" ? "Pickup only" : "Will ship", x.logi?.lb || "", x.logi?.box || "", (x.pics || []).length, x.box ? "Yes" : "", x.ins?.room || "", x.ins?.brand || "", x.ins?.model || "", x.ins?.serial || "", x.ins?.bought || "", x.ins?.paid || "", x.ins?.repl || "", x.ins?.note || "", day(x.created), day(x.updated), (x.desc || "").slice(0, 2000)]);
   return toCsv([head, ...rows]);
 }
 $("sheetGo").onclick = async () => {
@@ -303,7 +303,7 @@ async function addFiles(e){
     try {
       const {im, u} = await loadImg(f); URL.revokeObjectURL(u);
       const p = {id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2,6), n, t: Date.now(), blob: await shrink(im, 1600, "blob", .86), small: await shrink(im, 640, "blob", .7), thumb: shrink(im, 220, "url", .6)};
-      await putPhoto(p); tray.push(withUrl(p));
+      await putPhoto(p); tray.push(withUrl(p)); if (!(meta[n] ||= {}).room && curRoom) meta[n].room = curRoom;
     } catch { bad++; }
   }
   busy();
@@ -350,6 +350,9 @@ function renderShot(){
   $("shotSub").textContent = has ? "Photos save on this phone even if you close the app. Tap Done with item between things." : "Follow the prompts for each item. Tap Done with item between things. Review and post later.";
 }
 $("cam").addEventListener("change", addFiles);
+let curRoom = localStorage.getItem("liq-room") || "";
+$("shotRoom").value = curRoom;
+$("shotRoom").addEventListener("change", () => { curRoom = $("shotRoom").value.trim(); try { localStorage.setItem("liq-room", curRoom); } catch {} for (const n of itemNums()) if (n === curN) (meta[n] ||= {}).room = curRoom; saveMeta(); toast(curRoom ? `Room set: ${curRoom}. New items go here until you change it.` : "Room cleared."); });
 let dict = null, micOn = false;
 function syncShotNote(){ $("shotBox").checked = !!meta[curN]?.box; const el = $("shotNote"); if (document.activeElement !== el) el.value = meta[curN]?.note || ""; $("shotNote").placeholder = `Note for item ${(itemNums().indexOf(curN) + 1) || itemNums().length + 1}. ${dict ? "Tap the mic to talk." : "Tap the keyboard mic to talk."}`; }
 $("shotNote").addEventListener("input", () => { (meta[curN] ||= {}).note = $("shotNote").value; clearTimeout($("shotNote")._t); $("shotNote")._t = setTimeout(saveMeta, 400); });
@@ -470,7 +473,7 @@ OTHER PLATFORMS: only if this item would do NOTICEABLY better (more money or muc
 LOGISTICS: estimate how it moves. Judge size from the photos, using any known object for scale (credit card 3.4x2.1 in, letter paper 8.5x11 in, soda can 4.8 in tall, door 80 in tall, standard outlet cover 4.5 in tall). Packed shipping weight in pounds and a sensible box size in inches (LxWxH); the cheapest sensible way to ship it (e.g. "USPS Ground Advantage", "UPS Ground", "eBay label", "Reverb label", "Freight" for over about 70 lb or very large); a typical label cost to ship it about 1,000 miles; a short packing note; fragile and freight flags. For pickup: what vehicle it needs ("Car", "SUV", "Truck or van") and whether it takes 2 people to carry, plus a short pickup note (e.g. "Legs unscrew", "Bring straps").
 LOW VALUE: if the item is worth under about $15 and would sell better grouped with similar cheap things, set "low_value" to "bundle". If it is worth under about $5 or not worth the hassle of listing, set "low_value" to "free". Otherwise "".
 Reply with only JSON of this shape:
-{"title":"string, max 70 chars, brand + model + key spec","ebay_title":"string, max 80 chars, keyword-rich","description":"string","condition":"New, sealed|New|Like new|Good|Fair|For parts / not working","category":"short category","site":"ebay|reverb|facebook|craigslist","also":["other good sites, 0-2"],"why":"one sentence on why that site","price":number,"low":number,"high":number,"fast":number,"questions":["0-3 short things to check that would raise the price or prevent returns"],"search":"short search phrase for checking sold prices","basis":"one sentence on how you got the price, e.g. which comps or adjustments","shippable":true or false (false if heavy, bulky, fragile or too cheap to be worth shipping),"ranking":[{"site":"facebook","price":0,"days":3,"why":""}],"other":[{"key":"","why":"","price":0,"gain":""}],"low_value":"" or "bundle" or "free","logistics":{"dims":"item LxWxH inches","lb":0,"box":"18x14x10","carrier":"","ship_cost":0,"pack":"","fragile":false,"freight":false,"vehicle":"Car|SUV|Truck or van","people":1,"pickup_note":""},"auction":{"recommend":false,"why":"one sentence","start":0,"reserve":0,"days":7,"end":"Sunday 7-9 PM Central","expect":0},"versions":{"ebay":{"title":"","price":0,"description":""},"reverb":{...},"facebook":{...},"craigslist":{...}}}`;
+{"title":"string, max 70 chars, brand + model + key spec","brand":"brand or maker, empty if unknown","model":"model name or number, empty if unknown","serial":"serial number ONLY if clearly readable in a photo, else empty","replacement_value":number (what a NEW equivalent costs to buy today in the US, for insurance; for discontinued items use the closest current model),"ebay_title":"string, max 80 chars, keyword-rich","description":"string","condition":"New, sealed|New|Like new|Good|Fair|For parts / not working","category":"short category","site":"ebay|reverb|facebook|craigslist","also":["other good sites, 0-2"],"why":"one sentence on why that site","price":number,"low":number,"high":number,"fast":number,"questions":["0-3 short things to check that would raise the price or prevent returns"],"search":"short search phrase for checking sold prices","basis":"one sentence on how you got the price, e.g. which comps or adjustments","shippable":true or false (false if heavy, bulky, fragile or too cheap to be worth shipping),"ranking":[{"site":"facebook","price":0,"days":3,"why":""}],"other":[{"key":"","why":"","price":0,"gain":""}],"low_value":"" or "bundle" or "free","logistics":{"dims":"item LxWxH inches","lb":0,"box":"18x14x10","carrier":"","ship_cost":0,"pack":"","fragile":false,"freight":false,"vehicle":"Car|SUV|Truck or van","people":1,"pickup_note":""},"auction":{"recommend":false,"why":"one sentence","start":0,"reserve":0,"days":7,"end":"Sunday 7-9 PM Central","expect":0},"versions":{"ebay":{"title":"","price":0,"description":""},"reverb":{...},"facebook":{...},"craigslist":{...}}}`;
 const ERR = {timeout:"The AI took over 2 minutes on one item, so I stopped waiting. Your photos are kept. Tap Write to try again, or try fewer photos.", needs_own_key:"Connect your AI to unlock this. Go to Setup, then Your AI. Your photos are saved.", bad_key:"Your AI key was rejected. Check it in Setup, then Your AI.", not_granted:"This account can't use AI writing. Ask the household owner.", offline:"You're offline. Your photos are saved. Write the listings when you're back online.", ai_not_configured:"AI writing isn't set up on the server yet. The owner needs to add the AI key (see the setup guide).", upstream_error:"The AI service didn't answer. Try again in a minute.", bad_request:"That request was too big. Try fewer photos.", sampling_disabled:"AI writing isn't available on this account.", rate_limited:"You've hit a usage limit. Try again in a bit.", refused:"The AI wouldn't write this one. Try different photos or notes.", invalid_json:"A listing came back garbled. Tap again to retry.", image_rejected:"One of those photos couldn't be read.", session_expired:"You've been signed out. Sign in again from Setup, then retry."};
 const errMsg = e => ERR[e?.code] && (["ai_not_configured", "upstream_error", "bad_key"].includes(e.code) && e.message ? `${ERR[e.code]} Server said: ${String(e.message).slice(0, 160)}` : ERR[e.code]);
 const STOP = ["needs_own_key", "bad_key", "not_granted", "sampling_disabled", "rate_limited", "session_expired", "offline", "ai_not_configured"];
@@ -497,6 +500,7 @@ async function draft(imgs, notes, edited){
   return {
     title: String(r.title).slice(0,120), ebayTitle: String(r.ebay_title || r.title).slice(0,80),
     desc: String(r.description || ""), cond: String(r.condition || "Good"), cat: String(r.category || ""),
+    ins: {brand: String(r.brand || "").slice(0, 60), model: String(r.model || "").slice(0, 80), serial: String(r.serial || "").slice(0, 60), repl: Math.max(0, Math.round(Number(r.replacement_value) || 0))},
     site, siteAI: site, also: Array.isArray(r.also) ? r.also.filter(s => SITES[s] && s !== site) : [],
     why: String(r.why || ""), price: Number(r.price) || 0, low: Number(r.low) || 0, high: Number(r.high) || 0, fast: Number(r.fast) || 0,
     qs: Array.isArray(r.questions) ? r.questions.map(String).slice(0,3) : [], search: String(r.search || r.title), basis: String(r.basis || ""), shippable: r.shippable !== false,
@@ -525,6 +529,7 @@ $("write").onclick = async () => {
       const it = {id: newId(), who: newWho(), status: "inv", posted: {}, created: Date.now(), thumb: g.ph[0]?.thumb || "", hint: all, notes: (g.note || "").split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), ...f};
       it.ship = g.ship || (f.shippable ? "ship" : "local"); fixSite(it);
       if (g.cond) it.cond = g.cond;
+      it.ins = {...(it.ins || {}), room: g.room || ""};
       if (g.box) { it.box = true; it.notes = [...it.notes.filter(n => !/original box/i.test(n)), "Original box included"]; }
       photoMem[it.id] = g.ph;
       for (const p of g.ph) { p.itemId = it.id; await putPhoto(p); }
@@ -551,6 +556,7 @@ function openEditor(it){
   renderRev(); renderLogi(); renderPick(); renderPhFix(); $("floor").value = it.floor || ""; $("floor").placeholder = String(floorOf(it)); $("buyerMsg").value = ""; $("chkOut").innerHTML = ""; $("scanNote").textContent = "Shoot the model sticker, barcode or serial plate up close. I'll read the exact model and add it to the notes.";
   $("ownWrap").hidden = PEOPLE.length < 2 || !!it._fam || ROLE === "member"; $("own").innerHTML = PEOPLE.map(n => `<option>${esc(n)}</option>`).join(""); $("own").value = ownerOf(it);
   $("ship").value = it.ship === "local" ? "local" : "ship"; syncSiteOpts(); $("boxInc").checked = !!it.box;
+  const I = it.ins || {}; $("insRoom").value = I.room || ""; $("insRepl").value = I.repl || ""; $("insBrand").value = I.brand || ""; $("insModel").value = I.model || ""; $("insSerial").value = I.serial || ""; $("insBought").value = I.bought || ""; $("insPaid").value = I.paid || ""; $("insNote").value = I.note || "";
   $("site").value = it.site;
   $("title").value = it.title || ""; $("price").value = it.price || "";
   $("cond").value = it.cond; $("cat").value = it.cat || ""; $("desc").value = it.desc || "";
@@ -577,11 +583,12 @@ $("priceChips").onclick = e => { const b = e.target.closest("button"); if (b) { 
 let t; const flushSoon = () => { clearTimeout(t); t = setTimeout(flush, 700); };
 function flush(){
   clearTimeout(t); if (!cur) return;
-  const next = {...cur, title:$("title").value, price:Number($("price").value)||0, cond:$("cond").value, cat:$("cat").value, desc:$("desc").value, sold:$("soldPaste").value, notes:[...$("noteRows").querySelectorAll("input")].map(i => i.value.trim()).filter(Boolean)};
+  const next = {...cur, title:$("title").value, price:Number($("price").value)||0, cond:$("cond").value, cat:$("cat").value, desc:$("desc").value, sold:$("soldPaste").value, ins:{...(cur.ins || {}), room:$("insRoom").value.trim(), repl:Number($("insRepl").value)||0, brand:$("insBrand").value.trim(), model:$("insModel").value.trim(), serial:$("insSerial").value.trim(), bought:$("insBought").value, paid:Number($("insPaid").value)||0, note:$("insNote").value.trim()}, notes:[...$("noteRows").querySelectorAll("input")].map(i => i.value.trim()).filter(Boolean)};
   if (JSON.stringify(next) !== JSON.stringify(cur)) { cur = next; save(cur); }
 }
 ["title","price","cat","desc"].forEach(id => $(id).addEventListener("input", () => { flushSoon(); if (id === "title") titleNote(); }));
 $("cond").addEventListener("change", flush);
+["insRoom","insRepl","insBrand","insModel","insSerial","insBought","insPaid","insNote"].forEach(id => $(id).addEventListener("input", flushSoon));
 $("soldPaste").addEventListener("input", flushSoon);
 
 /* notes */
@@ -1074,6 +1081,33 @@ function weekReport(){
   const text = `Liquidate weekly report (${new Date(wk).toLocaleDateString()} – ${new Date(now).toLocaleDateString()})\n` + rows.map(([a, b]) => `${a}: ${b}`).join("\n") + (todo.length ? "\n\nTo do:\n- " + todo.join("\n- ") : "");
   return {rows, todo, text};
 }
+$("roomFilter").onchange = () => render();
+const HAVE = ["inv", "keep", "draft", "review", "changes", "posted", "pending", "free"];
+async function insuranceReport(){
+  const its = items.filter(x => HAVE.includes(x.status));
+  if (!its.length) { toast("Nothing in your inventory yet."); return; }
+  busy("Building your insurance report…", {pct: 20});
+  const byRoom = {}; for (const x of its) (byRoom[x.ins?.room || "No room set"] ||= []).push(x);
+  const tot = arr => arr.reduce((a, x) => a + (Number(x.ins?.repl) || 0), 0), res = arr => arr.reduce((a, x) => a + (Number(x.price) || 0), 0);
+  const pics = async x => { try { const ph = photosOf(x).slice(0, 4); if (ph.length) return ph.map(p => p.thumb).filter(t => typeof t === "string"); } catch {} return x.thumb ? [x.thumb] : []; };
+  let html = "";
+  for (const [room, arr] of Object.entries(byRoom).sort()) {
+    const rowsH = [];
+    for (const x of arr) { const I = x.ins || {}, th = await pics(x);
+      rowsH.push(`<tr><td>${th.map(t => `<img alt="" src="${esc(t)}">`).join("")}</td><td><b>${esc(x.title)}</b><br>${esc([I.brand, I.model].filter(Boolean).join(" "))}${I.serial ? `<br>Serial: ${esc(I.serial)}` : ""}<br>Condition: ${esc(x.cond || "")}${x.box ? ", original box" : ""}${I.note ? `<br>${esc(I.note)}` : ""}</td><td>${esc(I.bought || "")}${I.paid ? `<br>${esc(money(I.paid))}` : ""}</td><td class="num">${I.repl ? esc(money(I.repl)) : "?"}</td><td class="num">${x.price ? esc(money(x.price)) : ""}</td></tr>`); }
+    html += `<h2>${esc(room)} <span style="font-weight:400">(${arr.length} item${arr.length === 1 ? "" : "s"}, replacement ${esc(money(tot(arr)) || "$0")})</span></h2><table><tr><th>Photos</th><th>Item</th><th>Bought</th><th class="num">Replace new</th><th class="num">Resale</th></tr>${rowsH.join("")}</table>`;
+  }
+  busy();
+  const el = document.createElement("section"); el.id = "insReport";
+  el.innerHTML = `<div class="bar"><button class="go small" id="insPrint" style="width:auto">Print or save as PDF</button><button class="small" id="insCsv">Download spreadsheet</button><button class="small" id="insClose">Close</button></div>
+    <h1>Home inventory for insurance</h1><p>${esc(PL.ctx?.hhName || "Household")}${A.city ? " · " + esc(A.city) : ""} · ${esc(new Date().toLocaleDateString())}<br><b>${its.length} items · replacement value ${esc(money(tot(its)) || "$0")}</b> · estimated resale ${esc(money(res(its)) || "$0")}</p>
+    <p style="font-size:12px;color:#555">Replacement values are AI estimates of what a new equivalent costs today unless edited. Check them against receipts for high-value items.</p>${html}`;
+  document.body.append(el);
+  el.querySelector("#insClose").onclick = () => el.remove();
+  el.querySelector("#insPrint").onclick = () => { document.body.classList.add("printing"); setTimeout(() => { window.print(); document.body.classList.remove("printing"); }, 50); };
+  el.querySelector("#insCsv").onclick = () => $("sheetGo").click();
+}
+$("insBtn").onclick = insuranceReport;
 $("repBtn").onclick = () => {
   const r = weekReport();
   ask(`<div class="rep"><h2 style="margin-top:0">Your week</h2><table>${r.rows.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join("")}</table>${r.todo.length ? `<h3 style="margin:12px 0 4px">Next up</h3><ul style="margin:0 0 0 18px;padding:0">${r.todo.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}</div><div class="chips" style="margin-top:12px"><button id="mNo">Done</button><button class="yel" id="mYes">Copy report</button></div>`,
@@ -1140,14 +1174,18 @@ function render(){
   const rt = $("tabs").querySelector('[data-f="review"]'); rt.hidden = !revN; if (!revN && filter === "review") { filter = "draft"; [...$("tabs").children].forEach(x => x.setAttribute("aria-pressed", x.dataset.f === "draft")); }
   for (const b of $("tabs").children) { const c = counts[b.dataset.f]; b.innerHTML = esc({inv: "Undecided", keep: "Keeping", review: ROLE === "member" ? "Waiting for OK" : "Needs your OK", draft: "To post", posted: "Listed", pending: "Buyer coming", sold: "Sold", free: "Free pile"}[b.dataset.f]) + (c ? ` <span class="ct">${c}</span>` : ""); }
   const bpN = ROLE === "owner" && revN ? revN : (counts.inv || counts.draft); const bp = $("bPile"); bp.hidden = !bpN; bp.textContent = bpN;
-  const rows = filter === "sold" ? by("sold", "gone") : filter === "review" ? (ROLE === "owner" ? items : pool).filter(inReview) : by(filter);
+  const rooms = [...new Set(items.map(x => x.ins?.room).filter(Boolean))].sort();
+  $("roomList").innerHTML = rooms.map(r => `<option value="${esc(r)}">`).join("");
+  const rf = $("roomFilter"); if (rooms.length) { const v = rf.value; rf.innerHTML = `<option value="">All rooms</option>` + rooms.map(r => `<option${r === v ? " selected" : ""}>${esc(r)}</option>`).join(""); } rf.hidden = !rooms.length;
+  const inRoom = x => !rf.value || x.ins?.room === rf.value;
+  const rows = (filter === "sold" ? by("sold", "gone") : filter === "review" ? (ROLE === "owner" ? items : pool).filter(inReview) : by(filter)).filter(inRoom);
   $("invBar").innerHTML = filter === "inv" && inv.length ? `<div><b>${inv.length} item${inv.length === 1 ? "" : "s"}</b> worth about <b>${money(invVal) || "$0"}</b>. Decide on each one, or sell them all.</div><div class="chips"><button class="go small" id="sellAll">Sell all ${inv.length}</button><button class="small" id="keepAll">Keep all</button></div>` : "";
   $("bundleBar").innerHTML = filter !== "draft" || by("draft").length < 2 ? "" : bundling
     ? `<span>Tap items to bundle (${picked.size} picked)</span><button class="go small" id="bundleGo" ${picked.size < 2 ? "disabled" : ""}>Bundle ${picked.size}</button><button class="small" id="bundleOff">Cancel</button>`
     : `<button class="small" id="bundleOn">Bundle cheap items</button>`;
   $("list").innerHTML = rows.length ? rows.map(x => {
-    const where = x.status === "pending" && x.pick?.at ? `Pickup ${fmtWhen(x.pick.at)}${x.pick.name ? " · " + x.pick.name : ""}${x.pick.ok ? " ✓" : " (not confirmed)"}` : x.status === "review" ? (ROLE === "member" ? "Waiting for OK" : "Needs your OK") : x.status === "changes" ? "Sent back: " + (x.reviewNote || "needs changes") : x.status === "sold" ? `Sold ${money(x.soldFor)}` : x.status === "gone" ? "Given away" : x.status === "posted" || x.status === "pending" ? "On " + Object.keys(x.posted||{}).map(k => SITES[k]?.name || k).join(", ") : x.status === "free" ? "Free pile" : x.status === "keep" ? "Keeping" : x.status === "inv" ? `Worth about ${money(x.price) || "?"}${x.low && x.high ? ` (${money(x.low)} to ${money(x.high)})` : ""}` : "Best on " + (SITES[x.site]?.name || "");
-    const tags = [x.auction && x.status === "draft" ? "Auction pick" : "", x.ship === "local" ? "Pickup only" : "", x.box ? "Original box" : "", x.bundleOf ? "Bundle" : "", x.status === "draft" && x.low_value === "bundle" ? "Bundle it?" : "", x.status === "draft" && x.low_value === "free" ? "Free pile?" : "", dropInfo(x) ? "Drop price" : ""].filter(Boolean);
+    const where = x.status === "pending" && x.pick?.at ? `Pickup ${fmtWhen(x.pick.at)}${x.pick.name ? " · " + x.pick.name : ""}${x.pick.ok ? " ✓" : " (not confirmed)"}` : x.status === "review" ? (ROLE === "member" ? "Waiting for OK" : "Needs your OK") : x.status === "changes" ? "Sent back: " + (x.reviewNote || "needs changes") : x.status === "sold" ? `Sold ${money(x.soldFor)}` : x.status === "gone" ? "Given away" : x.status === "posted" || x.status === "pending" ? "On " + Object.keys(x.posted||{}).map(k => SITES[k]?.name || k).join(", ") : x.status === "free" ? "Free pile" : x.status === "keep" ? "Keeping" : x.status === "inv" ? `Worth about ${money(x.price) || "?"}${x.low && x.high ? ` (${money(x.low)} to ${money(x.high)})` : ""}${x.ins?.repl ? ` · new ${money(x.ins.repl)}` : ""}` : "Best on " + (SITES[x.site]?.name || "");
+    const tags = [x.auction && x.status === "draft" ? "Auction pick" : "", x.ship === "local" ? "Pickup only" : "", x.ins?.room && !$("roomFilter").value ? x.ins.room : "", x.box ? "Original box" : "", x.bundleOf ? "Bundle" : "", x.status === "draft" && x.low_value === "bundle" ? "Bundle it?" : "", x.status === "draft" && x.low_value === "free" ? "Free pile?" : "", dropInfo(x) ? "Drop price" : ""].filter(Boolean);
     const img = typeof x.thumb === "string" && x.thumb.startsWith("data:image/") ? `<img alt="" src="${esc(x.thumb)}">` : `<div class="ph"></div>`;
     return `<button class="item${picked.has(x.id) ? " sel" : ""}" data-id="${esc(x.id)}">${img}<div><div class="t">${esc(x.title)}</div>${NAMES().length > 1 && (me === "*" || x.status === "review") ? `<span class="tg">${esc(ownerOf(x))}</span>` : ""}<div class="m">${tags.map(g => `<span class="tg">${esc(g)}</span>`).join("")}${esc(where)}</div>${["draft","posted","pending"].includes(x.status) ? `<span class="glance">${esc(siteOrder(x).map(k => `${{ebay:"eBay",reverb:"Reverb",facebook:"FB",craigslist:"CL"}[k]} ${money(sitePrice(x, k)) || "?"}`).join(" · "))}${x.liveAt ? " · live " + esc(ago(x.liveAt)) : ""}</span>` : ""}${["draft","posted","pending","free","review","changes"].includes(x.status) && x.logi ? `<span class="glance">${esc(logiLine(x))}${x.status !== "free" ? ` · keep ~${esc(money(netFor(x, siteOrder(x)[0] || x.site).keep))}` : ""}</span>` : ""}</div><div class="p">${x.status === "free" || x.status === "gone" ? "Free" : money(x.status === "sold" ? x.soldFor : x.price)}</div>${x.status === "inv" && !bundling ? `<div class="dec"><span role="button" tabindex="0" class="small go" data-dec="sell" data-did="${esc(x.id)}">Sell</span><span role="button" tabindex="0" class="small" data-dec="keep" data-did="${esc(x.id)}">Keep</span><span role="button" tabindex="0" class="small" data-dec="free" data-did="${esc(x.id)}">Donate / free</span></div>` : ""}</button>`;
   }).join("") : `<div class="empty">${{inv: "Nothing in your inventory yet. Go to Shoot and walk the pile.", keep: "Nothing marked to keep.", draft: "Nothing to sell yet. Pick Sell on items in Undecided.", posted: "Nothing listed yet.", pending: "No buyers on the way yet.", sold: "Nothing sold yet. Soon.", review: "Nothing waiting.", free: "Nothing in the free pile. Use Give away free on anything not worth selling."}[filter]}</div>`;

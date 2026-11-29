@@ -142,7 +142,7 @@ function fakeAi(p, n){
   const rank = local ? [{site: "facebook", price: 300, days: 3, why: "Fast local sale"}, {site: "craigslist", price: 290, days: 6, why: "Backup"}]
     : [{site, price: 380, days: 5, why: "Gear buyers pay more"}, {site: "ebay", price: 400, days: 7, why: "Wide reach"}, {site: "facebook", price: 300, days: 3, why: "Local cash"}, {site: "craigslist", price: 280, days: 8, why: "Backup"}];
   return {
-    title, ebay_title: title + " Tested", description: `${title}. Used, works well.${boxLine}\n\nIncludes power cord.${local ? "\n\nPickup in Springfield." : ""}`,
+    title, brand: dead ? "HP" : "Fender", model: dead ? "M404" : "Blues Junior", serial: "", replacement_value: dead ? 329 : 699, ebay_title: title + " Tested", description: `${title}. Used, works well.${boxLine}\n\nIncludes power cord.${local ? "\n\nPickup in Springfield." : ""}`,
     condition: dead ? "For parts / not working" : "Good", category: dead ? "Printers" : "Music gear", site, also: ["ebay"], why: "Music gear sells best there.",
     price: 380 + bump, low: 320, high: 450, fast: 330, questions: ["Does reverb work?"], search: "Fender Blues Junior", basis: "Recent sold comps $320 to $450.",
     shippable: !local, ranking: rank, other: dead ? [{key: "bestbuy", why: "Free recycling if it won't sell", price: 0, gain: "Gone today"}] : [{key: "sweetwater", why: "Trade-in is quick", price: 250, gain: "sells in days"}],

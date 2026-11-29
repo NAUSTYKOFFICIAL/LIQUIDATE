@@ -73,6 +73,12 @@ h3{font-size:17px;margin:0}
 .shotbtns{display:flex;gap:8px;flex-wrap:wrap;flex-basis:100%}.shotbtns .small{min-height:52px;font-size:15px;flex:1}.shotbtns .yel{flex:2}
 .invbar:not(:empty){background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:8px 0}.invbar .chips{margin-top:8px}
 .item .dec{grid-column:1/-1;display:flex;gap:6px;margin-top:8px}.item .dec .small{flex:1;display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;border:1.5px solid var(--line);font-weight:700;font-size:15px}.item .dec .go{background:var(--hot);color:#111;border-color:var(--hot)}
+.roombar{display:flex;align-items:center;gap:8px}.roombar label{font-size:13px;color:var(--mute)}.roombar input{flex:1;min-width:0;min-height:44px}
+#insReport{position:fixed;inset:0;z-index:60;background:#fff;color:#111;overflow-y:auto;padding:calc(12px + env(safe-area-inset-top)) 16px 40px}
+#insReport h1{font-size:22px;margin:4px 0}#insReport h2{font-size:17px;margin:18px 0 6px;border-bottom:2px solid #111;padding-bottom:4px}
+#insReport table{width:100%;border-collapse:collapse;font-size:12px}#insReport td,#insReport th{border-bottom:1px solid #ddd;padding:6px 4px;vertical-align:top;text-align:left}#insReport img{width:64px;height:64px;object-fit:cover;border-radius:6px;margin:0 3px 3px 0}
+#insReport .num{text-align:right;white-space:nowrap}#insReport .bar{position:sticky;top:0;background:#fff;display:flex;gap:8px;padding:6px 0 10px;z-index:2}
+@media print{body.printing>*:not(#insReport){display:none!important}#insReport{position:static;padding:0}#insReport .bar{display:none}tr{break-inside:avoid}}
 .shotbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
 .shotinfo{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px 14px}
 .shotinfo b{display:block;font-size:17px}.shotinfo span{font-size:13px;color:var(--mute)}
@@ -258,6 +264,7 @@ input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;co
       <button class="yel" id="nextItem">Done with item ›</button>
     </div>
     <label class="chk" style="flex-basis:100%"><input type="checkbox" id="shotBox"> Original box included for this item</label>
+    <div class="roombar" style="flex-basis:100%"><label for="shotRoom">Room</label><input type="text" id="shotRoom" list="roomList" placeholder="e.g. Garage, Office, Kids' room"></div>
     <div class="notebar" style="flex-basis:100%"><input type="text" id="shotNote" placeholder="Note for this item. Tap the mic to talk." aria-label="Note for this item"><button class="small mic" id="micBtn" aria-label="Talk a note" hidden>🎤</button></div>
   </div>
   <div class="refbar"><label for="refObj">For accurate box size, include in one shot per item:</label>
@@ -297,7 +304,8 @@ input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;co
     <button data-f="keep" aria-pressed="false">Keeping</button>
   </div>
   <div class="invbar" id="invBar"></div>
-  <div class="chips" style="margin:6px 0 0"><button class="small" id="repBtn">Weekly report</button></div>
+  <div class="chips" style="margin:6px 0 0"><button class="small" id="repBtn">Weekly report</button><button class="small" id="insBtn">Insurance report</button><select id="roomFilter" class="small" aria-label="Filter by room" style="width:auto;min-height:40px"><option value="">All rooms</option></select></div>
+  <datalist id="roomList"></datalist>
   <div class="bundlebar" id="bundleBar"></div>
   <div class="list" id="list"></div>
   <p class="note" id="syncNote"></p>
@@ -372,6 +380,15 @@ input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;co
     <div class="posts" id="posts"></div>
     <div id="others" hidden></div>
 
+    <details class="more" id="dIns"><summary>Insurance details</summary>
+      <div class="row"><div><label class="f" for="insRoom">Room or location</label><input type="text" id="insRoom" list="roomList" placeholder="e.g. Garage"></div>
+        <div><label class="f" for="insRepl">Replacement value</label><input type="number" id="insRepl" inputmode="decimal" placeholder="New, today"></div></div>
+      <div class="row"><div><label class="f" for="insBrand">Brand</label><input type="text" id="insBrand"></div><div><label class="f" for="insModel">Model</label><input type="text" id="insModel"></div></div>
+      <label class="f" for="insSerial">Serial number</label><input type="text" id="insSerial" autocapitalize="characters" placeholder="From the label photo, or type it">
+      <div class="row"><div><label class="f" for="insBought">Bought on</label><input type="date" id="insBought"></div><div><label class="f" for="insPaid">Price paid</label><input type="number" id="insPaid" inputmode="decimal"></div></div>
+      <label class="f" for="insNote">Receipt or warranty notes</label><input type="text" id="insNote" placeholder="e.g. Receipt in Gmail, Best Buy, 2-year warranty">
+      <p class="why" style="margin-top:6px">Tip: shoot the receipt as one of the item's photos. It's saved with the item and shows up in the insurance report.</p>
+    </details>
     <details class="more" id="dNotes"><summary>Notes and market price</summary>
       <p class="why">Facts the photos can't show. They change the price and the description.</p>
       <label class="btn small yel" style="position:relative;margin-bottom:8px">Scan label, barcode or serial plate<input id="scanLbl" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label>

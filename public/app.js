@@ -299,7 +299,7 @@ async function addFiles(e){
   let bad = 0, n = fromCam ? curN : null;
   if (!fromCam) { n = trayCount(curN) ? nextN() : curN; }
   for (const [i, f] of files.entries()) {
-    if (files.length > 1) busy(`Saving photos… ${i + 1} of ${files.length}`);
+    if (files.length > 1) busy(`Saving photos… ${i + 1} of ${files.length}`, {pct: (i + 1) / files.length * 100});
     try {
       const {im, u} = await loadImg(f); URL.revokeObjectURL(u);
       const p = {id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2,6), n, t: Date.now(), blob: await shrink(im, 1600, "blob", .86), small: await shrink(im, 640, "blob", .7), thumb: shrink(im, 220, "url", .6)};
@@ -374,7 +374,7 @@ async function aiSortPhotos(list){
   const size = Math.max(2, Math.min(imgLimit, 20)), found = [];
   for (let s = 0; s < list.length; s += size) {
     const chunk = list.slice(s, s + size);
-    busy(`Sorting photos into items… ${Math.min(s + size, list.length)} of ${list.length}`);
+    busy(`Sorting photos into items… ${Math.min(s + size, list.length)} of ${list.length}`, {pct: Math.min(s + size, list.length) / list.length * 100});
     const known = found.map((g, i) => `G${i + 1}: ${g.label || "item"}`).join("\n");
     const r = await sample.json(GROUP(chunk.length, known), {images: chunk.map(p => p.small)});
     const used = new Set();
@@ -471,9 +471,9 @@ LOGISTICS: estimate how it moves. Judge size from the photos, using any known ob
 LOW VALUE: if the item is worth under about $15 and would sell better grouped with similar cheap things, set "low_value" to "bundle". If it is worth under about $5 or not worth the hassle of listing, set "low_value" to "free". Otherwise "".
 Reply with only JSON of this shape:
 {"title":"string, max 70 chars, brand + model + key spec","ebay_title":"string, max 80 chars, keyword-rich","description":"string","condition":"New, sealed|New|Like new|Good|Fair|For parts / not working","category":"short category","site":"ebay|reverb|facebook|craigslist","also":["other good sites, 0-2"],"why":"one sentence on why that site","price":number,"low":number,"high":number,"fast":number,"questions":["0-3 short things to check that would raise the price or prevent returns"],"search":"short search phrase for checking sold prices","basis":"one sentence on how you got the price, e.g. which comps or adjustments","shippable":true or false (false if heavy, bulky, fragile or too cheap to be worth shipping),"ranking":[{"site":"facebook","price":0,"days":3,"why":""}],"other":[{"key":"","why":"","price":0,"gain":""}],"low_value":"" or "bundle" or "free","logistics":{"dims":"item LxWxH inches","lb":0,"box":"18x14x10","carrier":"","ship_cost":0,"pack":"","fragile":false,"freight":false,"vehicle":"Car|SUV|Truck or van","people":1,"pickup_note":""},"auction":{"recommend":false,"why":"one sentence","start":0,"reserve":0,"days":7,"end":"Sunday 7-9 PM Central","expect":0},"versions":{"ebay":{"title":"","price":0,"description":""},"reverb":{...},"facebook":{...},"craigslist":{...}}}`;
-const ERR = {not_granted:"This account can't use AI writing. Ask the household owner.", offline:"You're offline. Your photos are saved. Write the listings when you're back online.", ai_not_configured:"AI writing isn't set up on the server yet. The owner needs to add the AI key (see the setup guide).", upstream_error:"The AI service didn't answer. Try again in a minute.", bad_request:"That request was too big. Try fewer photos.", sampling_disabled:"AI writing isn't available on this account.", rate_limited:"You've hit a usage limit. Try again in a bit.", refused:"The AI wouldn't write this one. Try different photos or notes.", invalid_json:"A listing came back garbled. Tap again to retry.", image_rejected:"One of those photos couldn't be read.", session_expired:"You've been signed out. Sign in again from Setup, then retry."};
-const errMsg = e => ERR[e?.code] && (["ai_not_configured", "upstream_error"].includes(e.code) && e.message ? `${ERR[e.code]} Server said: ${String(e.message).slice(0, 160)}` : ERR[e.code]);
-const STOP = ["not_granted", "sampling_disabled", "rate_limited", "session_expired", "offline", "ai_not_configured"];
+const ERR = {timeout:"The AI took over 2 minutes on one item, so I stopped waiting. Your photos are kept. Tap Write to try again, or try fewer photos.", needs_own_key:"Connect your AI to unlock this. Go to Setup, then Your AI. Your photos are saved.", bad_key:"Your AI key was rejected. Check it in Setup, then Your AI.", not_granted:"This account can't use AI writing. Ask the household owner.", offline:"You're offline. Your photos are saved. Write the listings when you're back online.", ai_not_configured:"AI writing isn't set up on the server yet. The owner needs to add the AI key (see the setup guide).", upstream_error:"The AI service didn't answer. Try again in a minute.", bad_request:"That request was too big. Try fewer photos.", sampling_disabled:"AI writing isn't available on this account.", rate_limited:"You've hit a usage limit. Try again in a bit.", refused:"The AI wouldn't write this one. Try different photos or notes.", invalid_json:"A listing came back garbled. Tap again to retry.", image_rejected:"One of those photos couldn't be read.", session_expired:"You've been signed out. Sign in again from Setup, then retry."};
+const errMsg = e => ERR[e?.code] && (["ai_not_configured", "upstream_error", "bad_key"].includes(e.code) && e.message ? `${ERR[e.code]} Server said: ${String(e.message).slice(0, 160)}` : ERR[e.code]);
+const STOP = ["needs_own_key", "bad_key", "not_granted", "sampling_disabled", "rate_limited", "session_expired", "offline", "ai_not_configured"];
 const BOXTXT = `ORIGINAL BOX: INCLUDED. The item comes with its original retail box/packaging. Say so plainly in every platform version, e.g. "Comes in the original box." Raise the price where buyers pay for packaging: collectibles, vintage, electronics, music gear, cameras, toys, games, tools, sealed or like-new items (typically 5-15% more; 15-30% for collectible or complete-in-box items); little or no bump for furniture, bulk office supplies or parts-only items. Include it in the title only where buyers search for it (e.g. "with box", "CIB", "in original box"). LOGISTICS: if the original box is sturdy it can ship in it inside a slightly larger outer box; size box and weight for that.`;
 const NOBOXTXT = "ORIGINAL BOX: NOT included. Don't claim original packaging.";
 const BOXLINE = "Comes in the original box.";
@@ -506,16 +506,19 @@ async function draft(imgs, notes, edited){
     v: Object.fromEntries(Object.keys(SITES).filter(k => r.versions?.[k]?.title).map(k => { const x = r.versions[k]; return [k, {title: String(x.title).slice(0, k === "ebay" ? 80 : 120), price: Number(x.price) || 0, desc: String(x.description || "")}]; }))
   };
 }
+let stopWrite = false;
 const newId = () => "i" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 $("write").onclick = async () => {
   if (!sample) { aiOff(); return; }
   renderGroups();
   const all = $("hint").value.trim(), todo = groups.filter(g => g.ph.length);
   if (!todo.length) { toast("Shoot some items first."); return; }
-  let done = 0, last = null, lastErr = null;
+  let done = 0, last = null, lastErr = null; stopWrite = false;
   $("write").disabled = true;
   for (const [i, g] of todo.entries()) {
-    busy(`Identifying and valuing item ${i + 1} of ${todo.length}…`);
+    const t0 = Date.now(), lbl = () => `Identifying and valuing item ${i + 1} of ${todo.length}… ${Math.round((Date.now() - t0) / 1000)}s${Date.now() - t0 > 25000 ? " (photos take a while, hang tight)" : ""}`;
+    if (stopWrite) break;
+    busy(lbl(), {pct: (i + .15) / todo.length * 100, stop: () => { stopWrite = true; }}); clearInterval(window._wt); window._wt = setInterval(() => { if (!$("busy").hidden && !stopWrite) { $("busyTxt").textContent = lbl(); $("busyBar").firstChild.style.width = Math.min(98, (i + Math.min(.9, .15 + (Date.now() - t0) / 40000)) / todo.length * 100) + "%"; } }, 1000);
     try {
       const notes = [g.label ? `Rough guess at what it is (may be wrong): ${g.label}` : "", g.note ? `ITEM NOTES (facts, override photos): ${g.note}` : "", g.box ? BOXTXT : "", condTxt(g.cond), SHIPTXT[g.ship] || "", all ? `Seller's notes for every item: ${all}` : ""].filter(Boolean).join("\n");
       const f = await draft(imgLimit ? g.ph.slice(0, imgMax).map(p => p.blob) : [], notes);
@@ -529,6 +532,7 @@ $("write").onclick = async () => {
       await save(it); last = it; done++;
     } catch (e) { lastErr = e; if (STOP.includes(e?.code)) { toast(errMsg(e)); break; } }
   }
+  clearInterval(window._wt);
   await saveMeta();
   busy(); $("write").disabled = false; renderShot();
   if (tray.length) { renderGroups(); toast(!done && lastErr ? (errMsg(lastErr) || "Couldn't write the listings. Your photos are kept. Tap Write to try again.") : `${done} written. ${itemNums().length} still to do. Tap Write again for those.${lastErr && errMsg(lastErr) ? " " + errMsg(lastErr) : ""}`); }
@@ -1151,6 +1155,7 @@ function render(){
 
 /* ---------- views ---------- */
 function showView(v){
+  if (v === "vSetup" && typeof renderAI === "function") renderAI();
   for (const s of document.querySelectorAll(".view")) s.hidden = s.id !== v;
   for (const b of document.querySelectorAll(".nav button")) b.toggleAttribute("aria-current", b.dataset.v === v), b.dataset.v === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
   window.scrollTo({top: 0});
@@ -1308,6 +1313,43 @@ $("acctBox")?.addEventListener("click", async e => {
   if (b.id === "acNew") PL.newHousehold?.();
   if (b.dataset.sw) PL.switchTo?.(b.dataset.sw);
 });
+/* ---------- your own AI key ---------- */
+const AIP = {gemini: {n: "Google Gemini", free: true, get: "https://aistudio.google.com/apikey", ph: "Starts with AIza…"}, claude: {n: "Anthropic Claude", get: "https://console.anthropic.com/settings/keys", ph: "Starts with sk-ant-…"}, openai: {n: "OpenAI", get: "https://platform.openai.com/api-keys", ph: "Starts with sk-…"}};
+let aiState = null;
+async function renderAI(){
+  const box = $("aiBox"); if (!box || PL.mode !== "account" || !PL.aiKey) return;
+  box.hidden = false;
+  try { const [st, mine] = await Promise.all([PL.aiKey.status(), PL.aiKey.get()]); aiState = {...st, mine}; } catch (e) { aiState = aiState || {err: true}; }
+  const st = aiState, m = st.mine;
+  const head = m ? `Connected: <b>${esc(AIP[m.provider]?.n || m.provider)}</b>, key ending ${esc(m.hint)}${m.model ? ` (${esc(m.model)})` : ""}. AI features use your key.` : st.server ? "You're using the household owner's AI. You can connect your own key instead." : st.err ? "Couldn't check your AI connection. Try again when you're online." : "<b>Connect your AI to unlock</b> identifying, valuing and writing listings. Photos, inventory and manual entry work without it.";
+  const sel = m?.provider || "gemini";
+  box.innerHTML = `<h3>Your AI</h3><p class="why" style="margin-top:2px">${head}</p>
+    <details class="more"${!m && !st.server ? " open" : ""}><summary>${m ? "Change or remove your key" : "Connect your own AI key"}</summary>
+      <label class="f" for="aiProv">AI service</label><select id="aiProv">${Object.entries(AIP).map(([k, p]) => `<option value="${k}"${k === sel ? " selected" : ""}>${p.n}${p.free ? " (free tier)" : " (paid)"}</option>`).join("")}</select>
+      <p class="note" id="aiGet" style="margin:6px 0"></p>
+      <label class="f" for="aiKey">API key</label><input type="password" id="aiKey" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <label class="f" for="aiModel">Model (optional)</label><input type="text" id="aiModel" placeholder="Leave blank for the recommended one" value="${esc(m?.model || "")}">
+      <div class="chips" style="margin-top:10px"><button class="go small" id="aiSave" style="width:auto">Save and test</button>${m ? `<button class="small" id="aiClear">Remove my key</button>` : ""}</div>
+      <p class="note" style="margin-top:6px">Your key is stored encrypted on the server. Nobody in your household can see it, and this app never shows it again. Usage is billed by that service to you; Gemini's free tier covers normal use.</p>
+    </details>`;
+  aiGetTxt();
+}
+function aiGetTxt(){ const p = AIP[$("aiProv")?.value]; if (!p) return; $("aiGet").innerHTML = `<a href="${p.get}" target="_blank" rel="noopener">${p.free ? "Get a free Gemini key" : "Get a " + esc(p.n) + " key"}</a>, copy it, then paste it below.`; $("aiKey").placeholder = p.ph; }
+$("aiBox")?.addEventListener("change", e => { if (e.target.id === "aiProv") aiGetTxt(); });
+$("aiBox")?.addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "aiClear") { b.disabled = true; try { await PL.aiKey.clear(); toast("Your key was removed."); } catch { toast("Couldn't remove it. Try again."); } renderAI(); return; }
+  if (b.id !== "aiSave") return;
+  const k = $("aiKey").value.trim(); if (k.length < 20) { toast("Paste the whole key first."); return; }
+  b.disabled = true; b.textContent = "Testing…";
+  try {
+    await PL.aiKey.set($("aiProv").value, k, $("aiModel").value.trim());
+    $("aiKey").value = "";
+    try { await sample.json('Reply with only JSON {"ok":true}', {cache: false}); toast("Connected. Your AI works."); }
+    catch (err) { toast(err?.code === "bad_key" ? "Saved, but that service rejected the key: " + String(err.message || "").slice(0, 120) : "Saved. The test didn't finish: " + (errMsg(err) || "try again later.")); }
+  } catch (err) { toast(/look like|Pick/i.test(err?.message || "") ? err.message + "." : "Couldn't save the key. Try again."); }
+  renderAI();
+});
 window.addEventListener("liq-installable", renderAcct);
 window.addEventListener("liq-sync", e => { syncState = e.detail; const n = $("syncState"); if (n) renderAcct(); });
 window.addEventListener("liq-sync-error", e => toast(e.detail?.quota ? "Storage is full. Delete some sold items." : "A change couldn't sync and was undone: " + String(e.detail?.message || "").slice(0, 80)));
@@ -1350,9 +1392,13 @@ $("hhBox")?.addEventListener("click", async e => {
 });
 $("hhBox")?.addEventListener("change", async e => { if (e.target.id === "hhName") { const n = e.target.value.trim().slice(0, 40); if (!n) return; try { await PL.renameHousehold(n); toast("Household renamed."); renderAcct(); } catch { toast("Couldn't rename."); } } });
 $("joinBanner")?.addEventListener("click", () => { showView("vSetup"); setTimeout(() => $("famCard").scrollIntoView({behavior: "smooth"}), 50); });
-renderAcct();
+renderAcct(); renderAI();
 if (PL.mode === "account") { PL.onMembers?.(loadMembers); setTimeout(loadMembers, 300); setInterval(() => { if (!document.hidden) loadMembers(); }, 45000); }
 
-function busy(msg){ $("busy").hidden = !msg; if (msg) $("busyTxt").textContent = msg; }
+function busy(msg, o = {}){ $("busy").hidden = !msg; if (!msg) { $("busyBar").hidden = true; $("busyStop").hidden = true; busyStop = null; return; } $("busyTxt").textContent = msg;
+  if (o.pct != null) { $("busyBar").hidden = false; $("busyBar").firstChild.style.width = Math.max(3, Math.min(100, o.pct)) + "%"; }
+  if (o.stop) { busyStop = o.stop; $("busyStop").hidden = false; } }
+let busyStop = null;
+$("busyStop").onclick = () => { if (busyStop) { busyStop(); $("busyStop").hidden = true; $("busyTxt").textContent = "Stopping after this item…"; } };
 let tt; function toast(m){ const el = $("toast"); el.textContent = m; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, Math.min(12000, Math.max(3500, String(m).length * 70))); }
 }

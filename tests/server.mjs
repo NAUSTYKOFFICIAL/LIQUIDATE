@@ -1,0 +1,170 @@
+// Test server: serves public/ and a fake backend at /mock that enforces the same access rules as
+// supabase/schema.sql (owner / approved member / pending / stranger). Also fakes the AI proxy.
+// Run: node tests/server.mjs [port]   (Playwright starts it automatically)
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../public");
+const PORT = Number(process.argv[2] || process.env.PORT || 4173);
+const TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json", ".json": "application/json", ".svg": "image/svg+xml"};
+
+let S;
+function reset(){ S = {users: {}, tokens: {}, hh: {}, members: {}, docs: {}, files: {}, ver: {}, ai: {mode: "", calls: [], perUser: {}}, aiLimit: 300}; }
+reset();
+const id = () => crypto.randomUUID();
+const code = () => Array.from({length: 8}, () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[crypto.randomInt(31)]).join("");
+const bump = hh => { S.ver[hh] = (S.ver[hh] || 0) + 1; };
+const mkey = (hh, uid) => hh + "|" + uid;
+const isOwner = (uid, hh) => S.hh[hh]?.owner === uid;
+const isMember = (uid, hh) => S.members[mkey(hh, uid)]?.status === "approved";
+const memberPath = uid => `fam/${uid}/items`;
+class E extends Error { constructor(status, message, code){ super(message); this.status = status; this.code = code; } }
+
+const api = {
+  "/auth/signup"(b){
+    const email = String(b.email || "").toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new E(400, "Invalid email");
+    if (String(b.password || "").length < 8) throw new E(400, "Password should be at least 8 characters");
+    if (Object.values(S.users).some(u => u.email === email)) throw new E(400, "User already registered");
+    const u = {uid: id(), email, pw: b.password}; S.users[u.uid] = u;
+    const token = id(); S.tokens[token] = u.uid; return {uid: u.uid, email, token};
+  },
+  "/auth/signin"(b){
+    const u = Object.values(S.users).find(x => x.email === String(b.email || "").toLowerCase() && x.pw === b.password);
+    if (!u) throw new E(400, "Invalid login credentials");
+    const token = id(); S.tokens[token] = u.uid; return {uid: u.uid, email: u.email, token};
+  },
+  "/hh/mine"(b, uid){
+    return Object.values(S.members).filter(m => m.uid === uid).map(m => ({id: m.hh, myName: m.name, role: m.role, status: m.status, name: S.hh[m.hh].name, code: S.hh[m.hh].code, owner: S.hh[m.hh].owner}));
+  },
+  "/hh/create"(b, uid){
+    const h = {id: id(), name: String(b.name || "Our household").slice(0, 60), owner: uid, code: code()}; S.hh[h.id] = h;
+    S.members[mkey(h.id, uid)] = {hh: h.id, uid, name: String(b.myName || "Owner").slice(0, 40), role: "owner", status: "approved", joined: Date.now()};
+    bump(h.id); return {id: h.id};
+  },
+  "/hh/join"(b, uid){
+    const c = String(b.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const h = Object.values(S.hh).find(x => x.code === c); if (!h) throw new E(400, "That code doesn't match a household");
+    const k = mkey(h.id, uid), m = S.members[k];
+    if (m) { m.name = String(b.myName || m.name).slice(0, 40); if (m.status === "denied") m.status = "pending"; }
+    else S.members[k] = {hh: h.id, uid, name: String(b.myName || "Family member").slice(0, 40), role: "member", status: "pending", joined: Date.now()};
+    bump(h.id); return {household_id: h.id, name: h.name, status: S.members[k].status, role: S.members[k].role};
+  },
+  "/hh/members"(b, uid){
+    if (!isOwner(uid, b.hh)) return Object.values(S.members).filter(m => m.hh === b.hh && m.uid === uid).map(m => ({uid: m.uid, name: m.name, role: m.role, status: m.status, joined: m.joined}));
+    return Object.values(S.members).filter(m => m.hh === b.hh).map(m => ({uid: m.uid, name: m.name, role: m.role, status: m.status, joined: m.joined}));
+  },
+  "/hh/status"(b, uid){
+    const m = S.members[mkey(b.hh, b.uid)];
+    if (!m || !isOwner(uid, b.hh) || m.role === "owner") throw new E(403, "Only the owner can approve people");
+    if (!["approved", "denied", "pending"].includes(b.status)) throw new E(400, "bad status");
+    m.status = b.status; bump(b.hh); return {};
+  },
+  "/hh/remove"(b, uid){
+    const m = S.members[mkey(b.hh, b.uid)];
+    if (m && m.role !== "owner" && (b.uid === uid || isOwner(uid, b.hh))) { delete S.members[mkey(b.hh, b.uid)]; bump(b.hh); }
+    return {};
+  },
+  "/hh/rename-me"(b, uid){ const m = S.members[mkey(b.hh, uid)]; if (m) { m.name = String(b.name).slice(0, 40); bump(b.hh); } return {}; },
+  "/hh/rename"(b, uid){ if (!isOwner(uid, b.hh)) throw new E(403, "not owner"); S.hh[b.hh].name = String(b.name).slice(0, 60); return {}; },
+  "/hh/rotate"(b, uid){ if (!isOwner(uid, b.hh)) throw new E(403, "Only the owner can do that"); S.hh[b.hh].code = code(); return {code: S.hh[b.hh].code}; },
+  "/docs/list"(b, uid){
+    const ok = isOwner(uid, b.hh) || (isMember(uid, b.hh) && (b.path === memberPath(uid) || b.path === "prefs"));
+    if (!ok) return [];
+    return Object.values(S.docs).filter(d => d.hh === b.hh && d.path === b.path).map(d => ({id: d.id, data: d.data}));
+  },
+  "/docs/upsert"(b, uid){
+    const ok = isOwner(uid, b.hh) || (isMember(uid, b.hh) && b.path === memberPath(uid));
+    if (!ok) throw new E(403, "new row violates row-level security policy", "42501");
+    if (JSON.stringify(b.data).length >= 400000) throw new E(400, "violates check constraint", "23514");
+    S.docs[`${b.hh}|${b.path}|${b.id}`] = {hh: b.hh, path: b.path, id: b.id, data: b.data, by: uid, at: Date.now()}; bump(b.hh); return {};
+  },
+  "/docs/delete"(b, uid){
+    const ok = isOwner(uid, b.hh) || (isMember(uid, b.hh) && b.path === memberPath(uid));
+    if (ok) { delete S.docs[`${b.hh}|${b.path}|${b.id}`]; bump(b.hh); }
+    return {};
+  },
+  "/version"(b){ return {v: S.ver[b.hh] || 0}; },
+  "/storage/upload"(b, uid){
+    const [hh, owner, file] = String(b.path).split("/");
+    if (!file || owner !== uid || !(isOwner(uid, hh) || isMember(uid, hh))) throw new E(403, "Unauthorized");
+    if (b.b64.length > 8_400_000) throw new E(413, "The object exceeded the maximum allowed size");
+    S.files[b.path] = {type: b.type, b64: b.b64}; return {};
+  },
+  "/storage/download"(b, uid){
+    const [hh, owner] = String(b.path).split("/");
+    if (!(isOwner(uid, hh) || (owner === uid && isMember(uid, hh)))) throw new E(403, "Unauthorized");
+    const f = S.files[b.path]; if (!f) throw new E(404, "Object not found"); return f;
+  },
+  "/storage/remove"(b, uid){
+    const [hh, owner] = String(b.path).split("/");
+    if (isOwner(uid, hh) || (owner === uid && isMember(uid, hh))) delete S.files[b.path]; return {};
+  },
+  "/ai"(b, uid){
+    if (!Object.values(S.members).some(m => m.uid === uid && m.status === "approved")) throw new E(403, "Join or start a household first", "not_granted");
+    const n = (S.ai.perUser[uid] = (S.ai.perUser[uid] || 0) + 1);
+    if (n > S.aiLimit) throw new E(429, "Daily AI limit reached", "rate_limited");
+    const imgs = Array.isArray(b.images) ? b.images : [];
+    S.ai.calls.push({uid, head: String(b.prompt).slice(0, 120), n: imgs.length, bytes: imgs.reduce((a, i) => a + i.data.length, 0), types: imgs.map(i => i.type)});
+    if (S.ai.mode) { const m = S.ai.mode; if (!m.endsWith("!")) S.ai.mode = ""; throw new E(m.startsWith("rate") ? 429 : 502, "mock " + m, m.replace("!", "")); }
+    return {json: fakeAi(String(b.prompt), imgs.length), model: "mock"};
+  }
+};
+
+function fakeAi(p, n){
+  if (/Group the photos by physical item/.test(p)) {
+    const N = Number(/These (\d+) photos/.exec(p)?.[1] || n), groups = [];
+    for (let i = 1; i <= N; i += 2) groups.push({id: "new", label: `Thing ${groups.length + 1}`, photos: i + 1 <= N ? [i, i + 1] : [i]});
+    return {groups};
+  }
+  if (/Estimate shipping and pickup logistics/.test(p)) return {dims: "14x9x16", lb: 21, box: "18x13x20", carrier: "UPS Ground", ship_cost: 34, pack: "Double box", fragile: true, freight: false, vehicle: "Car", people: 1, pickup_note: "Handle on top"};
+  if (/Read this product label/.test(p)) return {brand: "Fender", model: "PR 295", serial: "B123456", upc: "", specs: "120V 60Hz 15W", title: "Fender Blues Junior PR 295 Tube Amp"};
+  if (/Split this US mailing address/.test(p)) return {name: "Pat Buyer", a1: "12 Elm St", a2: "", city: "Austin", st: "TX", zip: "78701"};
+  const bundle = /BUNDLE/.test(p), local = /LOCAL PICKUP ONLY/.test(p), dead = /ITEM NOTES[^\n]*(doesn't power on|no power)/i.test(p);
+  const title = bundle ? "Lot of office supplies" : dead ? "HP LaserJet Pro M404 Printer - For Parts, No Power" : "Fender Blues Junior Tube Guitar Amp";
+  const site = local ? "facebook" : dead ? "ebay" : "reverb";
+  const rank = local ? [{site: "facebook", price: 300, days: 3, why: "Fast local sale"}, {site: "craigslist", price: 290, days: 6, why: "Backup"}]
+    : [{site, price: 380, days: 5, why: "Gear buyers pay more"}, {site: "ebay", price: 400, days: 7, why: "Wide reach"}, {site: "facebook", price: 300, days: 3, why: "Local cash"}, {site: "craigslist", price: 280, days: 8, why: "Backup"}];
+  return {
+    title, ebay_title: title + " Tested", description: `${title}. Used, works well.\n\nIncludes power cord.${local ? "\n\nPickup in Coppell." : ""}`,
+    condition: dead ? "For parts / not working" : "Good", category: dead ? "Printers" : "Music gear", site, also: ["ebay"], why: "Music gear sells best there.",
+    price: 380, low: 320, high: 450, fast: 330, questions: ["Does reverb work?"], search: "Fender Blues Junior", basis: "Recent sold comps $320 to $450.",
+    shippable: !local, ranking: rank, other: dead ? [{key: "bestbuy", why: "Free recycling if it won't sell", price: 0, gain: "Gone today"}] : [{key: "sweetwater", why: "Trade-in is quick", price: 250, gain: "sells in days"}],
+    low_value: "", logistics: {dims: "14x9x16", lb: 22, box: "18x13x20", carrier: "UPS Ground", ship_cost: 35, pack: "Double box", fragile: true, freight: false, vehicle: "Car", people: 1, pickup_note: ""},
+    auction: dead || local ? {recommend: false} : {recommend: true, why: "Vintage tube amps draw bidders.", start: 199, reserve: 0, days: 7, end: "Sunday 7-9 PM Central", expect: 420},
+    versions: Object.fromEntries(rank.map(r => [r.site, {title: `${title} (${r.site})`, price: r.price, description: `${r.site} version. ${title}.`}])),
+    _images: n
+  };
+}
+
+function serveFile(req, res){
+  let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  if (p === "/config.js") { res.writeHead(200, {"Content-Type": "text/javascript", "Cache-Control": "no-store"}); res.end(`window.LIQ_CONFIG = {mock: "/mock", noSw: ${/(^|;\s*)sw=1/.test(req.headers.cookie || "") ? "false" : "true"}, version: "test"};`); return; }
+  if (p.endsWith("/")) p += "index.html";
+  const f = path.join(ROOT, path.normalize(p).replace(/^(\.\.[/\\])+/, ""));
+  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end("not found"); return; }
+  res.writeHead(200, {"Content-Type": TYPES[path.extname(f)] || "application/octet-stream", "Cache-Control": "no-store"});
+  fs.createReadStream(f).pipe(res);
+}
+
+http.createServer((req, res) => {
+  const u = new URL(req.url, "http://x");
+  if (!u.pathname.startsWith("/mock/")) return serveFile(req, res);
+  let raw = "";
+  req.on("data", c => { raw += c; if (raw.length > 60e6) req.destroy(); });
+  req.on("end", () => {
+    const send = (st, o) => { res.writeHead(st, {"Content-Type": "application/json"}); res.end(JSON.stringify(o)); };
+    let b = {}; try { b = raw ? JSON.parse(raw) : {}; } catch { return send(400, {message: "bad json"}); }
+    const route = u.pathname.slice(5);
+    // test controls
+    if (route === "/_reset") { reset(); return send(200, {}); }
+    if (route === "/_state") return send(200, {users: Object.values(S.users).map(x => ({uid: x.uid, email: x.email})), hh: S.hh, members: S.members, docs: Object.values(S.docs), files: Object.keys(S.files), ai: S.ai});
+    if (route === "/_ai") { S.ai.mode = b.mode || ""; if (b.limit) S.aiLimit = b.limit; return send(200, {}); }
+    const fn = api[route]; if (!fn) return send(404, {message: "no route"});
+    const uid = S.tokens[req.headers["x-mock-token"] || ""];
+    if (!route.startsWith("/auth/") && !uid) return send(401, {message: "JWT expired", code: "session_expired"});
+    try { send(200, fn(b, uid) ?? {}); } catch (e) { send(e.status || 500, {message: e.message, code: e.code}); }
+  });
+}).listen(PORT, () => console.log(`test server on http://localhost:${PORT}`));

@@ -1,0 +1,190 @@
+// Core selling flow on a phone: sign up, Quick Shot with persistence, AI listings, editor features.
+import { test, expect } from "@playwright/test";
+import { mock, state, owner, go, shoot, writeOne, closeEditor, watchErrors, email, signUp } from "./helpers.mjs";
+
+test.beforeEach(async () => { await mock("/_reset"); });
+
+test("sign-up gate validates and explains errors", async ({ page }) => {
+  const errs = watchErrors(page);
+  await page.goto("/");
+  await page.click("#gUp");
+  await page.fill("#gEmail", "nope"); await page.fill("#gPw", "password123"); await page.click("#gGo");
+  await expect(page.locator("#gateMsg")).toContainText("email");
+  await page.fill("#gEmail", "a@example.com"); await page.fill("#gPw", "short"); await page.click("#gGo");
+  await expect(page.locator("#gateMsg")).toContainText("8 characters");
+  await page.fill("#gPw", "password123"); await page.click("#gGo");
+  await expect(page.locator("#gJoin")).toBeVisible();
+  await page.click("#gOut");
+  await page.fill("#gEmail", "a@example.com"); await page.fill("#gPw", "wrongpass1"); await page.click("#gGo");
+  await expect(page.locator("#gateMsg")).toContainText("don't match");
+  await page.fill("#gPw", "password123"); await page.click("#gGo");
+  await expect(page.locator("#gJoin")).toBeVisible();
+  await page.fill("#gCode", "ZZZZ2222"); await page.fill("#gName", "Sam"); await page.click("#gJoin");
+  await expect(page.locator("#gateMsg")).toContainText("doesn't match");
+  expect(errs).toEqual([]);
+});
+
+test("quick shot photos survive a reload, then AI writes a full listing", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page);
+  await go(page, "vShoot");
+  await shoot(page, ["p1.jpg", "p2.jpg"]);
+  await page.fill("#shotNote", "Tested working, includes cord");
+  await page.click("#nextItem");
+  await shoot(page, ["p3.jpg"]);
+  await expect(page.locator("#shotCount")).toHaveText("3 photos saved, 2 items");
+  await page.reload();
+  await expect(page.locator("#gate")).toBeHidden();
+  await go(page, "vShoot");
+  await expect(page.locator("#shotCount")).toHaveText("3 photos saved, 2 items");
+  await page.click("#reviewBtn");
+  await expect(page.locator("#groups .grp")).toHaveCount(2);
+  await expect(page.locator("#groups .gnote").first()).toHaveValue("Tested working, includes cord");
+  await page.click("#write");
+  await expect(page.locator("#vPile")).toBeVisible({timeout: 20_000});
+  await expect(page.locator("#list .item")).toHaveCount(2);
+  const s = await state();
+  const listCalls = s.ai.calls.filter(c => /sell used items FAST/.test(c.head));
+  expect(listCalls.length).toBe(2);
+  expect(listCalls[0].n).toBe(2);                      // both photos of item 1 went to the AI
+  expect(listCalls[0].types).toEqual(["image/jpeg", "image/jpeg"]);
+  expect(listCalls[0].bytes).toBeLessThan(2 * 400_000); // shrunk before upload
+  expect(s.docs.filter(d => d.path === "items").length).toBe(2); // synced to the server
+  expect(errs).toEqual([]);
+});
+
+test("editor: platforms, fees, auction, notes, delivery, logistics, label scan", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page);
+  await writeOne(page);
+  await expect(page.locator("#title")).toHaveValue(/Fender Blues Junior/);
+  await expect(page.locator("#auc")).toContainText("Auction pick");
+  await expect(page.locator("#posts .post")).toHaveCount(4);              // ranked per platform
+  await expect(page.locator("#posts .post.main")).toContainText("Reverb");
+  await page.locator("#dLogi summary").click();
+  await expect(page.locator("#netTbl tr")).toHaveCount(5);                // header + 4 sites
+  await expect(page.locator("#netTbl")).toContainText("eBay");
+  // copy a site version and mark posted
+  await page.locator("#posts a[data-k=ebay]").click({modifiers: []}).catch(() => {});
+  await page.click("#posts [data-mark=reverb]");
+  await expect(page.locator("#posts")).toContainText("Posted ✓");
+  await expect(page.locator("#edHead")).toHaveText("Listed");
+  // notes
+  await page.locator("#dNotes summary").click();
+  await page.click('#noteChips [data-n="Untested"]');
+  await expect(page.locator("#noteRows input")).toHaveCount(1);
+  // label scan reads the model into notes
+  await page.setInputFiles("#scanLbl", "tests/fixtures/p4.jpg");
+  await expect(page.locator("#scanNote")).toContainText("Model: Fender PR 295");
+  // AI logistics
+  await page.click("#logiAI");
+  await expect(page.locator("#lBox")).toHaveValue("18x13x20");
+  // local pickup only: shipping sites disappear
+  await page.locator("summary", {hasText: "Delivery, site and condition"}).click();
+  await page.selectOption("#ship", "local");
+  await expect(page.locator("#posts .post")).toHaveCount(2);
+  await expect(page.locator("#posts")).not.toContainText("eBay");
+  await closeEditor(page);
+  // the change synced
+  await expect.poll(async () => (await state()).docs.find(d => d.path === "items")?.data.ship).toBe("local");
+  expect(errs).toEqual([]);
+});
+
+test("buyer coming: pickup scheduler, scam check, quick replies, pay QR, tag, sold, report", async ({ page, context }) => {
+  const errs = watchErrors(page);
+  await owner(page);
+  await go(page, "vSetup");
+  await page.fill("#aCity", "Coppell, TX"); await page.press("#aCity", "Tab");
+  await page.fill("#homeAddr", "123 Main St, Coppell TX"); await page.press("#homeAddr", "Tab");
+  await page.fill("#aVenmo", "robb-test"); await page.press("#aVenmo", "Tab");
+  await writeOne(page);
+  // scam check
+  await page.locator("summary", {hasText: "Quick replies"}).click();
+  await page.fill("#buyerMsg", "Hi, I'll send you a Google Voice verification code, please text me the 6 digit code");
+  await page.click("#chkMsg");
+  await expect(page.locator("#chkOut .scan.bad")).toContainText("Likely scam");
+  await page.fill("#buyerMsg", "Would you take $50?");
+  await page.click("#chkMsg");
+  await expect(page.locator("#chkOut .scan.warn")).toContainText("Lowball");
+  await page.locator("#replies .reply").first().click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/still available/);
+  // pay QR
+  await page.click("#payQr");
+  await expect(page.locator("#modal svg.qr")).toBeVisible();
+  await page.click("#mNo");
+  // buyer coming + pickup
+  await page.click('#statusBtns [data-s="pending"]');
+  await expect(page.locator("#pickBox")).toBeVisible();
+  await page.fill("#pkName", "Pat"); await page.press("#pkName", "Tab");
+  await page.fill("#pkAt", "2026-12-05T18:30"); await page.press("#pkAt", "Tab");
+  await page.click("#pkPropose");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/Pat.*Venmo/s);
+  await page.click("#pkConfirm");
+  await page.click("#pkAddr");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("123 Main St");
+  await expect(page.locator("#pkCal")).toHaveAttribute("href", /calendar\.google\.com/);
+  // sold
+  await page.click('#statusBtns [data-s="sold"]');
+  await page.fill("#soldAmt", "350"); await page.click("#mYes");
+  await expect(page.locator("#editor")).toBeHidden();
+  await expect(page.locator("#stats")).toContainText("$350");
+  await page.click("#repBtn");
+  await expect(page.locator("#modal .rep")).toContainText("Sold this week");
+  await expect(page.locator("#modal .rep")).toContainText("$350");
+  await page.click("#mNo");
+  expect(errs).toEqual([]);
+});
+
+test("free pile suggests donation spots; bundle cheap items", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page);
+  await writeOne(page, ["p1.jpg"]);
+  await page.click('#statusBtns [data-s="free"]');
+  await expect(page.locator("#others")).toContainText("Give it away or donate");
+  await expect(page.locator("#others")).toContainText("Tax tip");
+  await closeEditor(page);
+  await writeOne(page, ["p2.jpg"]); await closeEditor(page);
+  await writeOne(page, ["p3.jpg"]); await closeEditor(page);
+  await go(page, "vPile");
+  await page.click('#tabs [data-f="draft"]');
+  await page.click("#bundleOn");
+  await page.locator("#list .item").nth(0).click();
+  await page.locator("#list .item").nth(1).click();
+  await page.click("#bundleGo");
+  await expect(page.locator("#editor")).toBeVisible({timeout: 15_000});
+  await expect(page.locator("#title")).toHaveValue(/Lot of office supplies/);
+  expect(errs).toEqual([]);
+});
+
+test("AI errors are explained and nothing is lost", async ({ page }) => {
+  await owner(page);
+  await go(page, "vShoot"); await shoot(page, ["p1.jpg"]);
+  await mock("/_ai", {mode: "rate_limited!"});
+  await page.click("#reviewBtn"); await page.click("#write");
+  await expect(page.locator("#toast")).toContainText("usage limit");
+  await expect(page.locator("#shotCount")).toHaveText("1 photo saved, 1 item");  // photos kept
+  await mock("/_ai", {mode: ""});
+  await page.click("#write");
+  await expect(page.locator("#editor")).toBeVisible({timeout: 15_000});
+});
+
+test("phone-only mode works with no account", async ({ page }) => {
+  const errs = watchErrors(page);
+  await page.goto("/");
+  await page.click("#gLocal");
+  await expect(page.locator("#gate")).toBeHidden();
+  await go(page, "vShoot"); await shoot(page, ["p1.jpg"]);
+  await expect(page.locator("#aiNote")).toContainText("needs an account");
+  await go(page, "vSetup");
+  await expect(page.locator("#acctBox")).toContainText("Phone-only mode");
+  expect(errs).toEqual([]);
+});
+
+test("library import of many photos is AI-sorted into items", async ({ page }) => {
+  await owner(page);
+  await go(page, "vShoot");
+  await page.setInputFiles("#file", ["p1.jpg", "p2.jpg", "p3.jpg", "p4.jpg", "p5.jpg", "p6.jpg"].map(f => "tests/fixtures/" + f));
+  await expect(page.locator("#shotCount")).toHaveText("6 photos saved, 1 item");
+  await page.click("#reviewBtn");
+  await expect(page.locator("#groups .grp")).toHaveCount(4, {timeout: 15_000});  // mock pairs photos within each 5-photo AI batch: [1,2][3,4][5] + [6]
+});

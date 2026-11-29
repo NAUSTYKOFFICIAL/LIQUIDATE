@@ -1,0 +1,116 @@
+// Unit tests for the AI proxy (supabase/functions/ai/index.ts) with the network faked.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { handle, extractJson, validate, emailAllowed } from "../supabase/functions/ai/index.ts";
+
+const ENV = { SUPABASE_URL: "https://x.supabase.co", SUPABASE_ANON_KEY: "anon", GEMINI_API_KEY: "g" };
+const json = (status, body) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const req = (body, token = "tok") => new Request("https://fn/ai", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+function fakeNet({ user = { id: "u1", email: "robb@example.com" }, bump = json(200, 1), gemini = [] } = {}) {
+  const calls = [];
+  const fetchFn = async (url, init) => {
+    calls.push({ url, init });
+    if (url.endsWith("/auth/v1/user")) return user ? json(200, user) : json(401, { msg: "bad jwt" });
+    if (url.includes("/rpc/bump_ai_usage")) return typeof bump === "function" ? bump(init) : bump.clone();
+    if (url.includes("generativelanguage")) { const r = gemini.shift(); if (!r) throw new Error("unexpected gemini call"); return typeof r === "function" ? r(url, init) : r; }
+    throw new Error("unexpected " + url);
+  };
+  return { fetchFn, calls };
+}
+const okGemini = obj => json(200, { candidates: [{ content: { parts: [{ text: "```json\n" + JSON.stringify(obj) + "\n```" }] }, finishReason: "STOP" }] });
+
+test("extractJson handles fences and chatter", () => {
+  assert.deepEqual(extractJson('Sure! {"a":1} hope that helps'), { a: 1 });
+  assert.deepEqual(extractJson("```json\n{\"b\":[1,2]}\n```"), { b: [1, 2] });
+  assert.equal(extractJson("nope"), null);
+});
+test("validate rejects junk", () => {
+  assert.match(validate(null), /JSON/);
+  assert.match(validate({ prompt: "" }), /prompt/);
+  assert.match(validate({ prompt: "x", images: Array(7).fill({ type: "image/jpeg", data: "a" }) }), /Up to/);
+  assert.match(validate({ prompt: "x", images: [{ type: "image/gif", data: "a" }] }), /JPEG/);
+  assert.equal(validate({ prompt: "x", images: [{ type: "image/jpeg", data: "abc" }] }), "");
+});
+test("allow list", () => {
+  assert.ok(emailAllowed("a@b.com", ""));
+  assert.ok(emailAllowed("A@Fam.com", "@fam.com"));
+  assert.ok(!emailAllowed("x@evil.com", "robb@x.com, @fam.com"));
+});
+test("CORS preflight", async () => {
+  const r = await handle(new Request("https://fn/ai", { method: "OPTIONS" }), { env: ENV });
+  assert.equal(r.headers.get("access-control-allow-origin"), "*");
+});
+test("no token → session_expired", async () => {
+  const r = await handle(new Request("https://fn/ai", { method: "POST", body: "{}" }), { env: ENV, fetchFn: fakeNet().fetchFn });
+  assert.equal(r.status, 401); assert.equal((await r.json()).error.code, "session_expired");
+});
+test("invalid token → session_expired", async () => {
+  const r = await handle(req({ prompt: "hi" }), { env: ENV, fetchFn: fakeNet({ user: null }).fetchFn });
+  assert.equal((await r.json()).error.code, "session_expired");
+});
+test("allow list blocks other emails", async () => {
+  const r = await handle(req({ prompt: "hi" }), { env: { ...ENV, ALLOWED_EMAILS: "@fam.com" }, fetchFn: fakeNet().fetchFn });
+  assert.equal(r.status, 403);
+});
+test("happy path: images go to Gemini inline, JSON comes back", async () => {
+  const net = fakeNet({ gemini: [okGemini({ title: "Fender Blues Jr" })] });
+  const r = await handle(req({ prompt: "write it", images: [{ type: "image/jpeg", data: "QUJD" }] }), { env: ENV, fetchFn: net.fetchFn });
+  const j = await r.json();
+  assert.equal(r.status, 200); assert.equal(j.json.title, "Fender Blues Jr"); assert.equal(j.model, "gemini-flash-latest");
+  const g = JSON.parse(net.calls.find(c => c.url.includes("generativelanguage")).init.body);
+  assert.equal(g.contents[0].parts[0].inline_data.data, "QUJD");
+  assert.equal(g.generationConfig.responseMimeType, "application/json");
+  assert.equal(net.calls.find(c => c.url.includes("generativelanguage")).init.headers["x-goog-api-key"], "g");
+});
+test("falls back through models on 404 / 429", async () => {
+  const net = fakeNet({ gemini: [json(404, {}), json(429, {}), okGemini({ ok: 1 })] });
+  const r = await handle(req({ prompt: "x" }), { env: ENV, fetchFn: net.fetchFn });
+  assert.equal((await r.json()).model, "gemini-3.5-flash-lite");
+});
+test("all models busy → rate_limited 429", async () => {
+  const net = fakeNet({ gemini: [json(429, {}), json(429, {}), json(429, {}), json(429, {})] });
+  const r = await handle(req({ prompt: "x" }), { env: ENV, fetchFn: net.fetchFn });
+  assert.equal(r.status, 429); assert.equal((await r.json()).error.code, "rate_limited");
+});
+test("custom model list is honored", async () => {
+  const net = fakeNet({ gemini: [(url) => { assert.match(url, /my-model/); return okGemini({ a: 1 }); }] });
+  const r = await handle(req({ prompt: "x" }), { env: { ...ENV, GEMINI_MODELS: "my-model" }, fetchFn: net.fetchFn });
+  assert.equal(r.status, 200);
+});
+test("safety block → refused", async () => {
+  const net = fakeNet({ gemini: [json(200, { candidates: [{ finishReason: "SAFETY", content: { parts: [] } }] })] });
+  assert.equal((await (await handle(req({ prompt: "x" }), { env: ENV, fetchFn: net.fetchFn })).json()).error.code, "refused");
+});
+test("bad API key → ai_not_configured", async () => {
+  const net = fakeNet({ gemini: [json(400, { error: { message: "API key not valid" } })] });
+  assert.equal((await (await handle(req({ prompt: "x" }), { env: ENV, fetchFn: net.fetchFn })).json()).error.code, "ai_not_configured");
+});
+test("daily limit → rate_limited with message", async () => {
+  const net = fakeNet({ bump: json(400, { code: "P0003", message: "Daily AI limit reached" }) });
+  const r = await handle(req({ prompt: "x" }), { env: { ...ENV, AI_DAILY_LIMIT: "5" }, fetchFn: net.fetchFn });
+  assert.equal(r.status, 429); assert.match((await r.json()).error.message, /\(5\)/);
+});
+test("not in a household → not_granted", async () => {
+  const net = fakeNet({ bump: json(403, { message: "Join or start a household first" }) });
+  assert.equal((await (await handle(req({ prompt: "x" }), { env: ENV, fetchFn: net.fetchFn })).json()).error.code, "not_granted");
+});
+test("no keys at all → ai_not_configured", async () => {
+  const r = await handle(req({ prompt: "x" }), { env: { SUPABASE_URL: ENV.SUPABASE_URL, SUPABASE_ANON_KEY: "anon" }, fetchFn: fakeNet().fetchFn });
+  assert.equal((await r.json()).error.code, "ai_not_configured");
+});
+test("Claude provider sends base64 images and parses JSON", async () => {
+  let sent;
+  const makeClient = async key => ({ messages: { create: async p => { sent = { key, p }; return { stop_reason: "end_turn", content: [{ type: "text", text: '{"title":"Desk"}' }] }; } } });
+  const r = await handle(req({ prompt: "x", images: [{ type: "image/jpeg", data: "QUJD" }] }), { env: { ...ENV, AI_PROVIDER: "claude", ANTHROPIC_API_KEY: "k" }, fetchFn: fakeNet().fetchFn, makeClient });
+  const j = await r.json();
+  assert.equal(j.json.title, "Desk"); assert.equal(sent.key, "k"); assert.equal(sent.p.model, "claude-haiku-5-5");
+  assert.deepEqual(sent.p.messages[0].content[0], { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "QUJD" } });
+});
+test("Claude refusal and 429", async () => {
+  const mk = res => async () => ({ messages: { create: async () => { if (res instanceof Error) throw res; return res; } } });
+  const env = { ...ENV, AI_PROVIDER: "claude", ANTHROPIC_API_KEY: "k" };
+  let r = await handle(req({ prompt: "x" }), { env, fetchFn: fakeNet().fetchFn, makeClient: mk({ stop_reason: "refusal", content: [] }) });
+  assert.equal((await r.json()).error.code, "refused");
+  r = await handle(req({ prompt: "x" }), { env, fetchFn: fakeNet().fetchFn, makeClient: mk(Object.assign(new Error("busy"), { status: 429 })) });
+  assert.equal(r.status, 429);
+});

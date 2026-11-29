@@ -1,0 +1,21 @@
+{
+  "name": "liquidate",
+  "version": "1.0.0",
+  "description": "Snap photos of used stuff, get listings written, sell it fast. Installable web app.",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "start": "node tests/server.mjs 4173",
+    "test": "node --test tests/ai.test.mjs && bash tests/sql/run.sh && playwright test",
+    "test:unit": "node --test tests/ai.test.mjs",
+    "test:sql": "bash tests/sql/run.sh",
+    "test:e2e": "playwright test"
+  },
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@supabase/supabase-js": "^2.119.2"
+  },
+  "private": true
+}

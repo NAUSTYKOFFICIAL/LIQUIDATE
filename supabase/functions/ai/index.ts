@@ -7,7 +7,10 @@
 //   GEMINI_MODELS      optional comma list, tried in order when one is busy or retired
 //   CLAUDE_MODEL       optional, default claude-haiku-5-5
 //   AI_DAILY_LIMIT     optional per-person requests per day, default 300
-//   ALLOWED_EMAILS     optional comma list of emails or @domains allowed to use AI
+//   ALLOWED_EMAILS     comma list of emails or @domains allowed to use the SERVER key above.
+//                      Everyone else must connect their own AI key in Setup (stored encrypted in
+//                      Supabase Vault, read here with the built-in service role key). Leave it
+//                      empty only if you want every signed-in household member to use your key.
 // This file is plain JavaScript inside a .ts file so the same code runs in tests under Node.
 
 const CORS = {
@@ -15,6 +18,7 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+const DEFAULT_OPENAI = "gpt-5-mini", PROVIDERS = ["gemini", "claude", "openai"];
 const DEFAULT_GEMINI = ["gemini-flash-latest", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
 const MAX_IMAGES = 6, MAX_IMAGE_B64 = 3_000_000, MAX_PROMPT = 60_000;
 
@@ -82,6 +86,23 @@ async function callGemini({ prompt, images, key, models, fetchFn }) {
   return { error: last };
 }
 
+async function callOpenAI({ prompt, images, key, model, fetchFn }) {
+  let r;
+  try {
+    r = await fetchFn("https://api.openai.com/v1/chat/completions", {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model, response_format: { type: "json_object" }, messages: [{ role: "user", content: [{ type: "text", text: prompt + "\n\nReply with the JSON only." }, ...images.map(im => ({ type: "image_url", image_url: { url: `data:${im.type};base64,${im.data}` } }))] }] }),
+    });
+  } catch (e) { return { error: { code: "upstream_error", message: String(e?.message || e) } }; }
+  const j = await r.json().catch(() => null);
+  if (!r.ok) {
+    const msg = j?.error?.message || `OpenAI error ${r.status}`;
+    return { error: { code: r.status === 401 ? "bad_key" : r.status === 429 ? "rate_limited" : r.status === 400 && /image/i.test(msg) ? "image_rejected" : "upstream_error", message: msg.slice(0, 300) } };
+  }
+  const json = extractJson(j?.choices?.[0]?.message?.content || "");
+  return json ? { json, model } : { error: { code: "invalid_json", message: "Garbled answer." } };
+}
+
 async function callClaude({ prompt, images, key, model, makeClient }) {
   const client = await makeClient(key);
   let msg;
@@ -104,7 +125,9 @@ async function callClaude({ prompt, images, key, model, makeClient }) {
 
 // deps lets tests swap the network: { env, fetchFn, makeClient }
 export async function handle(req, deps) {
-  const { env, fetchFn = fetch } = deps;
+  const { fetchFn = fetch } = deps;
+  // Trim pasted secrets: a stray space or newline makes Google say "API key not valid".
+  const env = Object.fromEntries(Object.entries(deps.env || {}).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]));
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return fail(405, "bad_request", "POST only.");
   const auth = req.headers.get("authorization") || "";
@@ -115,14 +138,28 @@ export async function handle(req, deps) {
   const u = await fetchFn(`${base}/auth/v1/user`, { headers: { apikey: anon, Authorization: `Bearer ${token}` } }).catch(() => null);
   const user = u && u.ok ? await u.json().catch(() => null) : null;
   if (!user?.id) return fail(401, "session_expired", "Sign in again.");
-  if (!emailAllowed(user.email, env.ALLOWED_EMAILS)) return fail(403, "not_granted", "This account isn't on the AI allow list.");
+  const serverOk = emailAllowed(user.email, env.ALLOWED_EMAILS);
 
   let body;
   try { body = await req.json(); } catch { return fail(400, "bad_request", "Send JSON."); }
+
+  // The person's own key, if they connected one (decrypted from Vault; only the service role can read it).
+  let own = null;
+  if (env.SUPABASE_SERVICE_ROLE_KEY) {
+    const k = await fetchFn(`${base}/rest/v1/rpc/ai_key_for`, {
+      method: "POST", headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ p_user: user.id }),
+    }).catch(() => null);
+    const kj = k && k.ok ? await k.json().catch(() => null) : null;
+    if (kj && kj.key && PROVIDERS.includes(kj.provider)) own = kj;
+  }
+  if (body && body.status === true) return reply(200, { own: own ? { provider: own.provider, model: own.model || "" } : null, server: serverOk });
+  if (!own && !serverOk) return fail(403, "needs_own_key", "Connect your own AI key in Setup to unlock AI features.");
+
   const bad = validate(body);
   if (bad) return fail(400, "bad_request", bad);
 
-  // Count this request against the person's daily limit (also checks they're in a household).
+  // Count server-key requests against the person's daily limit (also checks they're in a household).
+  if (!own) {
   const limit = Math.max(1, Number(env.AI_DAILY_LIMIT) || 300);
   const b = await fetchFn(`${base}/rest/v1/rpc/bump_ai_usage`, {
     method: "POST", headers: { apikey: anon, Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ p_limit: limit }),
@@ -134,13 +171,22 @@ export async function handle(req, deps) {
     if (/household/i.test(t)) return fail(403, "not_granted", "Join or start a household first.");
     return fail(502, "upstream_error", "Usage check failed.");
   }
+  }
 
   const images = body.images || [];
-  const provider = (env.AI_PROVIDER || (env.GEMINI_API_KEY ? "gemini" : env.ANTHROPIC_API_KEY ? "claude" : "")).toLowerCase();
+  const makeClient = deps.makeClient || (async key => { const { default: Anthropic } = await import("npm:@anthropic-ai/sdk"); return new Anthropic({ apiKey: key }); });
   let out;
+  if (own) {
+    if (own.provider === "claude") out = await callClaude({ prompt: body.prompt, images, key: own.key, model: own.model || env.CLAUDE_MODEL || "claude-haiku-5-5", makeClient });
+    else if (own.provider === "openai") out = await callOpenAI({ prompt: body.prompt, images, key: own.key, model: own.model || DEFAULT_OPENAI, fetchFn });
+    else out = await callGemini({ prompt: body.prompt, images, key: own.key, models: own.model ? [own.model, ...DEFAULT_GEMINI] : DEFAULT_GEMINI, fetchFn });
+    if (out.error && out.error.code === "ai_not_configured") out.error.code = "bad_key";
+    if (out.error) return reply({ rate_limited: 429, refused: 422, image_rejected: 400, bad_key: 400 }[out.error.code] || 502, { error: out.error });
+    return reply(200, { json: out.json, model: out.model, own: true });
+  }
+  const provider = (env.AI_PROVIDER || (env.GEMINI_API_KEY ? "gemini" : env.ANTHROPIC_API_KEY ? "claude" : "")).toLowerCase();
   if (provider === "claude") {
     if (!env.ANTHROPIC_API_KEY) return fail(500, "ai_not_configured", "ANTHROPIC_API_KEY isn't set.");
-    const makeClient = deps.makeClient || (async key => { const { default: Anthropic } = await import("npm:@anthropic-ai/sdk"); return new Anthropic({ apiKey: key }); });
     out = await callClaude({ prompt: body.prompt, images, key: env.ANTHROPIC_API_KEY, model: env.CLAUDE_MODEL || "claude-haiku-5-5", makeClient });
   } else if (provider === "gemini") {
     if (!env.GEMINI_API_KEY) return fail(500, "ai_not_configured", "GEMINI_API_KEY isn't set.");

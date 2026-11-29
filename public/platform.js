@@ -46,6 +46,9 @@ function supabaseBackend(url, key){
     async renameMe(hh, uid, name){ must(await sb.from("members").update({name}).eq("household_id", hh).eq("user_id", uid)); },
     async renameHousehold(hh, name){ must(await sb.from("households").update({name}).eq("id", hh)); },
     async rotateCode(hh){ return must(await sb.rpc("rotate_join_code", {p_household: hh})); },
+    async setAiKey(provider, k, model){ return must(await sb.rpc("set_my_ai_key", {p_provider: provider, p_key: k, p_model: model || ""})); },
+    async clearAiKey(){ must(await sb.rpc("clear_my_ai_key")); },
+    async myAiKey(){ return must(await sb.rpc("my_ai_key")); },
     async docsList(hh, path){
       const out = []; const N = 1000;
       for (let from = 0; ; from += N) {
@@ -68,8 +71,10 @@ function supabaseBackend(url, key){
     async remove(path){ must(await sb.storage.from("photos").remove([path])); },
     async ai(body){
       let r;
-      try { r = await fetch(url.replace(/\/$/, "") + "/functions/v1/ai", {method: "POST", headers: {"Content-Type": "application/json", apikey: key, Authorization: "Bearer " + await this.token()}, body: JSON.stringify(body)}); }
-      catch (e) { throw {code: isOffline(e) ? "offline" : "upstream_error", message: errOf(e)}; }
+      const ac = new AbortController(), t = setTimeout(() => ac.abort(), body.status ? 15000 : 120000);
+      try { r = await fetch(url.replace(/\/$/, "") + "/functions/v1/ai", {method: "POST", signal: ac.signal, headers: {"Content-Type": "application/json", apikey: key, Authorization: "Bearer " + await this.token()}, body: JSON.stringify(body)}); }
+      catch (e) { clearTimeout(t); throw ac.signal.aborted ? {code: "timeout", message: "The AI took too long to answer."} : {code: isOffline(e) ? "offline" : "upstream_error", message: errOf(e)}; }
+      clearTimeout(t);
       const j = await r.json().catch(() => null);
       if (!r.ok || !j || j.error) throw {code: j?.error?.code || (r.status === 429 ? "rate_limited" : r.status === 401 ? "session_expired" : r.status === 404 ? "ai_not_configured" : "upstream_error"), message: j?.error?.message || "AI error " + r.status};
       return j;
@@ -108,6 +113,9 @@ function mockBackend(base){
     renameMe: (hh, uid, name) => call("/hh/rename-me", {hh, name}),
     renameHousehold: (hh, name) => call("/hh/rename", {hh, name}),
     async rotateCode(hh){ return (await call("/hh/rotate", {hh})).code; },
+    setAiKey: (provider, k, model) => call("/ai/key/set", {provider, key: k, model}),
+    clearAiKey: () => call("/ai/key/clear"),
+    async myAiKey(){ return (await call("/ai/key/mine")).key; },
     docsList: (hh, path) => call("/docs/list", {hh, path}),
     docsUpsert: (hh, path, id, data) => call("/docs/upsert", {hh, path, id, data}),
     docsDelete: (hh, path, id) => call("/docs/delete", {hh, path, id}),
@@ -433,6 +441,12 @@ function api(backend){
     setStatus: (uid, st) => backend.setMemberStatus(ctx.hh, uid, st),
     removeMember: uid => backend.removeMember(ctx.hh, uid),
     async rotateCode(){ ctx.code = await backend.rotateCode(ctx.hh); return ctx.code; },
+    aiKey: {
+      get: () => backend.myAiKey(),
+      set: (provider, k, model) => backend.setAiKey(provider, k, model),
+      clear: () => backend.clearAiKey(),
+      status: () => backend.ai({status: true})
+    },
     async renameHousehold(n){ await backend.renameHousehold(ctx.hh, n); ctx.hhName = n; },
     onMembers(f){ if (backend && ctx.hh) backend.subscribe(ctx.hh, k => { if (k === "members") f(); }); },
     async leave(){ if (!confirm("Leave this household? Your items in it stay with the owner.")) return; await backend.removeMember(ctx.hh, ctx.uid); LS.del("liq-hh"); location.replace(location.pathname); },

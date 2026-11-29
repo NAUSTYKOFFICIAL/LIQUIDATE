@@ -6,11 +6,13 @@ import { handle, extractJson, validate, emailAllowed } from "../supabase/functio
 const ENV = { SUPABASE_URL: "https://x.supabase.co", SUPABASE_ANON_KEY: "anon", GEMINI_API_KEY: "g" };
 const json = (status, body) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const req = (body, token = "tok") => new Request("https://fn/ai", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-function fakeNet({ user = { id: "u1", email: "robb@example.com" }, bump = json(200, 1), gemini = [] } = {}) {
+function fakeNet({ user = { id: "u1", email: "robb@example.com" }, bump = json(200, 1), gemini = [], own = null, openai = [] } = {}) {
   const calls = [];
   const fetchFn = async (url, init) => {
     calls.push({ url, init });
     if (url.endsWith("/auth/v1/user")) return user ? json(200, user) : json(401, { msg: "bad jwt" });
+    if (url.includes("/rpc/ai_key_for")) { assert.equal(init.headers.apikey, "svc"); return json(200, own); }
+    if (url.includes("api.openai.com")) { const r = openai.shift(); if (!r) throw new Error("unexpected openai call"); return typeof r === "function" ? r(url, init) : r; }
     if (url.includes("/rpc/bump_ai_usage")) return typeof bump === "function" ? bump(init) : bump.clone();
     if (url.includes("generativelanguage")) { const r = gemini.shift(); if (!r) throw new Error("unexpected gemini call"); return typeof r === "function" ? r(url, init) : r; }
     throw new Error("unexpected " + url);
@@ -113,4 +115,36 @@ test("Claude refusal and 429", async () => {
   assert.equal((await r.json()).error.code, "refused");
   r = await handle(req({ prompt: "x" }), { env, fetchFn: fakeNet().fetchFn, makeClient: mk(Object.assign(new Error("busy"), { status: 429 })) });
   assert.equal(r.status, 429);
+});
+
+const SVC = { ...ENV, SUPABASE_SERVICE_ROLE_KEY: "svc", ALLOWED_EMAILS: "robb@example.com" };
+test("others without their own key are locked out of the server key", async () => {
+  const r = await handle(req({ prompt: "x" }), { env: SVC, fetchFn: fakeNet({ user: { id: "u2", email: "friend@example.com" } }).fetchFn });
+  assert.equal(r.status, 403); assert.equal((await r.json()).error.code, "needs_own_key");
+});
+test("status tells the app which AI it will use, without the key", async () => {
+  let j = await (await handle(req({ status: true }), { env: SVC, fetchFn: fakeNet({ user: { id: "u2", email: "friend@example.com" } }).fetchFn })).json();
+  assert.deepEqual(j, { own: null, server: false });
+  j = await (await handle(req({ status: true }), { env: SVC, fetchFn: fakeNet({ own: { provider: "gemini", model: "", key: "SECRET" } }).fetchFn })).json();
+  assert.deepEqual(j, { own: { provider: "gemini", model: "" }, server: true });
+  assert.ok(!JSON.stringify(j).includes("SECRET"));
+});
+test("own Gemini key is used instead of the server key, with no daily cap", async () => {
+  const net = fakeNet({ user: { id: "u2", email: "friend@example.com" }, own: { provider: "gemini", model: "", key: "MINE" }, gemini: [(url, init) => { assert.equal(init.headers["x-goog-api-key"], "MINE"); return okGemini({ ok: 1 }); }] });
+  const r = await handle(req({ prompt: "x" }), { env: SVC, fetchFn: net.fetchFn });
+  assert.equal(r.status, 200); assert.equal((await r.json()).own, true);
+  assert.ok(!net.calls.some(c => c.url.includes("bump_ai_usage")));
+});
+test("own OpenAI key works and a rejected key says so", async () => {
+  const ok = fakeNet({ user: { id: "u2", email: "f@x.com" }, own: { provider: "openai", model: "", key: "sk-mine" }, openai: [(url, init) => { assert.equal(init.headers.Authorization, "Bearer sk-mine"); const b = JSON.parse(init.body); assert.equal(b.model, "gpt-5-mini"); assert.equal(b.messages[0].content[1].type, "image_url"); return json(200, { choices: [{ message: { content: '{"title":"Amp"}' } }] }); }] });
+  let r = await handle(req({ prompt: "x", images: [{ type: "image/jpeg", data: "QUJD" }] }), { env: SVC, fetchFn: ok.fetchFn });
+  assert.deepEqual((await r.json()).json, { title: "Amp" });
+  const bad = fakeNet({ user: { id: "u2", email: "f@x.com" }, own: { provider: "openai", model: "", key: "sk-bad" }, openai: [json(401, { error: { message: "Incorrect API key" } })] });
+  r = await handle(req({ prompt: "x" }), { env: SVC, fetchFn: bad.fetchFn });
+  assert.equal((await r.json()).error.code, "bad_key");
+});
+test("own Gemini key that Google rejects is reported as the person's key", async () => {
+  const net = fakeNet({ own: { provider: "gemini", model: "", key: "BAD" }, gemini: [json(400, { error: { message: "API key not valid. Please pass a valid API key." } })] });
+  const j = await (await handle(req({ prompt: "x" }), { env: SVC, fetchFn: net.fetchFn })).json();
+  assert.equal(j.error.code, "bad_key"); assert.match(j.error.message, /API key not valid/);
 });

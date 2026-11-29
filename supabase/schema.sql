@@ -232,6 +232,72 @@ grant select, update, delete on public.members to authenticated;
 grant select, insert, update, delete on public.docs to authenticated;
 grant select on public.ai_usage to authenticated;
 
+-- ---------- bring your own AI key ----------
+-- Each person's key is encrypted in Supabase Vault. The app can save, replace or remove its own key and
+-- see which provider and last 4 characters are on file. Nobody can read a key back except the ai
+-- Edge Function, which calls ai_key_for() with the service role key.
+create table if not exists public.ai_keys (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  provider text not null check (provider in ('gemini', 'claude', 'openai')),
+  secret_id uuid not null,
+  hint text not null default '',
+  model text not null default '',
+  updated_at timestamptz not null default now()
+);
+alter table public.ai_keys enable row level security;
+revoke all on public.ai_keys from public, anon, authenticated;
+
+create or replace function public.set_my_ai_key(p_provider text, p_key text, p_model text default '')
+returns jsonb
+language plpgsql security definer set search_path = public, vault as $$
+declare uid uuid := auth.uid(); sid uuid; k text := btrim(coalesce(p_key, ''));
+begin
+  if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+  if p_provider not in ('gemini', 'claude', 'openai') then raise exception 'Pick Gemini, Claude or OpenAI' using errcode = '22023'; end if;
+  if length(k) < 20 or length(k) > 300 or k ~ '\s' then raise exception 'That does not look like an API key' using errcode = '22023'; end if;
+  select secret_id into sid from ai_keys where user_id = uid;
+  if sid is null then
+    sid := vault.create_secret(k, 'liq_ai_' || uid::text || '_' || floor(extract(epoch from clock_timestamp()) * 1000)::bigint, 'Liquidate AI key');
+  else
+    perform vault.update_secret(sid, k);
+  end if;
+  insert into ai_keys (user_id, provider, secret_id, hint, model, updated_at)
+  values (uid, p_provider, sid, right(k, 4), left(btrim(coalesce(p_model, '')), 60), now())
+  on conflict (user_id) do update set provider = excluded.provider, secret_id = excluded.secret_id, hint = excluded.hint, model = excluded.model, updated_at = now();
+  return jsonb_build_object('provider', p_provider, 'hint', right(k, 4), 'model', left(btrim(coalesce(p_model, '')), 60));
+end $$;
+
+create or replace function public.clear_my_ai_key()
+returns void
+language plpgsql security definer set search_path = public, vault as $$
+declare sid uuid;
+begin
+  if auth.uid() is null then raise exception 'not signed in' using errcode = '28000'; end if;
+  delete from ai_keys where user_id = auth.uid() returning secret_id into sid;
+  if sid is not null then delete from vault.secrets where id = sid; end if;
+end $$;
+
+create or replace function public.my_ai_key()
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('provider', provider, 'hint', hint, 'model', model, 'updated_at', updated_at)
+  from ai_keys where user_id = auth.uid() $$;
+
+create or replace function public.ai_key_for(p_user uuid)
+returns jsonb
+language sql stable security definer set search_path = public, vault as $$
+  select jsonb_build_object('provider', k.provider, 'model', k.model, 'key', d.decrypted_secret)
+  from ai_keys k join vault.decrypted_secrets d on d.id = k.secret_id where k.user_id = p_user $$;
+
+revoke all on function public.set_my_ai_key(text, text, text) from public, anon;
+revoke all on function public.clear_my_ai_key() from public, anon;
+revoke all on function public.my_ai_key() from public, anon;
+revoke all on function public.ai_key_for(uuid) from public, anon, authenticated;
+grant execute on function public.set_my_ai_key(text, text, text) to authenticated;
+grant execute on function public.clear_my_ai_key() to authenticated;
+grant execute on function public.my_ai_key() to authenticated;
+grant execute on function public.ai_key_for(uuid) to service_role;
+
 -- ---------- live updates ----------
 do $$
 begin

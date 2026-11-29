@@ -101,5 +101,30 @@ do $$ begin assert (select status from members) = 'denied'; assert (select count
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
 delete from households;
 do $$ begin assert (select count(*) from docs) = 0 and (select count(*) from members) = 0, 'cascade'; end $$;
+
+-- Own AI keys: save, replace, see only provider and last 4; nobody else (and not even you) can read the key
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+do $$ begin
+  assert (set_my_ai_key('gemini', 'AIzaFAKEKEY-0123456789abcd') ->> 'hint') = 'abcd';
+  assert (set_my_ai_key('openai', 'sk-FAKEKEY-0123456789wxyz', 'gpt-5-mini') ->> 'provider') = 'openai';
+  assert (my_ai_key() ->> 'hint') = 'wxyz';
+  assert not (my_ai_key() ? 'key');
+end $$;
+do $$ begin perform set_my_ai_key('gemini', 'short'); raise exception 'short key accepted'; exception when sqlstate '22023' then null; end $$;
+do $$ begin perform * from ai_keys; raise exception 'ai_keys readable'; exception when insufficient_privilege then null; end $$;
+do $$ begin perform ai_key_for(auth.uid()); raise exception 'ai_key_for callable by a user'; exception when insufficient_privilege then null; end $$;
+do $$ begin perform * from vault.secrets; raise exception 'vault readable'; exception when insufficient_privilege or invalid_schema_name then null; end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+do $$ begin assert my_ai_key() is null, 'B sees no key'; end $$;
+reset role;
+set role service_role;
+do $$ begin assert (ai_key_for('00000000-0000-0000-0000-00000000000a') ->> 'key') = 'sk-FAKEKEY-0123456789wxyz', 'function reads it'; end $$;
+reset role; set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select clear_my_ai_key();
+do $$ begin assert my_ai_key() is null; end $$;
+reset role;
+do $$ begin assert (select count(*) from vault.secrets) = 0, 'secret removed'; end $$;
+set role authenticated;
 \o
 \echo ALL SQL TESTS PASSED

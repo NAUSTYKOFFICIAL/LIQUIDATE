@@ -135,3 +135,35 @@ test("backend rules: a member can't touch the owner's listings or another person
   expect(res.write).toBe(403); expect(res.read).toEqual([]); expect(res.approveSelf).toBe(403);
   await fctx.close();
 });
+
+test("bring your own AI: others are locked until they connect a key; the key is never shown back", async ({ browser }) => {
+  const own = await browser.newPage(); const errs = watchErrors(own);
+  const ownerEmail = await owner(own, "byo-owner");
+  await mock("/_ai", {byoOnly: true, serverEmail: ownerEmail});
+  await go(own, "vSetup");
+  await expect(own.locator("#aiBox")).toContainText("household owner's AI");
+
+  const p2 = await browser.newPage(); const errs2 = watchErrors(p2);
+  await owner(p2, "byo-other");
+  await go(p2, "vSetup");
+  await expect(p2.locator("#aiBox")).toContainText("Connect your AI to unlock");
+  await expect(p2.locator("#aiGet a")).toHaveText("Get a free Gemini key");
+  // AI is refused on the server until they connect
+  await go(p2, "vShoot"); await shoot(p2, ["p1.jpg"]);
+  await p2.click("#reviewBtn"); await p2.click("#write");
+  await expect(p2.locator("#toast")).toContainText("Connect your AI to unlock");
+  // a bad key is reported, a good key unlocks it and only the last 4 show
+  await go(p2, "vSetup");
+  await p2.fill("#aiKey", "AIzaBAD-KEY-0123456789abcdef"); await p2.click("#aiSave");
+  await expect(p2.locator("#toast")).toContainText("rejected the key");
+  await expect(p2.locator("#aiBox")).toContainText("key ending cdef");
+  await p2.click("#aiBox summary");
+  await p2.fill("#aiKey", "AIzaGOOD-KEY-0123456789wxyz"); await p2.click("#aiSave");
+  await expect(p2.locator("#toast")).toContainText("Connected. Your AI works.");
+  await expect(p2.locator("#aiBox")).toContainText("key ending wxyz");
+  expect(await p2.content()).not.toContain("AIzaGOOD-KEY");
+  await go(p2, "vShoot"); await p2.click("#reviewBtn"); await p2.click("#write");
+  await expect(p2.locator("#editor")).toBeVisible({timeout: 20_000});
+  await mock("/_ai", {byoOnly: false});
+  expect(errs).toEqual([]); expect(errs2).toEqual([]);
+});

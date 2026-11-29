@@ -11,7 +11,7 @@ const PORT = Number(process.argv[2] || process.env.PORT || 4173);
 const TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json", ".json": "application/json", ".svg": "image/svg+xml"};
 
 let S;
-function reset(){ S = {users: {}, tokens: {}, hh: {}, members: {}, docs: {}, files: {}, ver: {}, ai: {mode: "", calls: [], perUser: {}}, aiLimit: 300}; }
+function reset(){ S = {users: {}, tokens: {}, hh: {}, members: {}, docs: {}, files: {}, ver: {}, ai: {mode: "", calls: [], perUser: {}, keys: {}, byoOnly: false}, aiLimit: 300}; }
 reset();
 const id = () => crypto.randomUUID();
 const code = () => Array.from({length: 8}, () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[crypto.randomInt(31)]).join("");
@@ -102,7 +102,20 @@ const api = {
     const [hh, owner] = String(b.path).split("/");
     if (isOwner(uid, hh) || (owner === uid && isMember(uid, hh))) delete S.files[b.path]; return {};
   },
+  "/ai/key/set"(b, uid){
+    const k = String(b.key || "").trim();
+    if (!["gemini", "claude", "openai"].includes(b.provider)) throw new E(400, "Pick Gemini, Claude or OpenAI", "22023");
+    if (k.length < 20 || k.length > 300 || /\s/.test(k)) throw new E(400, "That does not look like an API key", "22023");
+    S.ai.keys[uid] = {provider: b.provider, key: k, model: String(b.model || "").slice(0, 60)};
+    return {provider: b.provider, hint: k.slice(-4), model: S.ai.keys[uid].model};
+  },
+  "/ai/key/clear"(b, uid){ delete S.ai.keys[uid]; return {}; },
+  "/ai/key/mine"(b, uid){ const k = S.ai.keys[uid]; return {key: k ? {provider: k.provider, hint: k.key.slice(-4), model: k.model} : null}; },
   "/ai"(b, uid){
+    const own = S.ai.keys[uid] || null, server = !S.ai.byoOnly || S.users[uid]?.email === S.ai.serverEmail;
+    if (b.status === true) return {own: own ? {provider: own.provider, model: own.model} : null, server};
+    if (!own && !server) throw new E(403, "Connect your own AI key in Setup to unlock AI features.", "needs_own_key");
+    if (own && own.key.includes("BAD")) throw new E(400, "API key not valid", "bad_key");
     if (!Object.values(S.members).some(m => m.uid === uid && m.status === "approved")) throw new E(403, "Join or start a household first", "not_granted");
     const n = (S.ai.perUser[uid] = (S.ai.perUser[uid] || 0) + 1);
     if (n > S.aiLimit) throw new E(429, "Daily AI limit reached", "rate_limited");
@@ -162,7 +175,7 @@ http.createServer((req, res) => {
     // test controls
     if (route === "/_reset") { reset(); return send(200, {}); }
     if (route === "/_state") return send(200, {users: Object.values(S.users).map(x => ({uid: x.uid, email: x.email})), hh: S.hh, members: S.members, docs: Object.values(S.docs), files: Object.keys(S.files), ai: S.ai});
-    if (route === "/_ai") { S.ai.mode = b.mode || ""; if (b.limit) S.aiLimit = b.limit; return send(200, {}); }
+    if (route === "/_ai") { S.ai.mode = b.mode || ""; if ("byoOnly" in b) { S.ai.byoOnly = !!b.byoOnly; S.ai.serverEmail = b.serverEmail || ""; } if (b.limit) S.aiLimit = b.limit; return send(200, {}); }
     const fn = api[route]; if (!fn) return send(404, {message: "no route"});
     const uid = S.tokens[req.headers["x-mock-token"] || ""];
     if (!route.startsWith("/auth/") && !uid) return send(401, {message: "JWT expired", code: "session_expired"});

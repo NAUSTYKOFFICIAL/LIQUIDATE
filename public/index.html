@@ -197,6 +197,8 @@ code{background:var(--card);border-radius:6px;padding:2px 6px;font-size:14px;ove
 [hidden]{display:none!important}
 
 /* standalone app additions */
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600;font-size:15px;cursor:pointer}
+.chk input{width:22px;height:22px;margin:0;accent-color:var(--hot);flex:none}
 body:not(.ready) > header, body:not(.ready) > main, body:not(.ready) > nav{visibility:hidden}
 .gate{position:fixed;inset:0;z-index:50;background:var(--bg);overflow-y:auto;padding:calc(24px + env(safe-area-inset-top)) max(5vw,18px) calc(24px + env(safe-area-inset-bottom))}
 .gate .in{max-width:460px;margin:0 auto}
@@ -234,6 +236,7 @@ input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;co
   <div id="shotBar" class="shotbar" hidden>
     <div class="shotinfo"><b id="shotNow">Item 1</b><span id="shotCount"></span></div>
     <button class="yel" id="nextItem">Next item ›</button>
+    <label class="chk" style="flex-basis:100%"><input type="checkbox" id="shotBox"> Original box included for this item</label>
     <div class="notebar" style="flex-basis:100%"><input type="text" id="shotNote" placeholder="Note for this item. Tap the mic to talk." aria-label="Note for this item"><button class="small mic" id="micBtn" aria-label="Talk a note" hidden>🎤</button></div>
   </div>
   <div class="row" style="margin-top:10px">
@@ -362,6 +365,8 @@ input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;co
     </details>
     <details class="more"><summary>Delivery, site and condition</summary>
       <div id="ownWrap" hidden><label class="f" for="own">Whose item</label><select id="own"></select></div>
+      <label class="chk" style="margin-top:12px"><input type="checkbox" id="boxInc"> Original box included</label>
+      <p class="why" style="margin:0">Mentioned in the listing, can raise the price, and the item may ship in its own box.</p>
       <label class="f" for="ship">Delivery</label>
       <select id="ship"><option value="local">Local pickup only</option><option value="ship">Will ship</option></select>
       <label class="f" for="site">Best place to sell it</label>

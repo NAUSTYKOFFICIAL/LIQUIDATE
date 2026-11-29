@@ -188,3 +188,44 @@ test("library import of many photos is AI-sorted into items", async ({ page }) =
   await page.click("#reviewBtn");
   await expect(page.locator("#groups .grp")).toHaveCount(4, {timeout: 15_000});  // mock pairs photos within each 5-photo AI batch: [1,2][3,4][5] + [6]
 });
+
+test("original box: toggle while shooting, AI uses it, editor toggle edits the listing", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page);
+  await go(page, "vShoot");
+  await shoot(page, ["p1.jpg"]);
+  await page.check("#shotBox");
+  await expect(page.locator("#toast")).toContainText("original box noted");
+  await page.click("#nextItem");
+  await expect(page.locator("#shotBox")).not.toBeChecked();          // next item starts unchecked
+  await shoot(page, ["p2.jpg"]);
+  await page.reload(); await expect(page.locator("#gate")).toBeHidden(); await go(page, "vShoot");
+  await page.click("#reviewBtn");
+  await expect(page.locator("#groups .gbox").nth(0)).toBeChecked();  // survived the reload
+  await expect(page.locator("#groups .gbox").nth(1)).not.toBeChecked();
+  await page.click("#write");
+  await expect(page.locator("#vPile")).toBeVisible({timeout: 20_000});
+  const calls = (await state()).ai.calls.filter(c => /sell used items FAST/.test(c.head));
+  expect(calls.map(c => c.box).sort()).toEqual([false, true]);
+  await expect(page.locator("#list .item", {hasText: "Original box"})).toHaveCount(1);
+  // open the boxed one
+  await page.locator("#list .item", {hasText: "Original box"}).click();
+  await expect(page.locator("#desc")).toHaveValue(/Comes in the original box/);
+  await expect(page.locator("#price")).toHaveValue("420");             // priced up for the box
+  await page.locator("summary", {hasText: "Delivery, site and condition"}).click();
+  await expect(page.locator("#boxInc")).toBeChecked();
+  await page.uncheck("#boxInc");
+  await expect(page.locator("#desc")).not.toHaveValue(/original box/);
+  await page.check("#boxInc");
+  await expect(page.locator("#desc")).toHaveValue(/Comes in the original box/);
+  // re-price and shipping estimate both tell the AI about the box
+  await page.locator("#dNotes summary").click(); await page.click("#rewrite");
+  await expect(page.locator("#price")).toHaveValue("420", {timeout: 15_000});
+  await page.locator("#dLogi summary").click(); await page.click("#logiAI");
+  await expect(page.locator("#lBox")).toHaveValue("18x13x20");
+  await expect(page.locator("#logiAI")).toHaveText("Estimate size and shipping with AI");
+  await expect.poll(async () => (await state()).ai.calls.filter(c => c.box).length).toBe(3);   // first write + re-price + shipping
+  await closeEditor(page);
+  await expect.poll(async () => (await state()).docs.filter(d => d.data.box === true).length).toBe(1);
+  expect(errs).toEqual([]);
+});

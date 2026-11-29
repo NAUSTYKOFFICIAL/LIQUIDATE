@@ -71,6 +71,8 @@ h3{font-size:17px;margin:0}
 .gdots{display:flex;gap:6px;margin-top:8px}.gdots i{flex:1;height:6px;border-radius:3px;background:var(--line)}.gdots i.ok{background:var(--hot)}.gdots i.now{background:var(--ink)}.gdots i.sk{background:repeating-linear-gradient(90deg,var(--line) 0 4px,transparent 4px 8px)}
 .condrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}.condrow .clab{font-size:13px;color:var(--mute);margin-right:2px}.condrow button{min-height:40px}.condrow button[aria-pressed=true]{background:var(--hot);color:#111;border-color:var(--hot)}
 .shotbtns{display:flex;gap:8px;flex-wrap:wrap;flex-basis:100%}.shotbtns .small{min-height:52px;font-size:15px;flex:1}.shotbtns .yel{flex:2}
+.invbar:not(:empty){background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:8px 0}.invbar .chips{margin-top:8px}
+.item .dec{grid-column:1/-1;display:flex;gap:6px;margin-top:8px}.item .dec .small{flex:1;display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;border:1.5px solid var(--line);font-weight:700;font-size:15px}.item .dec .go{background:var(--hot);color:#111;border-color:var(--hot)}
 .shotbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
 .shotinfo{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px 14px}
 .shotinfo b{display:block;font-size:17px}.shotinfo span{font-size:13px;color:var(--mute)}
@@ -276,21 +278,24 @@ input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;co
       <button class="small" id="aiSort" style="margin-top:10px">Let AI re-sort photos into items</button>
     </details>
     <div style="height:12px"></div>
-    <button class="go" id="write">Write all listings</button>
+    <button class="go" id="write">Add to inventory (AI values each item)</button>
     <button class="small" id="reviewClose" style="width:100%;margin-top:8px">Keep shooting, review later</button>
   </section>
 </section>
 
 <section class="view" id="vPile" hidden>
-  <h2 style="margin-top:8px">Your pile</h2>
+  <h2 style="margin-top:8px">Your inventory</h2>
   <div class="seg" id="tabs">
+    <button data-f="inv" aria-pressed="true">Undecided</button>
     <button data-f="review" aria-pressed="false" hidden>Needs OK</button>
-    <button data-f="draft" aria-pressed="true">To post</button>
+    <button data-f="draft" aria-pressed="false">To post</button>
     <button data-f="posted" aria-pressed="false">Listed</button>
     <button data-f="pending" aria-pressed="false">Buyer coming</button>
     <button data-f="sold" aria-pressed="false">Sold</button>
     <button data-f="free" aria-pressed="false">Free pile</button>
+    <button data-f="keep" aria-pressed="false">Keeping</button>
   </div>
+  <div class="invbar" id="invBar"></div>
   <div class="chips" style="margin:6px 0 0"><button class="small" id="repBtn">Weekly report</button></div>
   <div class="bundlebar" id="bundleBar"></div>
   <div class="list" id="list"></div>
@@ -337,7 +342,7 @@ input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;co
 
 <nav class="nav" aria-label="Main menu">
   <button data-v="vShoot" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Shoot<span class="badge" id="bShoot" hidden></span></button>
-  <button data-v="vPile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Pile<span class="badge" id="bPile" hidden></span></button>
+  <button data-v="vPile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Inventory<span class="badge" id="bPile" hidden></span></button>
   <button data-v="vSetup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Setup<span class="badge" id="bSetup" hidden></span></button>
 </nav>
 

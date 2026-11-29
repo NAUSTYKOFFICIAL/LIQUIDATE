@@ -27,10 +27,12 @@ export async function owner(page, tag = "owner"){
 }
 export async function go(page, view){ await page.click(`nav button[data-v="${view}"]`); await expect(page.locator("#" + view)).toBeVisible(); }
 export async function shoot(page, files){ for (const f of files) { await page.setInputFiles("#cam", `tests/fixtures/${f}`); await expect(page.locator("#toast")).toContainText("Saved"); } }
-export async function writeOne(page, files = ["p1.jpg", "p2.jpg"]){
+export async function writeOne(page, files = ["p1.jpg", "p2.jpg"], sell = true){
   await go(page, "vShoot"); await shoot(page, files);
   await page.click("#reviewBtn"); await page.click("#write");
   await expect(page.locator("#editor")).toBeVisible({timeout: 20_000});
+  await expect(page.locator("#edHead")).toHaveText("Undecided");
+  if (sell) { await page.click('#statusBtns [data-s="sell"]'); await expect(page.locator("#edHead")).not.toHaveText("Undecided"); }
 }
 export async function closeEditor(page){ await page.click("#back"); await expect(page.locator("#editor")).toBeHidden(); }
 export const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);

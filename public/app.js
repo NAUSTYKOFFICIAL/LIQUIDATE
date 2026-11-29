@@ -62,7 +62,8 @@ const OTHER = {
 $("site").innerHTML = Object.entries(SITES).map(([k,s]) => `<option value="${k}">${esc(s.name)}</option>`).join("");
 function renderQuick(){ $("quick").innerHTML = [["ebay","eBay"],["reverb","Reverb"],["facebook","Facebook"],["craigslist","Craigslist"]].map(([k,l]) => `<a class="btn" href="${SITES[k].url}" target="_blank" rel="noopener">${l}</a>`).join(""); } renderQuick();
 
-let items = [], filter = "draft", cur = null, photoMem = {}, sample = null, store = null, imgMax = 4, imgLimit = 0, dl = null, lastSite = null;
+let tabPicked = false;
+let items = [], filter = "inv", cur = null, photoMem = {}, sample = null, store = null, imgMax = 4, imgLimit = 0, dl = null, lastSite = null;
 let tray = [], meta = {}, curN = 1, groups = [], bundling = false, picked = new Set();
 
 /* ---------- photo storage on this phone (IndexedDB) ---------- */
@@ -514,11 +515,11 @@ $("write").onclick = async () => {
   let done = 0, last = null, lastErr = null;
   $("write").disabled = true;
   for (const [i, g] of todo.entries()) {
-    busy(`Writing listing ${i + 1} of ${todo.length}…`);
+    busy(`Identifying and valuing item ${i + 1} of ${todo.length}…`);
     try {
       const notes = [g.label ? `Rough guess at what it is (may be wrong): ${g.label}` : "", g.note ? `ITEM NOTES (facts, override photos): ${g.note}` : "", g.box ? BOXTXT : "", condTxt(g.cond), SHIPTXT[g.ship] || "", all ? `Seller's notes for every item: ${all}` : ""].filter(Boolean).join("\n");
       const f = await draft(imgLimit ? g.ph.slice(0, imgMax).map(p => p.blob) : [], notes);
-      const it = {id: newId(), who: newWho(), status: ROLE === "member" ? "review" : "draft", posted: {}, created: Date.now(), thumb: g.ph[0]?.thumb || "", hint: all, notes: (g.note || "").split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), ...f};
+      const it = {id: newId(), who: newWho(), status: "inv", posted: {}, created: Date.now(), thumb: g.ph[0]?.thumb || "", hint: all, notes: (g.note || "").split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), ...f};
       it.ship = g.ship || (f.shippable ? "ship" : "local"); fixSite(it);
       if (g.cond) it.cond = g.cond;
       if (g.box) { it.box = true; it.notes = [...it.notes.filter(n => !/original box/i.test(n)), "Original box included"]; }
@@ -533,8 +534,8 @@ $("write").onclick = async () => {
   if (tray.length) { renderGroups(); toast(!done && lastErr ? (errMsg(lastErr) || "Couldn't write the listings. Your photos are kept. Tap Write to try again.") : `${done} written. ${itemNums().length} still to do. Tap Write again for those.${lastErr && errMsg(lastErr) ? " " + errMsg(lastErr) : ""}`); }
   else {
     curN = 1; saveMeta(); $("review").hidden = true; $("hint").value = "";
-    if (done === 1 && last) { showView("vPile"); openEditor(last); }
-    else { setTab("draft"); showView("vPile"); toast(`${done} listings ready. Tap one to post.`); }
+    if (done === 1 && last) { setTab("inv"); showView("vPile"); openEditor(last); }
+    else { setTab("inv"); showView("vPile"); toast(`${done} items added to your inventory, with values. Decide what to sell.`); }
   }
 };
 
@@ -542,7 +543,7 @@ $("write").onclick = async () => {
 function photosOf(it){ return photoMem[it.id] || []; }
 function openEditor(it){
   cur = it; lastSite = null; const ed = $("editor"); const fresh = ed.hidden; ed.hidden = false; if (fresh) ed.scrollTop = 0; document.body.style.overflow = "hidden";
-  $("edHead").textContent = {review: ROLE === "member" ? "Waiting for OK" : "Review", changes: "Sent back", sold: "Sold", posted: "Listed", pending: "Buyer coming", free: "Free pile", gone: "Given away"}[it.status] || "Ready to post";
+  $("edHead").textContent = {inv: "Undecided", keep: "Keeping", review: ROLE === "member" ? "Waiting for OK" : "Review", changes: "Sent back", sold: "Sold", posted: "Listed", pending: "Buyer coming", free: "Free pile", gone: "Given away"}[it.status] || "Ready to post";
   renderRev(); renderLogi(); renderPick(); renderPhFix(); $("floor").value = it.floor || ""; $("floor").placeholder = String(floorOf(it)); $("buyerMsg").value = ""; $("chkOut").innerHTML = ""; $("scanNote").textContent = "Shoot the model sticker, barcode or serial plate up close. I'll read the exact model and add it to the notes.";
   $("ownWrap").hidden = PEOPLE.length < 2 || !!it._fam || ROLE === "member"; $("own").innerHTML = PEOPLE.map(n => `<option>${esc(n)}</option>`).join(""); $("own").value = ownerOf(it);
   $("ship").value = it.ship === "local" ? "local" : "ship"; syncSiteOpts(); $("boxInc").checked = !!it.box;
@@ -899,6 +900,8 @@ function renderStatus(){
   const s = cur.status, B = [];
   if (inReview(cur)) { $("statusBtns").innerHTML = `<button class="small" id="del">Delete</button>`; return; }
   if (!["sold","gone"].includes(s)) { if (s !== "free" && payLinks(cur).length) B.push(`<button class="small" id="payQr">Pay QR</button>`); B.push(`<button class="small" id="tagQr">Save tag</button>`); }
+  if (s === "inv" || s === "keep") { B.push(`<button class="go small" data-s="sell" style="width:auto">Sell it</button>`, s === "inv" ? `<button class="small" data-s="keep">Keep it</button>` : `<button class="small" data-s="inv">Undecided</button>`, `<button class="small" data-s="free">Donate / give free</button>`, `<button class="small" id="del">Delete</button>`); $("statusBtns").innerHTML = B.join(""); return; }
+  if (s === "draft") B.push(`<button class="small" data-s="inv">Not selling yet</button>`);
   if (s === "draft" || s === "posted") B.push(`<button class="small" data-s="pending">Buyer coming</button>`);
   if (s === "pending") B.push(`<button class="small" data-s="posted">Fell through</button>`);
   if (!["sold","gone","free"].includes(s)) B.push(`<button class="yel small" data-s="sold">Sold</button>`);
@@ -914,6 +917,7 @@ $("statusBtns").addEventListener("click", async e => {
   if (b.id === "tagQr") { saveTag(cur); return; }
   if (b.id === "del") { ask(`<h2 style="margin-top:0">Delete this item?</h2><p>${esc(cur.title)}</p><div class="chips"><button id="mNo">Keep it</button><button class="go" id="mYes" style="width:auto">Delete</button></div>`, async () => { const id = cur.id; closeEditor(); await remove(id); toast("Deleted."); }); return; }
   const s = b.dataset.s;
+  if (s === "sell" || s === "keep" || s === "inv") { await decide([cur.id], s); cur = items.find(x => x.id === cur.id) || cur; setTab(cur.status); openEditor(cur); return; }
   if (s === "sold") { ask(`<h2 style="margin-top:0">Sold for how much?</h2><input type="number" id="soldAmt" inputmode="decimal" value="${esc(cur.price||"")}"><p class="note">Remember to mark it sold or delete it on the other sites.</p><div class="chips"><button id="mNo">Cancel</button><button class="yel" id="mYes">Mark sold</button></div>`,
       async () => { cur = {...cur, status: "sold", soldFor: Number($("soldAmt").value) || cur.price, soldAt: Date.now()}; await save(cur); toast("Nice. One less thing."); closeEditor(); }); return; }
   if (s === "free") { cur = {...cur, status: "free", prevShip: cur.ship}; fixSite(cur); await save(cur); openEditor(cur); toast("Moved to the free pile. Post it free on Facebook or Craigslist."); return; }
@@ -1094,9 +1098,22 @@ async function makeBundle(){
 }
 
 /* ---------- pile ---------- */
-function setTab(f){ filter = f; bundling = false; picked.clear(); [...$("tabs").children].forEach(x => x.setAttribute("aria-pressed", x.dataset.f === f)); render(); }
+
+function setTab(f){ tabPicked = true; filter = f; bundling = false; picked.clear(); [...$("tabs").children].forEach(x => x.setAttribute("aria-pressed", x.dataset.f === f)); render(); }
 $("tabs").onclick = e => { const b = e.target.closest("button"); if (b) setTab(b.dataset.f); };
+const sellStatus = () => ROLE === "member" ? "review" : "draft";
+async function decide(ids, d){
+  for (const id of ids) { const x = items.find(i => i.id === id); if (!x) continue; const n = {...x, decidedAt: Date.now()};
+    if (d === "sell") n.status = sellStatus(); else if (d === "keep") n.status = "keep"; else if (d === "free") { n.status = "free"; n.prevShip = n.ship; fixSite(n); } else if (d === "inv") n.status = "inv";
+    await save(n); }
+  render();
+  toast(ids.length > 1 ? `${ids.length} items moved to ${d === "sell" ? (ROLE === "member" ? "Waiting for OK" : "To post") : "Keeping"}.` : d === "sell" ? (ROLE === "member" ? "Sent to the owner for an OK." : "Moved to To post.") : d === "keep" ? "Keeping it. It stays in your inventory." : "Moved to the free pile.");
+}
+$("invBar").onclick = e => { const ids = mine().filter(x => x.status === "inv").map(x => x.id);
+  if (e.target.id === "sellAll") ask(`<h2 style="margin-top:0">Sell all ${ids.length}?</h2><p>They move to To post, with prices and listings ready.</p><div class="chips"><button id="mNo">Cancel</button><button class="go" id="mYes" style="width:auto">Sell all</button></div>`, () => decide(ids, "sell"));
+  if (e.target.id === "keepAll") decide(ids, "keep"); };
 $("list").onclick = e => {
+  const dec = e.target.closest("[data-dec]"); if (dec) { e.stopPropagation(); decide([dec.dataset.did], dec.dataset.dec); return; }
   const b = e.target.closest("[data-id]"); if (!b) return;
   if (bundling) { const id = b.dataset.id; picked.has(id) ? picked.delete(id) : picked.add(id); render(); return; }
   flush(); openEditor(items.find(x => x.id === b.dataset.id));
@@ -1111,22 +1128,25 @@ function render(){
   const pool = mine(), by = (...s) => pool.filter(x => s.includes(x.status));
   const sum = (arr, f) => arr.reduce((a, x) => a + (Number(x[f]) || 0), 0);
   const drops = by("posted").filter(dropInfo).length;
-  $("stats").innerHTML = `<span class="stat"><b>${by("draft").length}</b>to post</span><span class="stat"><b>${by("posted").length}</b>listed · ${money(sum(by("posted"), "price")) || "$0"}</span>${by("pending").length ? `<span class="stat"><b>${by("pending").length}</b>buyer coming</span>` : ""}<span class="stat"><b>${money(sum(by("sold"), "soldFor")) || "$0"}</b>sold (${by("sold").length})</span>${drops ? `<span class="stat hot"><b>${drops}</b>need a price drop</span>` : ""}`;
+  $("stats").innerHTML = `<span class="stat"><b>${by("inv").length + by("keep").length}</b>in inventory · ${money(sum(by("inv", "keep"), "price")) || "$0"}</span><span class="stat"><b>${by("draft").length}</b>to post</span><span class="stat"><b>${by("posted").length}</b>listed · ${money(sum(by("posted"), "price")) || "$0"}</span>${by("pending").length ? `<span class="stat"><b>${by("pending").length}</b>buyer coming</span>` : ""}<span class="stat"><b>${money(sum(by("sold"), "soldFor")) || "$0"}</b>sold (${by("sold").length})</span>${drops ? `<span class="stat hot"><b>${drops}</b>need a price drop</span>` : ""}`;
   const revN = (ROLE === "owner" ? items : pool).filter(inReview).length;
-  const counts = {review: revN, draft: by("draft").length, posted: by("posted").length, pending: by("pending").length, sold: by("sold", "gone").length, free: by("free").length};
+  const inv = by("inv"), invVal = sum(inv, "price");
+  if (!tabPicked && pool.length && filter === "inv" && !inv.length) { const f = ["draft", "posted", "pending", "keep"].find(f => by(f).length); if (f) { filter = f; [...$("tabs").children].forEach(x => x.setAttribute("aria-pressed", x.dataset.f === f)); } }
+  const counts = {inv: inv.length, keep: by("keep").length, review: revN, draft: by("draft").length, posted: by("posted").length, pending: by("pending").length, sold: by("sold", "gone").length, free: by("free").length};
   const rt = $("tabs").querySelector('[data-f="review"]'); rt.hidden = !revN; if (!revN && filter === "review") { filter = "draft"; [...$("tabs").children].forEach(x => x.setAttribute("aria-pressed", x.dataset.f === "draft")); }
-  for (const b of $("tabs").children) { const c = counts[b.dataset.f]; b.innerHTML = esc({review: ROLE === "member" ? "Waiting for OK" : "Needs your OK", draft: "To post", posted: "Listed", pending: "Buyer coming", sold: "Sold", free: "Free pile"}[b.dataset.f]) + (c ? ` <span class="ct">${c}</span>` : ""); }
-  const bpN = ROLE === "owner" && revN ? revN : counts.draft; const bp = $("bPile"); bp.hidden = !bpN; bp.textContent = bpN;
+  for (const b of $("tabs").children) { const c = counts[b.dataset.f]; b.innerHTML = esc({inv: "Undecided", keep: "Keeping", review: ROLE === "member" ? "Waiting for OK" : "Needs your OK", draft: "To post", posted: "Listed", pending: "Buyer coming", sold: "Sold", free: "Free pile"}[b.dataset.f]) + (c ? ` <span class="ct">${c}</span>` : ""); }
+  const bpN = ROLE === "owner" && revN ? revN : (counts.inv || counts.draft); const bp = $("bPile"); bp.hidden = !bpN; bp.textContent = bpN;
   const rows = filter === "sold" ? by("sold", "gone") : filter === "review" ? (ROLE === "owner" ? items : pool).filter(inReview) : by(filter);
+  $("invBar").innerHTML = filter === "inv" && inv.length ? `<div><b>${inv.length} item${inv.length === 1 ? "" : "s"}</b> worth about <b>${money(invVal) || "$0"}</b>. Decide on each one, or sell them all.</div><div class="chips"><button class="go small" id="sellAll">Sell all ${inv.length}</button><button class="small" id="keepAll">Keep all</button></div>` : "";
   $("bundleBar").innerHTML = filter !== "draft" || by("draft").length < 2 ? "" : bundling
     ? `<span>Tap items to bundle (${picked.size} picked)</span><button class="go small" id="bundleGo" ${picked.size < 2 ? "disabled" : ""}>Bundle ${picked.size}</button><button class="small" id="bundleOff">Cancel</button>`
     : `<button class="small" id="bundleOn">Bundle cheap items</button>`;
   $("list").innerHTML = rows.length ? rows.map(x => {
-    const where = x.status === "pending" && x.pick?.at ? `Pickup ${fmtWhen(x.pick.at)}${x.pick.name ? " · " + x.pick.name : ""}${x.pick.ok ? " ✓" : " (not confirmed)"}` : x.status === "review" ? (ROLE === "member" ? "Waiting for OK" : "Needs your OK") : x.status === "changes" ? "Sent back: " + (x.reviewNote || "needs changes") : x.status === "sold" ? `Sold ${money(x.soldFor)}` : x.status === "gone" ? "Given away" : x.status === "posted" || x.status === "pending" ? "On " + Object.keys(x.posted||{}).map(k => SITES[k]?.name || k).join(", ") : x.status === "free" ? "Free pile" : "Best on " + (SITES[x.site]?.name || "");
+    const where = x.status === "pending" && x.pick?.at ? `Pickup ${fmtWhen(x.pick.at)}${x.pick.name ? " · " + x.pick.name : ""}${x.pick.ok ? " ✓" : " (not confirmed)"}` : x.status === "review" ? (ROLE === "member" ? "Waiting for OK" : "Needs your OK") : x.status === "changes" ? "Sent back: " + (x.reviewNote || "needs changes") : x.status === "sold" ? `Sold ${money(x.soldFor)}` : x.status === "gone" ? "Given away" : x.status === "posted" || x.status === "pending" ? "On " + Object.keys(x.posted||{}).map(k => SITES[k]?.name || k).join(", ") : x.status === "free" ? "Free pile" : x.status === "keep" ? "Keeping" : x.status === "inv" ? `Worth about ${money(x.price) || "?"}${x.low && x.high ? ` (${money(x.low)} to ${money(x.high)})` : ""}` : "Best on " + (SITES[x.site]?.name || "");
     const tags = [x.auction && x.status === "draft" ? "Auction pick" : "", x.ship === "local" ? "Pickup only" : "", x.box ? "Original box" : "", x.bundleOf ? "Bundle" : "", x.status === "draft" && x.low_value === "bundle" ? "Bundle it?" : "", x.status === "draft" && x.low_value === "free" ? "Free pile?" : "", dropInfo(x) ? "Drop price" : ""].filter(Boolean);
     const img = typeof x.thumb === "string" && x.thumb.startsWith("data:image/") ? `<img alt="" src="${esc(x.thumb)}">` : `<div class="ph"></div>`;
-    return `<button class="item${picked.has(x.id) ? " sel" : ""}" data-id="${esc(x.id)}">${img}<div><div class="t">${esc(x.title)}</div>${NAMES().length > 1 && (me === "*" || x.status === "review") ? `<span class="tg">${esc(ownerOf(x))}</span>` : ""}<div class="m">${tags.map(g => `<span class="tg">${esc(g)}</span>`).join("")}${esc(where)}</div>${["draft","posted","pending"].includes(x.status) ? `<span class="glance">${esc(siteOrder(x).map(k => `${{ebay:"eBay",reverb:"Reverb",facebook:"FB",craigslist:"CL"}[k]} ${money(sitePrice(x, k)) || "?"}`).join(" · "))}${x.liveAt ? " · live " + esc(ago(x.liveAt)) : ""}</span>` : ""}${["draft","posted","pending","free","review","changes"].includes(x.status) && x.logi ? `<span class="glance">${esc(logiLine(x))}${x.status !== "free" ? ` · keep ~${esc(money(netFor(x, siteOrder(x)[0] || x.site).keep))}` : ""}</span>` : ""}</div><div class="p">${x.status === "free" || x.status === "gone" ? "Free" : money(x.status === "sold" ? x.soldFor : x.price)}</div></button>`;
-  }).join("") : `<div class="empty">${{draft: "Nothing to post yet. Tap Quick shot and walk the pile.", posted: "Nothing listed yet.", pending: "No buyers on the way yet.", sold: "Nothing sold yet. Soon.", review: "Nothing waiting.", free: "Nothing in the free pile. Use Give away free on anything not worth selling."}[filter]}</div>`;
+    return `<button class="item${picked.has(x.id) ? " sel" : ""}" data-id="${esc(x.id)}">${img}<div><div class="t">${esc(x.title)}</div>${NAMES().length > 1 && (me === "*" || x.status === "review") ? `<span class="tg">${esc(ownerOf(x))}</span>` : ""}<div class="m">${tags.map(g => `<span class="tg">${esc(g)}</span>`).join("")}${esc(where)}</div>${["draft","posted","pending"].includes(x.status) ? `<span class="glance">${esc(siteOrder(x).map(k => `${{ebay:"eBay",reverb:"Reverb",facebook:"FB",craigslist:"CL"}[k]} ${money(sitePrice(x, k)) || "?"}`).join(" · "))}${x.liveAt ? " · live " + esc(ago(x.liveAt)) : ""}</span>` : ""}${["draft","posted","pending","free","review","changes"].includes(x.status) && x.logi ? `<span class="glance">${esc(logiLine(x))}${x.status !== "free" ? ` · keep ~${esc(money(netFor(x, siteOrder(x)[0] || x.site).keep))}` : ""}</span>` : ""}</div><div class="p">${x.status === "free" || x.status === "gone" ? "Free" : money(x.status === "sold" ? x.soldFor : x.price)}</div>${x.status === "inv" && !bundling ? `<div class="dec"><span role="button" tabindex="0" class="small go" data-dec="sell" data-did="${esc(x.id)}">Sell</span><span role="button" tabindex="0" class="small" data-dec="keep" data-did="${esc(x.id)}">Keep</span><span role="button" tabindex="0" class="small" data-dec="free" data-did="${esc(x.id)}">Donate / free</span></div>` : ""}</button>`;
+  }).join("") : `<div class="empty">${{inv: "Nothing in your inventory yet. Go to Shoot and walk the pile.", keep: "Nothing marked to keep.", draft: "Nothing to sell yet. Pick Sell on items in Undecided.", posted: "Nothing listed yet.", pending: "No buyers on the way yet.", sold: "Nothing sold yet. Soon.", review: "Nothing waiting.", free: "Nothing in the free pile. Use Give away free on anything not worth selling."}[filter]}</div>`;
 }
 
 /* ---------- views ---------- */

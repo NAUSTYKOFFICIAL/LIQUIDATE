@@ -13,7 +13,7 @@ You make three free accounts. None of them asks for a credit card. Claude can do
 
 ## 3. Turn on sign-in
 1. Go to **Authentication → Sign In / Providers → Email**. Turn **Confirm email** off and click Save. People can then sign in right away, and you avoid the free plan's limit of a few emails per hour.
-2. Go to **Authentication → URL Configuration**. Set **Site URL** to `https://naustyk.github.io/liquidate/` and add the same address under **Redirect URLs**.
+2. Go to **Authentication → URL Configuration**. Set **Site URL** to `https://naustykofficial.github.io/LIQUIDATE/` and add the same address under **Redirect URLs**.
 
 ## 4. Free AI key (Google Gemini)
 1. Go to https://aistudio.google.com/apikey and sign in with your Google account.
@@ -27,7 +27,7 @@ You make three free accounts. None of them asks for a credit card. Claude can do
 ## 6. Connect the app
 1. In Supabase, open **Project Settings → API** (or **Data API**). Copy the **Project URL** and the **anon public** key (or the **publishable** key). Both are safe to share. The database rules protect your data, not these keys.
 2. Put them in `public/config.js` in the repo, or send them to Claude to do it.
-3. In GitHub, open the repo's **Settings → Pages** and set **Source** to **GitHub Actions**. Each push tests the app and publishes it at `https://naustyk.github.io/liquidate/`.
+3. In GitHub, open the repo's **Settings → Pages** and set **Source** to **GitHub Actions**. Each push tests the app and publishes it at `https://naustykofficial.github.io/LIQUIDATE/`.
 
 ## 7. Start using it
 - **Android (Chrome):** open the link, create your account, then tap **Start household**. Use Chrome ⋮ → **Install app**, or the Install button in Setup.

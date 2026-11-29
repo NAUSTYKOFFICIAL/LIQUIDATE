@@ -31,6 +31,7 @@ jobs:
         run: |
           sed -i "s/const VERSION = \"liq-v1\"/const VERSION = \"liq-${GITHUB_SHA::8}\"/" public/sw.js
           sed -i "s/version: \"1\"/version: \"${GITHUB_SHA::8}\"/" public/config.js
+          sed -i "s/?v=dev/?v=${GITHUB_SHA::8}/g" public/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: public }

@@ -518,7 +518,7 @@ $("write").onclick = async () => {
   const all = $("hint").value.trim(), todo = groups.filter(g => g.ph.length);
   if (!todo.length) { toast("Shoot some items first."); return; }
   let done = 0, last = null, lastErr = null; stopWrite = false;
-  $("writeErr").hidden = true;
+  if ($("writeErr")) $("writeErr").hidden = true;
   $("write").disabled = true;
   for (const [i, g] of todo.entries()) {
     const t0 = Date.now(), lbl = () => `Identifying and valuing item ${i + 1} of ${todo.length}… ${Math.round((Date.now() - t0) / 1000)}s${Date.now() - t0 > 25000 ? " (photos take a while, hang tight)" : ""}`;
@@ -541,7 +541,7 @@ $("write").onclick = async () => {
   clearInterval(window._wt);
   await saveMeta();
   busy(); $("write").disabled = false; renderShot();
-  if (lastErr) { const w = $("writeErr"); w.hidden = false; w.innerHTML = `${esc(errMsg(lastErr) || "The AI couldn't write this one.")}<small>Details: ${esc(lastErr.code || "error")}${lastErr.message ? " · " + esc(String(lastErr.message).slice(0, 200)) : ""}</small>`; setTimeout(() => w.scrollIntoView({behavior: "smooth", block: "center"}), 100); }
+  if (lastErr && $("writeErr")) { const w = $("writeErr"); w.hidden = false; w.innerHTML = `${esc(errMsg(lastErr) || "The AI couldn't write this one.")}<small>Details: ${esc(lastErr.code || "error")}${lastErr.message ? " · " + esc(String(lastErr.message).slice(0, 200)) : ""}</small>`; setTimeout(() => w.scrollIntoView({behavior: "smooth", block: "center"}), 100); }
   if (tray.length) { renderGroups(); toast(!done && lastErr ? (errMsg(lastErr) || "Couldn't write the listings. Your photos are kept. Tap Write to try again.") : `${done} written. ${itemNums().length} still to do. Tap Write again for those.${lastErr && errMsg(lastErr) ? " " + errMsg(lastErr) : ""}`); }
   else {
     curN = 1; saveMeta(); $("review").hidden = true; $("hint").value = "";
@@ -1341,7 +1341,7 @@ function renderAcct(){
   if (PL.mode !== "account") { box.innerHTML = `<h3>Account</h3><p class="why" style="margin-top:2px">Phone-only mode. Nothing syncs, there's no photo backup, and AI writing is off.</p>${iosTip}<div class="chips">${inst}<button class="small yel" id="acSignIn">Sign in or create an account</button></div>`; return; }
   const others = (c.list || []).filter(m => m.status === "approved" && m.id !== c.hh);
   const sync = !syncState.online ? "Offline. Changes are saved on this phone and sync when you're back online." : syncState.pending ? `Syncing ${syncState.pending} change${syncState.pending === 1 ? "" : "s"}…` : "Everything is synced.";
-  box.innerHTML = `<h3>Account</h3><p class="why" style="margin-top:2px">${esc(c.email)}<br>${ROLE === "owner" ? "Owner" : "Member"} of <b>${esc(c.hhName || "household")}</b></p><p class="note" id="syncState" style="margin:4px 0">${esc(sync)}</p>${iosTip}
+  box.innerHTML = `<h3>Account</h3><p class="note" style="float:right;margin:2px 0 0">v ${esc(String(window.LIQ_CONFIG?.version || "dev").slice(0, 7))}</p><p class="why" style="margin-top:2px">${esc(c.email)}<br>${ROLE === "owner" ? "Owner" : "Member"} of <b>${esc(c.hhName || "household")}</b></p><p class="note" id="syncState" style="margin:4px 0">${esc(sync)}</p>${iosTip}
     <div class="chips">${inst}${others.map(m => `<button class="small" data-sw="${esc(m.id)}">Switch to ${esc(m.name)}</button>`).join("")}<button class="small" id="acNew">Join or start another household</button>${ROLE === "member" ? `<button class="small" id="acLeave">Leave household</button>` : ""}<button class="small" id="acOut">Sign out</button></div>`;
 }
 $("acctBox")?.addEventListener("click", async e => {
@@ -1435,10 +1435,10 @@ $("joinBanner")?.addEventListener("click", () => { showView("vSetup"); setTimeou
 renderAcct(); renderAI();
 if (PL.mode === "account") { PL.onMembers?.(loadMembers); setTimeout(loadMembers, 300); setInterval(() => { if (!document.hidden) loadMembers(); }, 45000); }
 
-function busy(msg, o = {}){ $("busy").hidden = !msg; if (!msg) { $("busyBar").hidden = true; $("busyStop").hidden = true; busyStop = null; return; } $("busyTxt").textContent = msg;
+function busy(msg, o = {}){ if (!$("busy") || !$("busyBar") || !$("busyStop")) { if ($("busyTxt")) $("busyTxt").textContent = msg || ""; if ($("busy")) $("busy").hidden = !msg; return; } $("busy").hidden = !msg; if (!msg) { $("busyBar").hidden = true; $("busyStop").hidden = true; busyStop = null; return; } $("busyTxt").textContent = msg;
   if (o.pct != null) { $("busyBar").hidden = false; $("busyBar").firstChild.style.width = Math.max(3, Math.min(100, o.pct)) + "%"; }
   if (o.stop) { busyStop = o.stop; $("busyStop").hidden = false; } }
 let busyStop = null;
-$("busyStop").onclick = () => { if (busyStop) { busyStop(); $("busyStop").hidden = true; $("busyTxt").textContent = "Stopping after this item…"; } };
+if ($("busyStop")) $("busyStop").onclick = () => { if (busyStop) { busyStop(); $("busyStop").hidden = true; $("busyTxt").textContent = "Stopping after this item…"; } };
 let tt; function toast(m){ const el = $("toast"); el.textContent = m; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, Math.min(12000, Math.max(3500, String(m).length * 70))); }
 }

@@ -162,9 +162,12 @@ test("AI errors are explained and nothing is lost", async ({ page }) => {
   await mock("/_ai", {mode: "rate_limited!"});
   await page.click("#reviewBtn"); await page.click("#write");
   await expect(page.locator("#toast")).toContainText("usage limit");
+  await expect(page.locator("#writeErr")).toBeVisible();   // stays on screen, with details
+  await expect(page.locator("#writeErr")).toContainText("rate_limited");
   await expect(page.locator("#shotCount")).toHaveText("1 photo saved, 1 item");  // photos kept
   await mock("/_ai", {mode: ""});
   await page.click("#write");
+  await expect(page.locator("#writeErr")).toBeHidden();
   await expect(page.locator("#editor")).toBeVisible({timeout: 15_000});
 });
 

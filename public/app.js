@@ -518,6 +518,7 @@ $("write").onclick = async () => {
   const all = $("hint").value.trim(), todo = groups.filter(g => g.ph.length);
   if (!todo.length) { toast("Shoot some items first."); return; }
   let done = 0, last = null, lastErr = null; stopWrite = false;
+  $("writeErr").hidden = true;
   $("write").disabled = true;
   for (const [i, g] of todo.entries()) {
     const t0 = Date.now(), lbl = () => `Identifying and valuing item ${i + 1} of ${todo.length}… ${Math.round((Date.now() - t0) / 1000)}s${Date.now() - t0 > 25000 ? " (photos take a while, hang tight)" : ""}`;
@@ -535,11 +536,12 @@ $("write").onclick = async () => {
       for (const p of g.ph) { p.itemId = it.id; await putPhoto(p); }
       tray = tray.filter(p => !g.ph.includes(p)); delete meta[g.n];
       await save(it); last = it; done++;
-    } catch (e) { lastErr = e; if (STOP.includes(e?.code)) { toast(errMsg(e)); break; } }
+    } catch (e) { lastErr = e instanceof Error ? {code: "app_error", message: e.message} : e; console.warn("write failed", e); if (STOP.includes(e?.code)) { toast(errMsg(e)); break; } }
   }
   clearInterval(window._wt);
   await saveMeta();
   busy(); $("write").disabled = false; renderShot();
+  if (lastErr) { const w = $("writeErr"); w.hidden = false; w.innerHTML = `${esc(errMsg(lastErr) || "The AI couldn't write this one.")}<small>Details: ${esc(lastErr.code || "error")}${lastErr.message ? " · " + esc(String(lastErr.message).slice(0, 200)) : ""}</small>`; setTimeout(() => w.scrollIntoView({behavior: "smooth", block: "center"}), 100); }
   if (tray.length) { renderGroups(); toast(!done && lastErr ? (errMsg(lastErr) || "Couldn't write the listings. Your photos are kept. Tap Write to try again.") : `${done} written. ${itemNums().length} still to do. Tap Write again for those.${lastErr && errMsg(lastErr) ? " " + errMsg(lastErr) : ""}`); }
   else {
     curN = 1; saveMeta(); $("review").hidden = true; $("hint").value = "";

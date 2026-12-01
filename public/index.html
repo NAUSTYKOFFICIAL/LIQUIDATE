@@ -140,6 +140,7 @@ button[disabled]{opacity:.5}
 .banner.alert{border-color:var(--alert);box-shadow:inset 3px 0 0 var(--alert)}
 .boxpick{padding:8px;background:#15191e;border:1px solid var(--blue);margin:4px 0 8px}.bpwrap{position:relative;touch-action:none;user-select:none;-webkit-user-select:none}.bpwrap img{width:100%;display:block}.bpr{position:absolute;border:2px solid var(--blue);background:rgba(61,155,255,.18);pointer-events:none}
 .nudge.alert{border-color:var(--alert);box-shadow:inset 3px 0 0 var(--alert)}
+.fbk{margin-left:auto;min-height:36px;font-size:13px;padding:0 10px}
 .undobar{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:70;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;background:#262b33;border:1px solid var(--blue);box-shadow:0 8px 24px rgba(0,0,0,.5)}.undobar[hidden]{display:none}
 .sws{display:grid;gap:6px;margin-top:8px}.sw{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;background:#15191e;border:1px solid #3a414b}.sw span{display:flex;flex-direction:column}.sw small{color:var(--mute)}
 .sw input{appearance:none;-webkit-appearance:none;width:48px;height:28px;border-radius:14px;background:#3a414b;position:relative;flex:none;cursor:pointer;transition:background .2s}.sw input::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--chrome);transition:left .2s}.sw input:checked{background:var(--blue)}.sw input:checked::after{left:23px}
@@ -298,7 +299,7 @@ a{color:#7cc0ff}
 <body>
 <section class="gate" id="gate"><div class="in"><div class="brand"><div class="dotlogo">$</div><h1><span class="lq">Liqui</span><span class="dt">Date</span></h1></div><div id="gateBody"><div class="splash">Loading…</div></div></div></section>
 <header class="top"><div class="in">
-  <div class="brand"><div class="dotlogo">$</div><h1><span class="lq">Liqui</span><span class="dt">Date</span></h1></div>
+  <div class="brand"><div class="dotlogo">$</div><h1><span class="lq">Liqui</span><span class="dt">Date</span></h1><button class="small fbk" id="fbBtn" aria-label="Send feedback">Feedback</button></div>
   <div class="who" id="whoBar" hidden><select id="who" aria-label="Whose items"></select><span class="hh" id="hhTot"></span></div>
   <div class="stats" id="stats"></div>
 </div></header>
@@ -308,6 +309,7 @@ a{color:#7cc0ff}
   <button class="banner" id="updBanner" hidden><span><b>New version ready.</b> Tap to update.</span></button>
   <button class="banner" id="joinBanner" hidden></button>
   <button class="banner" id="setupBanner" hidden></button>
+  <button class="banner" id="pkSoon" hidden></button>
   <button class="banner alert" id="aiConn" hidden><span><b>AI not connected.</b> Photos save, but listings won't be written or priced until you connect your own AI. Tap to connect.</span></button>
   <div class="guide" id="shotGuide" aria-live="polite">
     <div class="gtop"><b id="gItem">Item 1</b><span id="gStep">Shot 1 of 5</span></div>
@@ -564,7 +566,7 @@ a{color:#7cc0ff}
       <label class="f" for="pkSpot">Where</label><select id="pkSpot"><option value="home">My pickup address</option><option value="public">A public spot</option></select>
       <input type="text" id="pkPublic" placeholder="e.g. Police station safe-exchange lot" hidden style="margin-top:6px">
       <div class="chips" style="margin-top:8px"><button class="small" id="pkPropose">Copy: confirm time</button><button class="small yel" id="pkConfirm">Buyer confirmed</button></div>
-      <div id="pkAfter" hidden><div class="chips"><button class="small go" id="pkAddr" style="width:auto">Copy: address</button><a class="btn small" id="pkCal" target="_blank" rel="noopener">Add to calendar</a></div></div>
+      <div id="pkAfter" hidden><div class="chips"><button class="small go" id="pkAddr" style="width:auto">Copy: address</button><button class="small" id="pkCheck">Copy: still on?</button><button class="small" id="pkNoShow">They didn't show</button><a class="btn small" id="pkCal" target="_blank" rel="noopener">Add to calendar</a></div></div>
       <p class="why" id="pkWhy">Your address is only shared after the buyer confirms a time.</p>
     </div>
     <div class="chips" id="statusBtns" style="margin-top:18px"></div>

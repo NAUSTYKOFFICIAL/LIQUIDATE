@@ -649,3 +649,36 @@ test("safe meeting spots: save favorites, Meet at reply, and pick a spot when a 
   expect(JSON.stringify((await state()).docs)).not.toContain("12 Secret Lane");
   expect(errs).toEqual([]);
 });
+
+test("feedback button, pickup check-in and no-show, polite lowball reply", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "fb");
+  await page.click("#fbBtn");
+  await expect(page.locator("#modalBody")).toContainText("Send feedback");
+  await page.click("#fbSend");
+  await expect(page.locator("#toast")).toContainText("Type a note");
+  await page.fill("#fbTxt", "Split missed my pedal");
+  await page.evaluate(() => { navigator.share = undefined; });
+  await page.click("#fbSend");
+  await expect(page.locator("#toast")).toContainText(/Feedback copied|Couldn't share/);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("liq-feedback"))[0].note)).toBe("Split missed my pedal");
+  await writeOne(page);
+  await page.click('#statusBtns [data-s="pending"]');
+  const soon = new Date(Date.now() + 45 * 60e3), pad = n => String(n).padStart(2, "0");
+  await page.fill("#pkName", "Sam");
+  await page.fill("#pkAt", `${soon.getFullYear()}-${pad(soon.getMonth() + 1)}-${pad(soon.getDate())}T${pad(soon.getHours())}:${pad(soon.getMinutes())}`);
+  await page.locator("#pkAt").dispatchEvent("change");
+  await page.click("#pkConfirm");
+  await expect(page.locator("#pkCheck")).toBeVisible();
+  await closeEditor(page);
+  await go(page, "vShoot");
+  await expect(page.locator("#pkSoon")).toContainText("Pickup in");
+  await page.click("#pkSoon");
+  await page.click("#pkNoShow");
+  await expect(page.locator("#edHead")).not.toHaveText("Buyer coming");
+  // lowball
+  await page.locator("summary", {hasText: "Quick replies to buyers"}).click();
+  await page.fill("#buyerMsg", "would you take $150?"); await page.click("#chkMsg");
+  await expect(page.locator("#chkOut")).toContainText("Lowball");
+  expect(errs).toEqual([]);
+});

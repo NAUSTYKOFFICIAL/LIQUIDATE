@@ -130,6 +130,10 @@ button[disabled]{opacity:.5}
 .edpics{display:flex;gap:8px;overflow-x:auto;margin-top:12px;padding-bottom:4px}.edpics figure{margin:0;position:relative;flex:0 0 auto}.edpics img{width:84px;height:84px;object-fit:cover;border-radius:12px;display:block}.edpics button{position:absolute;top:4px;right:4px;min-height:28px;min-width:28px;padding:0;border-radius:14px;font-size:14px;line-height:1}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--hot) 60%,transparent)}50%{box-shadow:0 0 0 8px transparent}}.pulse{animation:pulse 1s 4}
 .srows{display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow-y:auto}.srow{display:flex;gap:6px;align-items:center}.srow input[type=text]{flex:1;min-width:0;min-height:44px}.srow .chk{margin:0;white-space:nowrap;font-size:14px}.srow button{min-height:40px;min-width:40px;padding:0}
+.gcat{margin-top:8px;min-height:40px;font-size:14px;padding:6px 10px}
+.tg.ok{background:#1f7a4d;color:#fff}.tg.warn{background:#b3261e;color:#fff}
+.tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}.tier{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface);text-align:left;min-height:84px}.tier small{font-size:12px;color:var(--mute)}.tier b{font-size:20px}.tier span{font-size:11px;color:var(--mute);font-weight:400}.tier.on{border-color:var(--hot);background:color-mix(in srgb,var(--hot) 14%,var(--surface))}
+.advice{grid-column:1/-1;margin:0;padding:10px 12px;border-radius:12px;font-size:14px;background:var(--surface);border:1px solid var(--line)}.advice.wait{border-color:#30a46c}.advice.sell_now{border-color:var(--hot)}
 .bbar{height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}.bbar i{display:block;height:100%;width:0;background:var(--hot);transition:width .4s}
 .busy{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:25;width:min(92vw,560px);display:flex;align-items:center;gap:12px;padding:14px;background:var(--surface);border:1.5px solid var(--hot);border-radius:14px;box-shadow:0 8px 24px #0003;font-weight:600}
 .dot{width:14px;height:14px;border-radius:50%;background:var(--hot);animation:p 1s ease-in-out infinite}
@@ -246,9 +250,11 @@ input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;co
   <button class="banner" id="setupBanner" hidden></button>
   <div class="guide" id="shotGuide" aria-live="polite">
     <div class="gtop"><b id="gItem">Item 1</b><span id="gStep">Shot 1 of 5</span></div>
+    <select id="shotCat" class="gcat" aria-label="Kind of item"><option value="general">General</option><option value="electronics">Electronics</option><option value="music">Music gear</option><option value="media">DVDs, games, books</option><option value="furniture">Furniture</option><option value="tools">Tools</option><option value="clothing">Clothing, shoes</option><option value="collectibles">Collectibles</option></select>
     <div class="gshot" id="gShot">Front</div>
     <div class="ghint" id="gHint">Whole item, straight on, good light.</div>
     <div class="gdots" id="gDots"></div>
+    <div class="chips" id="shotCodes" hidden style="margin-top:8px"></div>
   </div>
   <label class="tag" id="capture">
     <input id="cam" type="file" accept="image/*" capture="environment">
@@ -371,10 +377,12 @@ input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;co
     <label class="f" for="title">Title</label>
     <input type="text" id="title" maxlength="120">
     <p class="note" id="titleNote"></p>
+    <div class="chips" id="codesLine" hidden></div>
     <div class="price">
       <div class="big"><label class="f" for="price">Price ($)</label><input type="number" id="price" inputmode="decimal" min="0"></div>
       <div><span class="range" id="range"></span></div>
     </div>
+    <div class="tiers" id="tiers" hidden></div>
     <div class="chips" id="priceChips"></div>
     <label class="f" for="desc">Description</label>
     <textarea id="desc"></textarea>

@@ -365,3 +365,35 @@ test("split a stack of DVDs: AI gathers the titles first, checkboxes pair some, 
   expect(docs.some(d => (d.notes || []).some(n => /Bundle: Inception \(DVD\), Up \(DVD\)/.test(n)))).toBe(true);
   expect(errs).toEqual([]);
 });
+
+test("pricing tiers, sell-or-wait advice, codes and included accessories show on the item", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "tiers");
+  await go(page, "vShoot");
+  await page.selectOption("#shotCat", "music");
+  await expect(page.locator("#gShot")).toHaveText("Front");
+  await shoot(page, ["p1.jpg"]); await shoot(page, ["p2.jpg"]);
+  await expect(page.locator("#gShot")).toHaveText("Serial or model plate");
+  await page.click("#reviewBtn"); await page.click("#write");
+  await expect(page.locator("#editor")).toBeVisible({timeout: 20_000});
+  await expect(page.locator("#tiers .tier")).toHaveCount(3);
+  await expect(page.locator("#tiers")).toContainText("Patient max");
+  await expect(page.locator("#tiers")).toContainText("~30 days");
+  await expect(page.locator("#tiers .advice")).toContainText("Worth the wait");
+  await expect(page.locator("#tiers .advice")).toContainText("$90 more");
+  await expect(page.locator("#codesLine")).toContainText("UPC: 885978123456");
+  await expect(page.locator("#codesLine")).toContainText("Includes: power cord");
+  await page.locator("#tiers .tier", {hasText: "Quick sale"}).click();
+  await expect(page.locator("#price")).toHaveValue("300");
+  await expect(page.locator("#tiers .tier.on")).toContainText("Quick sale");
+  // photo check flags dark and blurry shots
+  const q = await page.evaluate(async () => {
+    const mk = draw => { const c = document.createElement("canvas"); c.width = 400; c.height = 300; const x = c.getContext("2d"); draw(x); return new Promise(r => { const im = new Image(); im.onload = () => r(im); im.src = c.toDataURL(); }); };
+    const dark = await mk(x => { x.fillStyle = "#050505"; x.fillRect(0, 0, 400, 300); });
+    const flat = await mk(x => { x.fillStyle = "#888"; x.fillRect(0, 0, 400, 300); });
+    const sharp = await mk(x => { for (let i = 0; i < 400; i += 8) { x.fillStyle = i % 16 ? "#fff" : "#000"; x.fillRect(i, 0, 8, 300); } });
+    return [photoQuality(dark), photoQuality(flat), photoQuality(sharp)];
+  });
+  expect(q).toEqual(["too dark", "blurry", ""]);
+  expect(errs).toEqual([]);
+});

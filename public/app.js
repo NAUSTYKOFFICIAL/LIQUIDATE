@@ -1929,7 +1929,7 @@ var dupCache = {sig: "", out: []};
 function dupPairs(list){
   const act = list.filter(x => !["sold", "gone"].includes(x.status) && !x.bundleOf && !String(x.id).startsWith("tmp")), hid = new Set(hiddenDups());
   const sig = act.map(x => x.id + ":" + (x.title || "").length).join(",") + "|" + hid.size;
-  if (sig === dupCache.sig) return dupCache.out;
+  if (dupCache && sig === dupCache.sig) return dupCache.out;
   // index items by title word and by code, so only items that share something are compared
   const T = new Map(act.map(x => [x.id, new Set(normT(x.title))])), idx = new Map(), cand = new Set();
   const add = (k, x) => { const l = idx.get(k); if (l) { for (const y of l) cand.add(y.id < x.id ? y.id + "|" + x.id : x.id + "|" + y.id); if (l.length < 30) l.push(x); } else idx.set(k, [x]); };
@@ -2060,14 +2060,14 @@ $("pkNoShow").onclick = async () => {
   const k = cur.pick || {}, t = `Hi${k.name ? " " + k.name : ""}, I waited but didn't see you. No worries if plans changed. I'm going to relist the ${cur.title}, so message me if you still want it.`;
   const ok = await copy(t); cur = {...cur, status: Object.keys(cur.posted || {}).length ? "posted" : "draft", pick: {}, noShows: (cur.noShows || 0) + 1}; await save(cur); openEditor(cur);
   toast(`${ok ? "Polite note copied for the buyer. " : ""}Back to listed. Mark it available again on the sites if you paused it.`); };
-let pkNotified = {};
+var pkNotified = {};
 function renderPkSoon(){
   const b = $("pkSoon"); if (!b) return; const now = Date.now();
   const soon = items.filter(x => x.status === "pending" && x.pick?.ok && pickWhen(x) > now - 30 * 60e3 && pickWhen(x) < now + 3 * 3600e3).sort((a, c) => pickWhen(a) - pickWhen(c))[0];
   b.hidden = !soon; if (!soon) return; b.dataset.id = soon.id;
   const mins = Math.round((pickWhen(soon) - now) / 60e3);
   b.innerHTML = `<span><b>Pickup ${mins > 0 ? `in ${mins < 90 ? mins + " min" : Math.round(mins / 60) + " h"}` : "now"}:</b> ${esc(soon.title.slice(0, 40))}${soon.pick.name ? " with " + esc(soon.pick.name) : ""}. Tap to send a quick "still on?" so you're not left waiting.</span>`;
-  if (mins <= 60 && mins > 0 && !pkNotified[soon.id] && "Notification" in window && Notification.permission === "granted") { pkNotified[soon.id] = 1; try { new Notification("Pickup soon", {body: `${soon.title.slice(0, 50)} at ${fmtWhen(soon.pick.at)}. Send a quick check-in.`, icon: "icons/icon-192.png"}); } catch {} }
+  pkNotified ||= {}; if (mins <= 60 && mins > 0 && !pkNotified[soon.id] && "Notification" in window && Notification.permission === "granted") { pkNotified[soon.id] = 1; try { new Notification("Pickup soon", {body: `${soon.title.slice(0, 50)} at ${fmtWhen(soon.pick.at)}. Send a quick check-in.`, icon: "icons/icon-192.png"}); } catch {} }
 }
 $("pkSoon").onclick = () => { const it = items.find(x => x.id === $("pkSoon").dataset.id); if (it) openEditor(it); };
 setInterval(renderPkSoon, 60e3); setTimeout(renderPkSoon, 500);
@@ -2137,13 +2137,13 @@ $("schedChips").addEventListener("click", e => { const b = e.target.closest("[da
 $("schedAt").addEventListener("change", () => { const t = new Date($("schedAt").value).getTime(); if (isFinite(t)) setPostAt(t); });
 $("availFrom").addEventListener("change", async () => { cur = {...cur, availFrom: $("availFrom").value || ""}; await save(cur); toast(cur.availFrom ? "Added to the listing: available from that date." : "Available now."); });
 // due items: banner on Shoot, a notification once, and opening one goes straight to the post buttons
-let dueNotified = {};
+var dueNotified = {};
 function renderDue(){
   const b = $("pkSoon"); if (!b || !b.hidden) return;   // a pickup reminder takes the spot first
   const due = items.filter(x => x.status === "draft" && x.postAt && x.postAt <= Date.now()).sort((a, c) => a.postAt - c.postAt);
   const db = $("dueBar"); if (!db) return; db.hidden = !due.length; if (!due.length) return;
   db.dataset.id = due[0].id; db.innerHTML = `<span><b>Time to post${due.length > 1 ? ` (${due.length})` : ""}:</b> ${esc(due[0].title.slice(0, 40))}. Tap to open it ready to copy.</span>`;
-  for (const x of due) if (!dueNotified[x.id] && "Notification" in window && Notification.permission === "granted") { dueNotified[x.id] = 1; try { new Notification("Time to post", {body: x.title.slice(0, 60), icon: "icons/icon-192.png"}); } catch {} }
+  dueNotified ||= {}; for (const x of due) if (!dueNotified[x.id] && "Notification" in window && Notification.permission === "granted") { dueNotified[x.id] = 1; try { new Notification("Time to post", {body: x.title.slice(0, 60), icon: "icons/icon-192.png"}); } catch {} }
 }
 $("dueBar").onclick = () => { const it = items.find(x => x.id === $("dueBar").dataset.id); if (!it) return; openEditor(it); setTimeout(() => $("posts")?.scrollIntoView({behavior: "smooth", block: "start"}), 100); toast("Tap a site: the listing is copied and the sell page opens."); };
 setInterval(renderDue, 60e3);

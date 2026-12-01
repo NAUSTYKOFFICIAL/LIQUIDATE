@@ -758,3 +758,14 @@ test("earnings log with CSV, backup and restore on a new phone, easy mode", asyn
   expect(await page.evaluate(() => document.documentElement.classList.contains("easy"))).toBe(true);
   expect(errs).toEqual([]); expect(errs2).toEqual([]);
 });
+
+test("reopening the app with items already there shows no error (startup order)", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "reopen");
+  await writeOne(page); await closeEditor(page);
+  await writeOne(page, ["p3.jpg"]); await closeEditor(page);
+  for (let i = 0; i < 2; i++) { await page.reload(); await expect(page.locator("#gate")).toBeHidden(); await go(page, "vShoot"); await expect(page.locator("#gShot")).toHaveText("Front"); }
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("liq-errors") || "[]").length)).toBe(0);
+  expect(errs).toEqual([]);
+});

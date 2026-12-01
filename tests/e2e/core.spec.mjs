@@ -735,7 +735,7 @@ test("earnings log with CSV, backup and restore on a new phone, easy mode", asyn
   await go(page, "vPile");
   await page.click("#earnBtn");
   await expect(page.locator("#earn")).toContainText("kept from 1 sales");
-  await expect(page.locator("#earn table")).toContainText("$350");
+  await expect(page.locator("#earn table").first()).toContainText("$350");
   const [csv] = await Promise.all([page.waitForEvent("download"), page.click("#earnCsv")]);
   expect(csv.suggestedFilename()).toMatch(/liquidate-earnings-.*\.csv/);
   await page.click("#mNo");
@@ -800,4 +800,37 @@ test("split with a write that keeps failing keeps the original", async ({ page }
   await expect(page.locator("#list .item")).toHaveCount(3);   // 2 new + the original kept
   await mock("/_ai", {failMatch: ""});
   expect(errs.filter(e => !/Split Inception/.test(e))).toEqual([]);
+});
+
+test("room sweep: shoot without Done between items, the AI sorts them at Review; demo clip and dashboard", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "sweep");
+  await go(page, "vShoot");
+  await page.locator("#sweepOn").check();
+  await expect(page.locator("#gShot")).toHaveText("Room sweep");
+  for (const f of ["p1.jpg", "p2.jpg", "p3.jpg", "p4.jpg"]) { await page.setInputFiles("#cam", `tests/fixtures/${f}`); await expect(page.locator("#toast")).toContainText("in this sweep"); }
+  await expect(page.locator("#shotCount")).toContainText("4 photos");
+  await page.click("#reviewBtn");
+  await expect.poll(async () => (await state()).ai.calls.length, {timeout: 15_000}).toBeGreaterThan(0);   // the AI was asked to sort the sweep
+  await expect(page.locator("#write")).toBeVisible({timeout: 15_000});
+  await page.locator("#sweepOn").uncheck();
+  await expect(page.locator("#gShot")).not.toHaveText("Room sweep");
+  // demo clip on music gear
+  await page.click("#write");
+  await go(page, "vPile").catch(() => {});
+  await expect(page.locator("#list .item").first()).toBeVisible({timeout: 30_000});
+  await page.locator("#list .item").first().click();
+  await expect(page.locator("#editor")).toBeVisible();
+  await expect(page.locator("#clipBtn")).toBeVisible();
+  const clip = Buffer.from("fake video");
+  const dl = page.waitForEvent("download").catch(() => null);
+  await page.setInputFiles("#clipIn", {name: "demo.mp4", mimeType: "video/mp4", buffer: clip});
+  await expect(page.locator("#toast")).toContainText(/Clip/);
+  expect(await page.evaluate(() => liqT.cur().clip)).toBe(true);
+  await closeEditor(page);
+  await go(page, "vPile");
+  await page.click("#earnBtn");
+  await expect(page.locator("#earn")).toContainText("Dashboard");
+  await expect(page.locator("#earn")).toContainText("Still to sell");
+  expect(errs).toEqual([]);
 });

@@ -1411,7 +1411,7 @@ $("chkMsg").onclick = () => {
   let cls = "ok", head = "Looks normal.", reply = "";
   const scam = hits.filter(h => !/^Just/.test(h));
   if (scam.length) { cls = "bad"; head = "Likely scam. Don't reply with personal info, codes or links."; reply = "Sorry, cash or in-app payment at pickup only."; }
-  else if (offer && offer < fl) { cls = "warn"; head = `Lowball: ${money(offer)} is under your floor of ${money(fl)}.`; reply = `Thanks for the offer. The lowest I can do is ${money(fl)}.`; }
+  else if (offer && offer < fl) { cls = "warn"; head = `Lowball: ${money(offer)} is under your floor of ${money(fl)}.`; reply = `Thanks so much for the offer! I can't go quite that low, but I could do ${money(fl)} if that works for you.`; }
   else if (offer && offer < p) { head = `Fair offer: ${money(offer)} is at or above your floor (${money(fl)}).`; reply = `Deal at ${money(offer)}. ${cur.ship === "local" || cur.status === "free" ? "When can you pick it up?" : "Send the offer through the listing and I'll accept."}`; }
   else if (hits.length) { cls = "warn"; head = hits[0]; reply = `Yes, it's available.${cur.ship === "local" ? " When can you pick it up?" : ""}`; }
   out.innerHTML = `<div class="scan ${cls}"><b>${esc(head)}</b>${scam.length > 1 || (scam.length && hits.length > 1) ? `<ul style="margin:6px 0 0 18px;padding:0">${hits.map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : scam.length ? `<div>${esc(scam[0])}</div>` : ""}${reply ? `<div class="chips" style="margin-top:8px"><button class="small" id="chkCopy">Copy reply</button></div>` : ""}</div>`;
@@ -1547,7 +1547,7 @@ $("bundleBar").onclick = e => {
   if (e.target.id === "bundleOff") { bundling = false; picked.clear(); render(); }
 };
 function render(){
-  renderWho(); renderPeople(); try { renderDups(mine()); renderTakedown(); } catch (e) { reportErr(e); } if (!deepDone && items.length) setTimeout(openDeepLink, 0); if (items.some(x => x.status === "posted")) setTimeout(autoDrops, 0);
+  renderWho(); renderPeople(); try { renderDups(mine()); renderTakedown(); if (typeof renderPkSoon === "function") renderPkSoon(); } catch (e) { reportErr(e); } if (!deepDone && items.length) setTimeout(openDeepLink, 0); if (items.some(x => x.status === "posted")) setTimeout(autoDrops, 0);
   const pool = mine(), by = (...s) => pool.filter(x => s.includes(x.status));
   const sum = (arr, f) => arr.reduce((a, x) => a + (Number(x[f]) || 0), 0);
   const drops = by("posted").filter(dropInfo).length;
@@ -2046,4 +2046,44 @@ function renderMeet(it){
 $("meetBox").addEventListener("click", async e => { const b = e.target.closest("[data-meet]"); if (!b || !cur) return; const v = b.dataset.meet, L = mySpots();
   savePick({chosen: true, ...(v === "home" ? {spot: "home"} : v === "other" ? {spot: "public", place: ""} : {spot: "public", place: L[+v]})});
   toast(v === "other" ? "Type the meeting spot below." : v === "home" ? "Pickup at your address. It's only sent after the buyer confirms a time." : `Meeting at ${L[+v].slice(0, 40)}.`); });
+/* ---------- no-shows: a friendly check-in before the pickup, a heads-up banner, and a clean way to move on ---------- */
+function pickWhen(it){ const t = new Date(it.pick?.at || "").getTime(); return isFinite(t) ? t : 0; }
+$("pkCheck").onclick = async () => { const k = cur.pick || {}, where = (k.spot || "home") === "public" ? (k.place ? ` at ${k.place}` : "") : "";
+  const t = `Hi${k.name ? " " + k.name : ""}! Just checking we're still on for ${fmtWhen(k.at) || "the pickup"}${where} for the ${cur.title}. If plans change, no problem, just let me know.`;
+  toast(await copy(t) ? "Check-in copied. Paste it to the buyer an hour or so before." : "Couldn't copy."); };
+$("pkNoShow").onclick = async () => {
+  const k = cur.pick || {}, t = `Hi${k.name ? " " + k.name : ""}, I waited but didn't see you. No worries if plans changed. I'm going to relist the ${cur.title}, so message me if you still want it.`;
+  const ok = await copy(t); cur = {...cur, status: Object.keys(cur.posted || {}).length ? "posted" : "draft", pick: {}, noShows: (cur.noShows || 0) + 1}; await save(cur); openEditor(cur);
+  toast(`${ok ? "Polite note copied for the buyer. " : ""}Back to listed. Mark it available again on the sites if you paused it.`); };
+let pkNotified = {};
+function renderPkSoon(){
+  const b = $("pkSoon"); if (!b) return; const now = Date.now();
+  const soon = items.filter(x => x.status === "pending" && x.pick?.ok && pickWhen(x) > now - 30 * 60e3 && pickWhen(x) < now + 3 * 3600e3).sort((a, c) => pickWhen(a) - pickWhen(c))[0];
+  b.hidden = !soon; if (!soon) return; b.dataset.id = soon.id;
+  const mins = Math.round((pickWhen(soon) - now) / 60e3);
+  b.innerHTML = `<span><b>Pickup ${mins > 0 ? `in ${mins < 90 ? mins + " min" : Math.round(mins / 60) + " h"}` : "now"}:</b> ${esc(soon.title.slice(0, 40))}${soon.pick.name ? " with " + esc(soon.pick.name) : ""}. Tap to send a quick "still on?" so you're not left waiting.</span>`;
+  if (mins <= 60 && mins > 0 && !pkNotified[soon.id] && "Notification" in window && Notification.permission === "granted") { pkNotified[soon.id] = 1; try { new Notification("Pickup soon", {body: `${soon.title.slice(0, 50)} at ${fmtWhen(soon.pick.at)}. Send a quick check-in.`, icon: "icons/icon-192.png"}); } catch {} }
+}
+$("pkSoon").onclick = () => { const it = items.find(x => x.id === $("pkSoon").dataset.id); if (it) openEditor(it); };
+setInterval(renderPkSoon, 60e3); setTimeout(renderPkSoon, 500);
+$("pkConfirm").addEventListener("click", () => { try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch {} });
+/* ---------- feedback: a note plus the version and screen, sent through the phone's share sheet (text, email, anything) ---------- */
+$("fbBtn").onclick = () => {
+  const screen = cur ? `Item: ${cur.title?.slice(0, 40)} (${cur.status})` : (document.querySelector(".view:not([hidden])")?.id || "").replace(/^v/, "");
+  ask(`<h2 style="margin-top:0">Send feedback</h2><p class="why">What happened, or what would make it better? Add a screenshot if it helps.</p>
+    <textarea id="fbTxt" rows="4" placeholder="e.g. The split button didn't find my second pedal"></textarea>
+    <label class="btn small" style="position:relative;margin-top:6px">Add screenshot<input id="fbPic" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label> <span class="note" id="fbPicN"></span>
+    <p class="note">Sends with: version ${esc(window.LIQ_CONFIG?.version || "")} · ${esc(screen)} · ${esc(navigator.userAgent.match(/(iPhone|Android[^;]*|Windows|Mac OS X)/)?.[0] || "")}. No photos of your items or keys are included.</p>
+    <div class="chips"><button id="mNo">Cancel</button><button class="go" id="fbSend" style="width:auto">Send</button></div>`, null);
+  let pic = null; $("fbPic").onchange = e => { pic = e.target.files[0] || null; $("fbPicN").textContent = pic ? "Screenshot added" : ""; };
+  $("fbSend").onclick = async () => {
+    const note = $("fbTxt").value.trim(); if (!note && !pic) { toast("Type a note or add a screenshot."); return; }
+    const errsL = (() => { try { return JSON.parse(localStorage.getItem("liq-errors") || "[]").slice(-3).map(x => x.m || x).join(" | "); } catch { return ""; } })();
+    const body = `LiquiDate feedback\n\n${note}\n\n---\nVersion: ${window.LIQ_CONFIG?.version || ""}\nScreen: ${screen}\nDevice: ${navigator.userAgent}\n${errsL ? "Recent problems: " + errsL : ""}`;
+    try { localStorage.setItem("liq-feedback", JSON.stringify([...JSON.parse(localStorage.getItem("liq-feedback") || "[]"), {t: Date.now(), note, screen}].slice(-20))); } catch {}
+    const files = pic ? [pic] : [];
+    if (navigator.share && (!files.length || navigator.canShare?.({files}))) { try { await navigator.share({title: "LiquiDate feedback", text: body, ...(files.length ? {files} : {})}); $("modal").hidden = true; toast("Thanks! That really helps."); return; } catch (e) { if (e?.name === "AbortError") return; } }
+    const ok = await copy(body); $("modal").hidden = true; toast(ok ? "Feedback copied. Paste it in a text or email to Robb." : "Couldn't share. Take a screenshot and text it instead.");
+  };
+};
 }

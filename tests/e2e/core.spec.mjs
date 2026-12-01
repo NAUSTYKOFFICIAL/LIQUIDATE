@@ -698,3 +698,31 @@ test("Anyone looking? opens wanted-post searches that fit the item, with a reply
   await expect(page.locator("#toast")).toContainText(/Reply copied|Couldn't copy/);
   expect(errs).toEqual([]);
 });
+
+test("schedule a listing: presets, available-from line, clock tag, due reminder opens it, spread over the week", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "sched");
+  await writeOne(page);
+  await page.click('#schedChips [data-sched="sat"]');
+  await expect(page.locator("#schedNow")).toContainText("Scheduled for");
+  await expect(page.locator('#schedChips [data-sched="sat"]')).toHaveClass(/yel/);
+  const d = new Date(Date.now() + 3 * 864e5), p = n => String(n).padStart(2, "0");
+  await page.fill("#availFrom", `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`); await page.locator("#availFrom").dispatchEvent("change");
+  await closeEditor(page);
+  await go(page, "vPile");
+  await expect(page.locator("#list .item").first()).toContainText("⏰");
+  // make it due now
+  await page.evaluate(async () => { const c = liqT.item(document.querySelector("#list .item").dataset.id); await liqT.save({...c, postAt: Date.now() - 1000}); });
+  await go(page, "vShoot");
+  await expect(page.locator("#dueBar")).toContainText("Time to post");
+  await page.click("#dueBar");
+  await expect(page.locator("#editor")).toBeVisible();
+  await closeEditor(page);
+  // a second item, spread over the week
+  await writeOne(page); await closeEditor(page);
+  await page.evaluate(async () => { for (const el of document.querySelectorAll("#list .item")) { const c = liqT.item(el.dataset.id); await liqT.save({...c, postAt: null}); } });
+  await go(page, "vPile");
+  await page.click("#spreadWk");
+  await expect(page.locator("#toast")).toContainText(/Scheduled 2 items over the week/);
+  expect(errs).toEqual([]);
+});

@@ -1140,6 +1140,7 @@ function renderReplies(){
     ["No holds", "I can't hold it, but it's yours if you're the first one here with cash."],
     ...(it.ship !== "local" ? [["Shipping", "Yes, I can ship. Buy through the listing and it goes out within 2 business days."]] : []),
     ["Does it work?", it.cond === "For parts / not working" ? "It's sold as-is for parts. It doesn't work fully, and the listing says what's wrong." : /new/i.test(it.cond || "") ? "It's new and unused." : "Yes, it works. I tested it, and you're welcome to check it at pickup."],
+    ...(mySpots().length && !bigItem(it) ? [["Meet at…", `I can meet at ${mySpots()[0]}. It's a busy public spot. What time works for you?`]] : bigItem(it) ? [["Porch pickup", `It's porch or garage pickup in ${town()}. I'll send the address once we set a time. Please bring ${it.logi?.people > 1 ? "a helper and " : ""}a vehicle that fits it.`]] : []),
     ["Pending", "Someone's coming to pick it up. If it falls through, I'll message you first."],
     ["Bundle deal", "If you're interested in more of my listings, I'll give you a better price on the bundle. Let me know which ones."],
     ["Sold", "Sorry, it's sold. Thanks for asking!"]
@@ -1247,7 +1248,7 @@ $("statusBtns").addEventListener("click", async e => {
   cur = {...cur, status: s, [s + "At"]: Date.now()}; await save(cur);
   if (s === "gone") { toast("Gone. Nice."); closeEditor(); return; }
   openEditor(cur);
-  if (s === "pending") { const L = Object.keys(cur.posted || {}); toast(L.length > 1 ? `Marked buyer coming. Mark it pending on ${L.map(k => SITES[k]?.short || SITES[k]?.name).join(" and ")} too, and copy the Pending reply for other buyers.` : "Marked buyer coming. Copy the Pending reply for other buyers."); }
+  if (s === "pending") { setTimeout(() => meetAsk(cur), 50); const L = Object.keys(cur.posted || {}); toast(L.length > 1 ? `Marked buyer coming. Mark it pending on ${L.map(k => SITES[k]?.short || SITES[k]?.name).join(" and ")} too, and copy the Pending reply for other buyers.` : "Marked buyer coming. Copy the Pending reply for other buyers."); }
 });
 function closeEditor(){ cur = null; $("editor").hidden = true; document.body.style.overflow = ""; render(); }
 function ask(html, yes){
@@ -1363,7 +1364,9 @@ $("homeAddr").addEventListener("change", () => { HOME = $("homeAddr").value.trim
 function fmtWhen(v){ if (!v) return ""; const d = new Date(v); return isNaN(d) ? "" : d.toLocaleString([], {weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}); }
 function renderPick(){
   const it = cur, show = it.status === "pending" || (it.status === "free" && it.pick); $("pickBox").hidden = !show; if (!show) return;
-  const k = it.pick || {}; $("pkName").value = k.name || ""; $("pkAt").value = k.at || ""; $("pkSpot").value = k.spot || "home"; $("pkPublic").value = k.place || ""; $("pkPublic").hidden = (k.spot || "home") !== "public";
+  const k = it.pick || {}; $("pkName").value = k.name || ""; $("pkAt").value = k.at || "";
+  $("pkSpot").innerHTML = `<option value="home">${bigItem(it) ? "Porch or garage pickup (my address)" : "My pickup address"}</option><option value="public">A public spot</option>`;
+  $("pkSpot").value = k.spot || "home"; $("pkPublic").value = k.place || ""; $("pkPublic").hidden = (k.spot || "home") !== "public";
   $("pkAfter").hidden = !k.ok; $("pkConfirm").textContent = k.ok ? "Confirmed ✓" : "Buyer confirmed"; $("pkConfirm").disabled = !!k.ok;
   $("pkWhy").textContent = k.ok ? `Confirmed${k.at ? " for " + fmtWhen(k.at) : ""}. Now send the address.` : (k.spot || "home") === "home" && !HOME ? "Add your pickup address in Setup. It's only shared after the buyer confirms." : "Your address is only shared after the buyer confirms a time.";
   if (k.ok && k.at) { const d = new Date(k.at), e = new Date(d.getTime() + 30 * 60000), z = x => x.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -2018,4 +2021,27 @@ function renderTakedown(){
   el.classList.toggle("alert", !!late.length);
 }
 $("tdBar").addEventListener("click", e => { if (e.target.id !== "tdGo") return; const it = items.find(x => x.id === e.target.dataset.id); if (it) takedownAsk(it); });
+/* ---------- safe meeting spots: favorites on this phone, a Meet at reply, and a prompt when a buyer is coming ---------- */
+function mySpots(){ try { const v = JSON.parse(localStorage.getItem("liq-spots") || "[]"); return Array.isArray(v) ? v.slice(0, 3) : []; } catch { return []; } }
+function bigItem(it){ return !!(it?.logi && (it.logi.people > 1 || it.logi.vehicle === "Truck or van" || it.logi.freight)) || /furniture|appliance|couch|sofa|dresser|table|fridge|washer|dryer/i.test((it?.cat || "") + " " + (it?.title || "")); }
+function renderSpots(){
+  const L = mySpots(), near = encodeURIComponent(A.city || "near me");
+  $("spotFind").innerHTML = [["Police safe exchange zones", "police safe exchange zone"], ["Police stations", "police station"], ["Bank lobbies", "bank"], ["Busy store entrances", "grocery store"]].map(([l, q]) => `<a class="btn small" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent(q)}+${near}">${l} ›</a>`).join("");
+  $("spotList").innerHTML = L.length ? L.map((x, i) => `<div class="sw"><span><b>★ ${esc(x)}</b><small>${i === 0 ? "Default spot" : "Favorite"}</small></span><button class="small" data-rmspot="${i}" aria-label="Remove spot">✕</button></div>`).join("") : `<p class="note">No spots saved yet. Tap a search above, pick a busy, well-lit place, and paste its name and address below.</p>`;
+  $("spotAdd").disabled = L.length >= 3; $("spotIn").disabled = L.length >= 3;
+}
+$("spotAdd").onclick = () => { const v = $("spotIn").value.trim().replace(/[<>]/g, ""); if (!v) { toast("Type the place name and address first."); return; } const L = mySpots(); if (L.length >= 3) return; localStorage.setItem("liq-spots", JSON.stringify([...L, v])); $("spotIn").value = ""; renderSpots(); toast("Spot saved. It shows when a buyer is coming."); };
+$("spotList").addEventListener("click", e => { const b = e.target.closest("[data-rmspot]"); if (!b) return; const L = mySpots(); L.splice(+b.dataset.rmspot, 1); localStorage.setItem("liq-spots", JSON.stringify(L)); renderSpots(); });
+renderSpots();
+// When an item goes Pending: where are you meeting?
+function meetAsk(it){
+  const L = mySpots(), big = bigItem(it);
+  ask(`<h2 style="margin-top:0">Where are you meeting?</h2><p class="why">${big ? "Big items are easiest as porch or garage pickup. Have it out front, keep the door to the house closed, and have someone home with you." : "For small items, a busy public spot is safest. Your home address stays private."}</p>
+    <div class="chips" id="meetRows">${L.map((x, i) => `<button class="small${i === 0 && !big ? " yel" : ""}" data-meet="${i}">★ ${esc(x.slice(0, 40))}</button>`).join("")}<button class="small${big ? " yel" : ""}" data-meet="home">${big ? "Porch or garage pickup" : "My pickup address"}</button><button class="small" data-meet="other">Somewhere else</button></div>
+    ${L.length ? "" : `<p class="note">Tip: save up to 3 safe spots in Setup so they're one tap next time.</p>`}<div class="chips"><button id="mNo">Later</button></div>`, null);
+  $("meetRows").onclick = async e => { const b = e.target.closest("[data-meet]"); if (!b) return; const v = b.dataset.meet;
+    const x = items.find(y => y.id === it.id) || it, pick = {...(x.pick || {}), ...(v === "home" ? {spot: "home"} : v === "other" ? {spot: "public", place: ""} : {spot: "public", place: L[+v]})};
+    const nx = {...x, pick}; await save(nx); if (cur?.id === nx.id) { cur = nx; openEditor(cur); } $("modal").hidden = true;
+    toast(v === "other" ? "Type the meeting spot in the pickup box." : v === "home" ? "Pickup at your address. It's only sent after the buyer confirms a time." : `Meeting at ${L[+v].slice(0, 40)}.`); };
+}
 }

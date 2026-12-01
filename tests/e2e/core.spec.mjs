@@ -624,3 +624,26 @@ test("crossposting: sold opens a take-down checklist, the reminder stays until e
   await expect(page.locator("#tdBar")).toBeHidden();
   expect(errs).toEqual([]);
 });
+
+test("safe meeting spots: save favorites, Meet at reply, and pick a spot when a buyer is coming", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "spots");
+  await go(page, "vSetup");
+  await expect(page.locator("#spotFind a")).toHaveCount(4);
+  await expect(page.locator("#spotFind a").first()).toHaveAttribute("href", /google\.com\/maps\/search\/police%20safe%20exchange%20zone/);
+  await page.fill("#spotIn", "Police station lobby, 100 Main St"); await page.click("#spotAdd");
+  await page.fill("#spotIn", "Kroger entrance, 5th Ave"); await page.click("#spotAdd");
+  await expect(page.locator("#spotList")).toContainText("Default spot");
+  await page.fill("#homeAddr", "12 Secret Lane"); await page.locator("#homeAddr").dispatchEvent("change");
+  await writeOne(page);
+  await page.locator("summary", {hasText: "Quick replies to buyers"}).click();
+  await expect(page.locator("#replies")).toContainText("I can meet at Police station lobby, 100 Main St");
+  await page.click('#statusBtns [data-s="pending"]');
+  await expect(page.locator("#modalBody")).toContainText("Where are you meeting?");
+  await page.click('#meetRows [data-meet="1"]');
+  await expect(page.locator("#toast")).toContainText("Meeting at Kroger entrance");
+  await expect(page.locator("#pkSpot")).toHaveValue("public");
+  await expect(page.locator("#pkPublic")).toHaveValue("Kroger entrance, 5th Ave");
+  expect(JSON.stringify((await state()).docs)).not.toContain("12 Secret Lane");
+  expect(errs).toEqual([]);
+});

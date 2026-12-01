@@ -561,6 +561,8 @@ test("split: draw a box by hand around an item the AI missed, and it gets its ow
   await page.click("#mYes");
   await expect(page.locator("#toast")).toContainText("2 listings added", {timeout: 20_000});
   await page.locator("#list .item", {hasText: "Blu-ray box set"}).first().click();
+  await expect(page.locator("#edPics img")).toHaveCount(2);
+  await expect.poll(() => page.locator("#edPics img").evaluateAll(els => els.every(e => e.naturalWidth > 0))).toBe(true);
   const sizes = await page.locator("#edPics img").evaluateAll(els => els.map(e => e.naturalWidth / e.naturalHeight));
   expect(sizes[0]).toBeLessThan(sizes[1]);
   expect(errs).toEqual([]);
@@ -639,7 +641,7 @@ test("safe meeting spots: save favorites, Meet at reply, and pick a spot when a 
   await page.locator("summary", {hasText: "Quick replies to buyers"}).click();
   await expect(page.locator("#replies")).toContainText("I can meet at Police station lobby, 100 Main St");
   await page.click('#statusBtns [data-s="pending"]');
-  await expect(page.locator("#modalBody")).toContainText("Where are you meeting?");
+  await expect(page.locator("#meetBox")).toContainText("Where are you meeting?");
   await page.click('#meetRows [data-meet="1"]');
   await expect(page.locator("#toast")).toContainText("Meeting at Kroger entrance");
   await expect(page.locator("#pkSpot")).toHaveValue("public");

@@ -726,3 +726,35 @@ test("schedule a listing: presets, available-from line, clock tag, due reminder 
   await expect(page.locator("#toast")).toContainText(/Scheduled 2 items over the week/);
   expect(errs).toEqual([]);
 });
+
+test("earnings log with CSV, backup and restore on a new phone, easy mode", async ({ page, browser }) => {
+  const errs = watchErrors(page);
+  await owner(page, "earn");
+  await writeOne(page);
+  await page.click('#statusBtns [data-s="sold"]'); await page.fill("#soldAmt", "350"); await page.click("#mYes");
+  await go(page, "vPile");
+  await page.click("#earnBtn");
+  await expect(page.locator("#earn")).toContainText("kept from 1 sales");
+  await expect(page.locator("#earn table")).toContainText("$350");
+  const [csv] = await Promise.all([page.waitForEvent("download"), page.click("#earnCsv")]);
+  expect(csv.suggestedFilename()).toMatch(/liquidate-earnings-.*\.csv/);
+  await page.click("#mNo");
+  // backup
+  await go(page, "vSetup");
+  const [bk] = await Promise.all([page.waitForEvent("download"), page.click("#bkSave")]);
+  const file = await bk.path();
+  await expect(page.locator("#bkNote")).toContainText("Backup of 1 items");
+  // restore on a fresh account (another phone)
+  const p2 = await browser.newPage(); const errs2 = watchErrors(p2);
+  await owner(p2, "restore");
+  await go(p2, "vSetup");
+  await p2.setInputFiles("#bkLoad", file);
+  await expect(p2.locator("#modalBody")).toContainText("1 aren't on this phone");
+  await p2.click("#mYes");
+  await expect(p2.locator("#toast")).toContainText("Restored 1 item");
+  expect(await p2.evaluate(() => liqT.count())).toBe(1);
+  // easy mode
+  await page.locator("#easyOn").check();
+  expect(await page.evaluate(() => document.documentElement.classList.contains("easy"))).toBe(true);
+  expect(errs).toEqual([]); expect(errs2).toEqual([]);
+});

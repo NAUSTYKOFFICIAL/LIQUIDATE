@@ -657,7 +657,7 @@ function openEditor(it){
   const au = it.auction, ac = $("auc"); ac.hidden = !au || it.status === "free";
   if (au) ac.innerHTML = `<b>Auction pick: should beat a fixed price on eBay</b><div>${esc(au.why)}${it.ship === "local" ? " Switch Delivery to Will ship to auction it." : ""}</div>
     <dl><dt>Format</dt><dd>eBay auction, ${esc(au.days)} days</dd><dt>Start bid</dt><dd>${money(au.start)}</dd><dt>Reserve</dt><dd>${au.reserve ? money(au.reserve) : "None"}</dd><dt>End it</dt><dd>${esc(au.end)}</dd>${au.expect ? `<dt>Likely final</dt><dd>${money(au.expect)}</dd>` : ""}</dl>`;
-  renderOthers(); renderNudge(); renderNotes(); setTimeout(renderDupPh, 0); titleNote(); renderPosts(); renderSave(); renderMulti(); renderReplies(); renderStatus();
+  renderOthers(); renderNudge(); renderNotes(); setTimeout(renderDupPh, 0); renderSched(); titleNote(); renderPosts(); renderSave(); renderMulti(); renderReplies(); renderStatus();
 }
 function titleNote(){ const n = $("title").value.length; $("titleNote").textContent = cur?.site === "ebay" ? `${n}/80 characters` : ""; }
 $("tiers").onclick = e => { const b = e.target.closest("button[data-p]"); if (b) { $("price").value = b.dataset.p; flush(); openEditor(cur); toast(`Price set to ${money(Number(b.dataset.p))}.`); } };
@@ -790,6 +790,7 @@ function listingText(it, k){
   if (it.status !== "free" && SITES[k]?.local) body += `\nIt goes to the first person who picks it up with payment. Happy to hold it with a small deposit.`;
   if ((it.ship === "local" || it.status === "free" || SITES[k]?.local) && it.logi && (it.logi.people > 1 || it.logi.vehicle === "Truck or van")) body += `\n${it.logi.vehicle === "Truck or van" ? "Bring a truck or van" : it.logi.vehicle === "SUV" ? "Needs an SUV or bigger" : ""}${it.logi.people > 1 ? (it.logi.vehicle !== "Car" ? " and a helper" : "Bring a helper") : ""}.${it.logi.pnote ? " " + it.logi.pnote.replace(/\.$/, "") + "." : ""}`;
   else if (SITES[k].local) body += k === "craigslist" ? `\n\nPickup in ${town()}. If the ad is up, it's available.` : `\n\nPickup in ${town()}.`;
+  if (it.availFrom && new Date(it.availFrom + "T23:59") > new Date()) body += `\nAvailable from ${new Date(it.availFrom + "T12:00").toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"})}.`;
   if (k === "ebay" && title.length > 80) title = it.ebayTitle || title.slice(0, 80);
   return {title, body, price, all: `${title}\n${it.status === "free" ? "Free" : money(price)}\nCondition: ${siteCond(k, it.cond)}${SITECOND[k] && siteCond(k, it.cond) !== it.cond ? ` (pick "${siteCond(k, it.cond)}" in the ${SITES[k]?.name || k} condition menu)` : ""}\n\n${body}`, cond: siteCond(k, it.cond)};
 }
@@ -1546,11 +1547,12 @@ $("list").onclick = e => {
 $("bundleBar").onclick = e => {
   if (e.target.id === "bundleGo") makeBundle();
   if (e.target.id === "bundleOn") { bundling = true; picked.clear(); render(); }
+  if (e.target.id === "spreadWk") { spreadWeek(); return; }
   if (e.target.id === "bundleIdea") { bundling = true; picked = new Set(e.target.dataset.ids.split(",")); render(); toast("Picked the cheap items that go well together. Tap to change, then Bundle."); }
   if (e.target.id === "bundleOff") { bundling = false; picked.clear(); render(); }
 };
 function render(){
-  renderWho(); renderPeople(); try { renderDups(mine()); renderTakedown(); if (typeof renderPkSoon === "function") renderPkSoon(); } catch (e) { reportErr(e); } if (!deepDone && items.length) setTimeout(openDeepLink, 0); if (items.some(x => x.status === "posted")) setTimeout(autoDrops, 0);
+  renderWho(); renderPeople(); try { renderDups(mine()); renderTakedown(); if (typeof renderPkSoon === "function") renderPkSoon(); if (typeof renderDue === "function") renderDue(); } catch (e) { reportErr(e); } if (!deepDone && items.length) setTimeout(openDeepLink, 0); if (items.some(x => x.status === "posted")) setTimeout(autoDrops, 0);
   const pool = mine(), by = (...s) => pool.filter(x => s.includes(x.status));
   const sum = (arr, f) => arr.reduce((a, x) => a + (Number(x[f]) || 0), 0);
   const drops = by("posted").filter(dropInfo).length;
@@ -1570,10 +1572,10 @@ function render(){
   $("invBar").innerHTML = filter === "inv" && inv.length ? `<div><b>${inv.length} item${inv.length === 1 ? "" : "s"}</b> worth about <b>${money(invVal) || "$0"}</b>. Decide on each one, or sell them all.</div><div class="chips"><button class="go small" id="sellAll">Sell all ${inv.length}</button><button class="small" id="keepAll">Keep all</button></div>` : "";
   $("bundleBar").innerHTML = filter !== "draft" || by("draft").length < 2 ? "" : bundling
     ? `<span>Tap items to bundle (${picked.size} picked)</span><button class="go small" id="bundleGo" ${picked.size < 2 ? "disabled" : ""}>Bundle ${picked.size}</button><button class="small" id="bundleOff">Cancel</button>`
-    : `<button class="small" id="bundleOn">Bundle cheap items</button>${(() => { const g = bundleIdea(by("draft")); return g ? `<button class="small yel" id="bundleIdea" data-ids="${esc(g.ids.join(","))}">Suggested: bundle ${g.ids.length} ${esc(g.cat)} items, about ${money(g.sum)}</button>` : ""; })()}`;
+    : `<button class="small" id="bundleOn">Bundle cheap items</button><button class="small" id="spreadWk">Spread over the week</button>${(() => { const g = bundleIdea(by("draft")); return g ? `<button class="small yel" id="bundleIdea" data-ids="${esc(g.ids.join(","))}">Suggested: bundle ${g.ids.length} ${esc(g.cat)} items, about ${money(g.sum)}</button>` : ""; })()}`;
   $("list").innerHTML = rows.length ? rows.map(x => {
     const where = x.status === "pending" && x.pick?.at ? `Pickup ${fmtWhen(x.pick.at)}${x.pick.name ? " · " + x.pick.name : ""}${x.pick.ok ? " ✓" : " (not confirmed)"}` : x.status === "review" ? (ROLE === "member" ? "Waiting for OK" : "Needs your OK") : x.status === "changes" ? "Sent back: " + (x.reviewNote || "needs changes") : x.status === "sold" ? `Sold ${money(x.soldFor)}` : x.status === "gone" ? "Given away" : x.status === "posted" || x.status === "pending" ? "On " + Object.keys(x.posted||{}).map(k => SITES[k]?.name || k).join(", ") : x.status === "free" ? "Free pile" : x.status === "keep" ? "Keeping" : x.status === "inv" ? `Worth about ${money(x.price) || "?"}${x.low && x.high ? ` (${money(x.low)} to ${money(x.high)})` : ""}${x.ins?.repl ? ` · new ${money(x.ins.repl)}` : ""}` : "Best on " + (SITES[x.site]?.name || "");
-    const tags = [x.auction && x.status === "draft" ? "Auction pick" : "", x.ship === "local" ? "Pickup only" : "", x.ins?.room && !$("roomFilter").value ? x.ins.room : "", (x.multi || []).length > 1 && !x.multiDone ? `${x.multi.length} items in photo` : "", x.box ? "Original box" : "", x.bundleOf ? "Bundle" : "", x.status === "draft" && x.low_value === "bundle" ? "Bundle it?" : "", x.status === "draft" && x.low_value === "free" ? "Free pile?" : "", dropInfo(x) ? "Drop price" : ""].filter(Boolean);
+    const tags = [x.auction && x.status === "draft" ? "Auction pick" : "", x.ship === "local" ? "Pickup only" : "", x.ins?.room && !$("roomFilter").value ? x.ins.room : "", (x.multi || []).length > 1 && !x.multiDone ? `${x.multi.length} items in photo` : "", x.box ? "Original box" : "", x.bundleOf ? "Bundle" : "", x.status === "draft" && x.low_value === "bundle" ? "Bundle it?" : "", x.status === "draft" && x.low_value === "free" ? "Free pile?" : "", dropInfo(x) ? "Drop price" : "", x.postAt && x.status === "draft" ? "⏰ " + fmtWhen(x.postAt).replace(/:00/, "") : ""].filter(Boolean);
     const img = typeof x.thumb === "string" && x.thumb.startsWith("data:image/") ? `<img alt="" src="${esc(x.thumb)}">` : `<div class="ph"></div>`;
     return `<button class="item${picked.has(x.id) ? " sel" : ""}" data-id="${esc(x.id)}">${img}<div><div class="t">${esc(x.title)}</div>${NAMES().length > 1 && (me === "*" || x.status === "review") ? `<span class="tg">${esc(ownerOf(x))}</span>` : ""}<div class="m">${tags.map(g => `<span class="tg">${esc(g)}</span>`).join("")}${esc(where)}</div>${["draft","posted","pending"].includes(x.status) ? `<span class="glance">${esc(siteOrder(x).map(k => `${{ebay:"eBay",reverb:"Reverb",facebook:"FB",craigslist:"CL"}[k]} ${money(sitePrice(x, k)) || "?"}`).join(" · "))}${x.liveAt ? " · live " + esc(ago(x.liveAt)) : ""}</span>` : ""}${["draft","posted","pending","free","review","changes"].includes(x.status) && x.logi ? `<span class="glance">${esc(logiLine(x))}${x.status !== "free" ? ` · keep ~${esc(money(netFor(x, siteOrder(x)[0] || x.site).keep))}` : ""}</span>` : ""}</div><div class="p">${x.status === "free" || x.status === "gone" ? "Free" : money(x.status === "sold" ? x.soldFor : x.price)}</div>${x.status === "inv" && !bundling ? `<div class="dec"><span role="button" tabindex="0" class="small go" data-dec="sell" data-did="${esc(x.id)}">Sell</span><span role="button" tabindex="0" class="small" data-dec="keep" data-did="${esc(x.id)}">Keep</span><span role="button" tabindex="0" class="small" data-dec="free" data-did="${esc(x.id)}">Donate / free</span></div>` : ""}</button>`;
   }).join("") : `<div class="empty">${{inv: "Nothing in your inventory yet. Go to Shoot and walk the pile.", keep: "Nothing marked to keep.", draft: "Nothing to sell yet. Pick Sell on items in Undecided.", posted: "Nothing listed yet.", pending: "No buyers on the way yet.", sold: "Nothing sold yet. Soon.", review: "Nothing waiting.", free: "Nothing in the free pile. Use Give away free on anything not worth selling."}[filter]}</div>`;
@@ -2117,5 +2119,39 @@ function wantedAsk(it){
     <p class="note" style="margin-top:8px">${esc(reply)}</p><div class="chips"><button class="small yel" id="wantCopy">Copy reply</button><button id="mNo">Done</button></div>`, null);
   $("wantCopy").onclick = async () => toast(await copy(reply) ? "Reply copied. Paste it to the person who's looking." : "Couldn't copy.");
   $("wantRows").onclick = async e => { if (!e.target.closest("a")) return; const x = items.find(y => y.id === it.id) || it; const nx = {...x, wantedAt: Date.now()}; await save(nx); if (cur?.id === nx.id) cur = nx; };
+}
+/* ---------- schedule a listing: pick when to post; at that time the app reminds you and opens it ready to copy ---------- */
+function nextAt(dow, h){ const d = new Date(); d.setHours(h, 0, 0, 0); let add = (dow - d.getDay() + 7) % 7; if (add === 0 && d <= new Date()) add = 7; d.setDate(d.getDate() + add); return d; }
+function presetAt(k){ const d = new Date(); if (k === "tonight") { d.setHours(19, 0, 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1); return d; } if (k === "fri") return nextAt(5, 18); if (k === "sat") return nextAt(6, 9); return null; }
+const localDT = d => { const p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+function renderSched(){
+  const it = cur, box = $("schedBox"); if (!box || !it) return;
+  box.hidden = it.status !== "draft"; $("availFrom").value = it.availFrom || "";
+  $("schedAt").value = it.postAt ? localDT(new Date(it.postAt)) : "";
+  $("schedClear").hidden = !it.postAt;
+  $("schedNow").textContent = it.postAt ? `Scheduled for ${fmtWhen(it.postAt)}. I'll remind you then and have it ready to copy.` : "Evenings and weekend mornings get the most buyers.";
+  for (const b of $("schedChips").querySelectorAll("[data-sched]")) b.classList.toggle("yel", !!it.postAt && b.dataset.sched !== "clear" && Math.abs((presetAt(b.dataset.sched)?.getTime() || 0) - it.postAt) < 60e3);
+}
+async function setPostAt(t){ cur = {...cur, postAt: t || null}; await save(cur); renderSched(); toast(t ? `Scheduled for ${fmtWhen(t)}.` : "Not scheduled. Post it whenever you like."); try { if (t && "Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch {} }
+$("schedChips").addEventListener("click", e => { const b = e.target.closest("[data-sched]"); if (!b || !cur) return; flush(); setPostAt(b.dataset.sched === "clear" ? null : presetAt(b.dataset.sched).getTime()); });
+$("schedAt").addEventListener("change", () => { const t = new Date($("schedAt").value).getTime(); if (isFinite(t)) setPostAt(t); });
+$("availFrom").addEventListener("change", async () => { cur = {...cur, availFrom: $("availFrom").value || ""}; await save(cur); toast(cur.availFrom ? "Added to the listing: available from that date." : "Available now."); });
+// due items: banner on Shoot, a notification once, and opening one goes straight to the post buttons
+let dueNotified = {};
+function renderDue(){
+  const b = $("pkSoon"); if (!b || !b.hidden) return;   // a pickup reminder takes the spot first
+  const due = items.filter(x => x.status === "draft" && x.postAt && x.postAt <= Date.now()).sort((a, c) => a.postAt - c.postAt);
+  const db = $("dueBar"); if (!db) return; db.hidden = !due.length; if (!due.length) return;
+  db.dataset.id = due[0].id; db.innerHTML = `<span><b>Time to post${due.length > 1 ? ` (${due.length})` : ""}:</b> ${esc(due[0].title.slice(0, 40))}. Tap to open it ready to copy.</span>`;
+  for (const x of due) if (!dueNotified[x.id] && "Notification" in window && Notification.permission === "granted") { dueNotified[x.id] = 1; try { new Notification("Time to post", {body: x.title.slice(0, 60), icon: "icons/icon-192.png"}); } catch {} }
+}
+$("dueBar").onclick = () => { const it = items.find(x => x.id === $("dueBar").dataset.id); if (!it) return; openEditor(it); setTimeout(() => $("posts")?.scrollIntoView({behavior: "smooth", block: "start"}), 100); toast("Tap a site: the listing is copied and the sell page opens."); };
+setInterval(renderDue, 60e3);
+// spread the To post items over the coming week: two a day, Thursday to Sunday evenings and weekend mornings first
+async function spreadWeek(){
+  const list = mine().filter(x => x.status === "draft" && !x.postAt); if (!list.length) { toast("Everything in To post is already scheduled."); return; }
+  const slots = []; for (let d = 0; d < 7; d++) { const day = new Date(); day.setDate(day.getDate() + d); const w = day.getDay(); const hs = w === 6 || w === 0 ? [9, 18] : w >= 4 ? [18, 19] : [19]; for (const h of hs) { const t = new Date(day); t.setHours(h, 0, 0, 0); if (t > new Date()) slots.push(t.getTime()); } }
+  for (const [i, x] of list.entries()) await save({...x, postAt: slots[i % slots.length]});
+  render(); toast(`Scheduled ${list.length} item${list.length === 1 ? "" : "s"} over the week. You'll get a reminder for each.`);
 }
 }

@@ -310,6 +310,7 @@ a{color:#7cc0ff}
   <button class="banner" id="joinBanner" hidden></button>
   <button class="banner" id="setupBanner" hidden></button>
   <button class="banner" id="pkSoon" hidden></button>
+  <button class="banner" id="dueBar" hidden></button>
   <button class="banner alert" id="aiConn" hidden><span><b>AI not connected.</b> Photos save, but listings won't be written or priced until you connect your own AI. Tap to connect.</span></button>
   <div class="guide" id="shotGuide" aria-live="polite">
     <div class="gtop"><b id="gItem">Item 1</b><span id="gStep">Shot 1 of 5</span></div>
@@ -474,6 +475,10 @@ a{color:#7cc0ff}
     <div class="chips" id="phFix" style="margin-top:12px" hidden><button class="small" id="brighten">Brighten and clean up photos</button><button class="small" id="whiteBg">White background on cover photo</button><button class="small" id="unbright" hidden>Undo cleanup</button></div>
     <button class="yel" id="savePh" style="width:100%;margin-top:14px" hidden></button>
     <h2>Post it</h2>
+    <div class="nudge" id="schedBox"><b>Post on…</b> <span class="why" id="schedNow"></span>
+      <div class="chips" id="schedChips" style="margin-top:6px"><button class="small" data-sched="tonight">Tonight 7 PM</button><button class="small" data-sched="fri">Friday evening</button><button class="small" data-sched="sat">Saturday morning</button><input type="datetime-local" id="schedAt" aria-label="Custom post time" style="max-width:220px"><button class="small" data-sched="clear" id="schedClear" hidden>Post now instead</button></div>
+      <label class="f" for="availFrom" style="margin-top:6px">Available from (optional)</label><input type="date" id="availFrom">
+    </div>
     <div class="posts" id="posts"></div>
     <div id="others" hidden></div>
 

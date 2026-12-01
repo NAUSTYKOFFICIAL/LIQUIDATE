@@ -301,22 +301,46 @@ function shrink(im, max, type, q){
 async function addFiles(e){
   const fromCam = e.target.id === "cam", files = [...e.target.files].slice(0, 80); e.target.value = "";
   if (!files.length) return;
-  let bad = 0, n = fromCam ? curN : null;
+  let bad = 0, n = fromCam ? curN : null, badShot = "";
   if (!fromCam) { n = trayCount(curN) ? nextN() : curN; }
   for (const [i, f] of files.entries()) {
     if (files.length > 1) busy(`Saving photos… ${i + 1} of ${files.length}`, {pct: (i + 1) / files.length * 100});
     try {
       const {im, u} = await loadImg(f); URL.revokeObjectURL(u);
       const p = {id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2,6), n, t: Date.now(), blob: await shrink(im, 1600, "blob", .86), small: await shrink(im, 640, "blob", .7), thumb: shrink(im, 220, "url", .6)};
-      await putPhoto(p); tray.push(withUrl(p)); if (!(meta[n] ||= {}).room && curRoom) meta[n].room = curRoom;
+      await putPhoto(p); tray.push(withUrl(p)); if (!(meta[n] ||= {}).room && curRoom) meta[n].room = curRoom; if (!meta[n].cat) meta[n].cat = curCat;
+      if (fromCam) { const qa = photoQuality(im); if (qa) badShot = qa; }
+      scanCodes(f).then(found => { if (!found.length) return; const m = (meta[n] ||= {}); m.codes = [...(m.codes || [])]; for (const c of found) if (!m.codes.some(x => x.value === c.value)) m.codes.push(c); saveMeta(); if (n === curN) { renderShot(); toast(`Read ${found.map(c => c.kind).join(" and ")}: ${found[0].value.slice(0, 30)}. It'll be used to find the exact product.`); } }).catch(() => {});
     } catch { bad++; }
   }
   busy();
   if (!fromCam) { curN = n; meta[n] ||= {}; meta[n].lib = files.length > 1; }
   saveMeta(); renderShot();
   if (bad) toast(`${bad} photo${bad === 1 ? "" : "s"} couldn't be read.`);
+  else if (fromCam && badShot) { toast(`That photo looks ${badShot}. Tap Retake last to try again, or keep going.`); $("retake").classList.add("pulse"); setTimeout(() => $("retake").classList.remove("pulse"), 4000); }
   else if (fromCam) { const g = shotGuide(); toast(g.extra ? `Saved. All shots done for this item. Tap Done with item.` : `Saved. Next: ${g.shot[0]}.`); }
   else toast(`${files.length} photo${files.length === 1 ? "" : "s"} added. Review will sort them into items.`);
+}
+// Quick photo check on a 160px copy: average brightness, and edge sharpness (variance of a Laplacian).
+function photoQuality(im){
+  try {
+    const w = 160, h = Math.max(1, Math.round(160 * im.naturalHeight / im.naturalWidth)), c = document.createElement("canvas"); c.width = w; c.height = h;
+    const x = c.getContext("2d", {willReadFrequently: true}); x.drawImage(im, 0, 0, w, h); const d = x.getImageData(0, 0, w, h).data, g = new Float32Array(w * h);
+    let sum = 0; for (let i = 0; i < w * h; i++) { g[i] = .299 * d[i * 4] + .587 * d[i * 4 + 1] + .114 * d[i * 4 + 2]; sum += g[i]; }
+    const mean = sum / (w * h); let m2 = 0, n = 0, acc = 0;
+    for (let yy = 1; yy < h - 1; yy++) for (let xx = 1; xx < w - 1; xx++) { const i = yy * w + xx, L = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w]; acc += L; m2 += L * L; n++; }
+    const v = m2 / n - (acc / n) ** 2;
+    return mean < 28 ? "too dark" : mean > 245 ? "washed out" : v < 25 ? "blurry" : "";
+  } catch { return ""; }
+}
+// Barcodes and QR codes, read on the phone where the browser supports it (Android Chrome does).
+let bcd = null;
+async function scanCodes(file){
+  if (!("BarcodeDetector" in window)) return [];
+  try { bcd ||= new BarcodeDetector({formats: (await BarcodeDetector.getSupportedFormats()).filter(f => ["ean_13", "ean_8", "upc_a", "upc_e", "qr_code", "code_128", "code_39", "data_matrix"].includes(f))}); } catch { return []; }
+  const bmp = await createImageBitmap(file);
+  const r = await bcd.detect(bmp); bmp.close?.();
+  return r.map(b => ({kind: b.format === "qr_code" ? "QR" : /ean|upc/.test(b.format) ? "UPC" : "Barcode", value: String(b.rawValue || "").trim()})).filter(c => c.value);
 }
 const trayCount = n => tray.filter(p => p.n === n).length;
 const nextN = () => Math.max(curN, ...tray.map(p => p.n)) + 1;
@@ -327,10 +351,20 @@ const SHOTS = [
   ["Label or model number", "Close-up of the brand, model or serial plate. This is how the AI prices it exactly."],
   ["Flaws or wear", "Scratches, dents, stains or missing parts. Skip if there are none."],
   ["Size reference", "Put a card, soda can or your phone next to it. Skip if you'll measure it."]];
+const SHOTCATS = {
+  general: {n: "General", s: SHOTS},
+  electronics: {n: "Electronics", s: [["Front", "Whole item, straight on. Screen on if it powers up."], ["Back and ports", "Ports, jacks and any stickers."], ["Model or serial label", "Close-up of the label, usually underneath. Barcodes get read too."], ["Accessories", "Power supply, cables, remote, all together. They'll be listed as included."], ["Flaws", "Scratches, dead pixels, missing feet. Skip if none."]]},
+  music: {n: "Music gear", s: [["Front", "Whole item, knobs and controls visible."], ["Back and jacks", "Inputs, outputs, power jack."], ["Serial or model plate", "Close-up. This is how Reverb buyers check the exact model and year."], ["Accessories", "Power supply, cables, case. They'll be listed as included."], ["Wear", "Scratches, rust, worn knobs. Skip if none."]]},
+  media: {n: "DVDs, games, books", s: [["Front covers", "Lay them out so every title can be read. One photo can hold several."], ["Spines", "Stack them with the spines facing you."], ["Discs or pages", "Open one to show the disc or the pages."], ["Barcode", "The UPC on the back, for the exact edition."]]},
+  furniture: {n: "Furniture", s: [["Front", "Whole piece, from a few steps back."], ["Side", "Shows depth."], ["Size reference", "A tape measure or a door in the frame."], ["Maker label or tag", "Usually under a drawer or on the back."], ["Wear", "Scratches, stains, wobbly legs. Skip if none."]]},
+  tools: {n: "Tools", s: [["Whole tool", "With the battery if it has one."], ["Model plate", "Close-up of the model and voltage label."], ["Battery and charger", "They'll be listed as included."], ["Wear", "Cracks, missing guards, worn blades. Skip if none."]]},
+  clothing: {n: "Clothing, shoes", s: [["Front", "Laid flat or on a hanger."], ["Back", ""], ["Tag", "Brand, size and material tag."], ["Flaws", "Stains, pilling, holes. Skip if none."]]},
+  collectibles: {n: "Collectibles", s: [["Front", "Whole item, good light, plain background."], ["Back", ""], ["Marks and numbers", "Maker marks, edition numbers, signatures."], ["Box and papers", "Original box, certificates."], ["Flaws", "Chips, scratches, fading. Skip if none."]]}};
+let curCat = localStorage.getItem("liq-cat") || "general";
 const SEALSHOT = ["The factory seal", "Show the shrink wrap, seal tape or unopened flaps up close."];
 const condLabel = c => ({"New, sealed": "new, factory sealed", "New": "new, open box", "Like new": "like new", "Good": "used", "For parts / not working": "broken or for parts"})[c] || c;
 function shotGuide(n = curN){
-  const m = meta[n] || {}, skip = m.skip || [], took = trayCount(n), list = SHOTS.map((s, i) => i === 3 && m.cond === "New, sealed" ? SEALSHOT : s);
+  const m = meta[n] || {}, skip = m.skip || [], took = trayCount(n), list = (SHOTCATS[m.cat || curCat] || SHOTCATS.general).s.map((s, i, a) => m.cond === "New, sealed" && /flaw|wear/i.test(s[0]) ? SEALSHOT : s);
   let i = 0, t = took; const marks = list.map((_, k) => skip.includes(k) ? "sk" : "");
   for (; i < list.length; i++) { if (skip.includes(i)) continue; if (t > 0) { marks[i] = "ok"; t--; } else break; }
   if (i < list.length) marks[i] = "now";
@@ -345,6 +379,9 @@ function renderShot(){
   $("gShot").textContent = g.shot[0]; $("gHint").textContent = g.shot[1];
   $("gDots").innerHTML = g.marks.map(k => `<i class="${k}"></i>`).join("");
   $("shotBig").textContent = g.extra ? "Extra photo" : g.i ? "Take next photo" : "Take photo";
+  if ($("shotCat")) $("shotCat").value = m.cat || curCat;
+  const cd = m.codes || [], q = m.q || [];
+  if ($("shotCodes")) { $("shotCodes").hidden = !cd.length && !q.length; $("shotCodes").innerHTML = cd.map(c => `<span class="tg ok">${esc(c.kind)}: ${esc(c.value.slice(0, 40))}</span>`).join("") + q.map(t => `<span class="tg warn">${esc(t)}</span>`).join(""); }
   for (const b of $("condRow").querySelectorAll("[data-cond]")) b.setAttribute("aria-pressed", String(m.cond === b.dataset.cond));
   $("retake").disabled = !trayCount(curN); $("skipShot").disabled = g.extra;
   $("nextItem").classList.toggle("go", trayCount(curN) > 0 && g.extra);
@@ -372,6 +409,7 @@ $("shotBox").addEventListener("change", () => { (meta[curN] ||= {}).box = $("sho
 $("nextItem").onclick = () => { if (!trayCount(curN)) { toast("Shoot this item first."); return; } const done = (itemNums().indexOf(curN) + 1) || itemNums().length; curN = nextN(); saveMeta(); renderShot(); toast(`Item ${done} saved. Item ${itemNums().length + 1}: start with the front.`); };
 $("retake").onclick = async () => { const ph = tray.filter(p => p.n === curN).sort((a, b) => a.t - b.t), last = ph[ph.length - 1]; if (!last) return; tray = tray.filter(p => p !== last); await delPhoto(last.id); saveMeta(); renderShot(); toast("Last photo removed. Take it again."); $("cam").click(); };
 $("skipShot").onclick = () => { const m = (meta[curN] ||= {}), g = shotGuide(); if (g.extra) { toast("All shots done. Tap Done with item."); return; } (m.skip ||= []).push(g.i); saveMeta(); renderShot(); };
+$("shotCat")?.addEventListener("change", () => { curCat = $("shotCat").value; try { localStorage.setItem("liq-cat", curCat); } catch {} (meta[curN] ||= {}).cat = curCat; saveMeta(); renderShot(); toast(`Shot list: ${SHOTCATS[curCat].n}. New items use it until you change it.`); });
 $("condRow").addEventListener("click", e => { const b = e.target.closest("[data-cond]"); if (!b) return; const m = (meta[curN] ||= {}); m.cond = m.cond === b.dataset.cond ? "" : b.dataset.cond; if (m.cond === "New, sealed") m.box = true; saveMeta(); renderShot(); toast(m.cond ? `Item ${(itemNums().indexOf(curN) + 1) || itemNums().length + 1}: ${condLabel(m.cond)}.${m.cond === "New, sealed" ? " Original box checked." : ""}` : "Condition cleared. The AI will judge it from the photos."); });
 
 /* ---------- review ---------- */
@@ -461,6 +499,8 @@ Starting points only. Judge each item on its own (condition, size, value, local 
 - Furniture and big or heavy things: facebook first, craigslist as backup. Local pickup only.
 - Printers or electronics that don't power on, or are untested: ebay, condition "For parts / not working", unless heavy and worth under about $40, then facebook as cheap or free for parts.
 - Printing and office supplies (toner, ink, paper, labels, desk accessories): ebay if sealed, name-brand and worth $20+; otherwise facebook as a bundle.
+ACCESSORIES: a power supply, AC adapter, charger, battery, cables, remote, case or manual visible in the photos is INCLUDED with the item. Say so in the title when it fits (e.g. "w/ Power Supply", "w/ Charger"), list it under what's included, and price it in (a missing power supply usually lowers the price; an included one helps it sell). Never treat accessories as separate items.
+CODES: read any UPC or barcode digits, QR code text, model number and serial number you can see on labels, and use them to identify the exact model. Put what you read in "codes".
 Never claim something works unless the person said so. If function is unknown, say "untested". If they say it doesn't power on, condition is "For parts / not working" and say so plainly in the title and description.
 Identify the item as precisely as the photos and notes allow: brand, model, size, color, visible specs, included accessories, visible wear or damage. Don't invent model numbers you can't see; ask for them in "questions" instead.
 Price: research it from what you know of recent sold prices for this exact model and condition (eBay sold listings, Reverb price guide, local Marketplace prices in ${A.metro || A.city || "their area"}), then set what it should actually sell for within about a week on the chosen site, leaning a little below market for speed. "low" and "high" are the typical sold range.
@@ -485,7 +525,7 @@ OTHER PLATFORMS: only if this item would do NOTICEABLY better (more money or muc
 LOGISTICS: estimate how it moves. Judge size from the photos, using any known object for scale (credit card 3.4x2.1 in, letter paper 8.5x11 in, soda can 4.8 in tall, door 80 in tall, standard outlet cover 4.5 in tall). Packed shipping weight in pounds and a sensible box size in inches (LxWxH); the cheapest sensible way to ship it (e.g. "USPS Ground Advantage", "UPS Ground", "eBay label", "Reverb label", "Freight" for over about 70 lb or very large); a typical label cost to ship it about 1,000 miles; a short packing note; fragile and freight flags. For pickup: what vehicle it needs ("Car", "SUV", "Truck or van") and whether it takes 2 people to carry, plus a short pickup note (e.g. "Legs unscrew", "Bring straps").
 LOW VALUE: if the item is worth under about $15 and would sell better grouped with similar cheap things, set "low_value" to "bundle". If it is worth under about $5 or not worth the hassle of listing, set "low_value" to "free". Otherwise "".
 Reply with only JSON of this shape:
-{"items_in_photos":[] or, ONLY if the photos clearly show MORE THAN ONE separate item that could be sold on its own (e.g. two different pedals side by side), one entry each: {"label":"short name, e.g. 'EHX Big Muff pedal'","price":number}; leave it empty for one item with its accessories,"title":"string, max 70 chars, brand + model + key spec","brand":"brand or maker, empty if unknown","model":"model name or number, empty if unknown","serial":"serial number ONLY if clearly readable in a photo, else empty","replacement_value":number (what a NEW equivalent costs to buy today in the US, for insurance; for discontinued items use the closest current model),"ebay_title":"string, max 80 chars, keyword-rich","description":"string","condition":"New, sealed|New|Like new|Good|Fair|For parts / not working","category":"short category","site":"ebay|reverb|facebook|craigslist","also":["other good sites, 0-2"],"why":"one sentence on why that site","price":number,"low":number,"high":number,"fast":number,"questions":["0-3 short things to check that would raise the price or prevent returns"],"search":"short search phrase for checking sold prices","basis":"one sentence on how you got the price, e.g. which comps or adjustments","shippable":true or false (false if heavy, bulky, fragile or too cheap to be worth shipping),"ranking":[{"site":"facebook","price":0,"days":3,"why":""}],"other":[{"key":"","why":"","price":0,"gain":""}],"low_value":"" or "bundle" or "free","logistics":{"dims":"item LxWxH inches","lb":0,"box":"18x14x10","carrier":"","ship_cost":0,"pack":"","fragile":false,"freight":false,"vehicle":"Car|SUV|Truck or van","people":1,"pickup_note":""},"auction":{"recommend":false,"why":"one sentence","start":0,"reserve":0,"days":7,"end":"Sunday 7-9 PM Central","expect":0},"versions":{"ebay":{"title":"","price":0,"description":""},"reverb":{...},"facebook":{...},"craigslist":{...}}}`;
+{"codes":{"upc":"digits if readable","model":"model number if readable","serial":"serial if readable","qr":"QR text if readable"},"included":["accessories visible and included, e.g. 'power supply'"],"tiers":{"quick":{"price":number,"days":number,"sites":["facebook"]},"fair":{"price":number,"days":number,"sites":["ebay"]},"patient":{"price":number,"days":number,"sites":["reverb"]}} (quick = sells within about 3 days; fair = typical sold price, about 1-2 weeks; patient = top realistic price for a well-presented listing, may take a month; days = expected days to sell),"advice":{"action":"sell_now" or "wait","why":"one sentence for the seller, e.g. 'Patient sellers get about $60 more on Reverb; worth the wait'","gain":number (patient price minus quick price, after fees)},"items_in_photos":[] or, ONLY if the photos clearly show MORE THAN ONE separate item that could be sold on its own (e.g. two different pedals side by side), one entry each: {"label":"short name, e.g. 'EHX Big Muff pedal'","price":number}; leave it empty for one item with its accessories,"title":"string, max 70 chars, brand + model + key spec","brand":"brand or maker, empty if unknown","model":"model name or number, empty if unknown","serial":"serial number ONLY if clearly readable in a photo, else empty","replacement_value":number (what a NEW equivalent costs to buy today in the US, for insurance; for discontinued items use the closest current model),"ebay_title":"string, max 80 chars, keyword-rich","description":"string","condition":"New, sealed|New|Like new|Good|Fair|For parts / not working","category":"short category","site":"ebay|reverb|facebook|craigslist","also":["other good sites, 0-2"],"why":"one sentence on why that site","price":number,"low":number,"high":number,"fast":number,"questions":["0-3 short things to check that would raise the price or prevent returns"],"search":"short search phrase for checking sold prices","basis":"one sentence on how you got the price, e.g. which comps or adjustments","shippable":true or false (false if heavy, bulky, fragile or too cheap to be worth shipping),"ranking":[{"site":"facebook","price":0,"days":3,"why":""}],"other":[{"key":"","why":"","price":0,"gain":""}],"low_value":"" or "bundle" or "free","logistics":{"dims":"item LxWxH inches","lb":0,"box":"18x14x10","carrier":"","ship_cost":0,"pack":"","fragile":false,"freight":false,"vehicle":"Car|SUV|Truck or van","people":1,"pickup_note":""},"auction":{"recommend":false,"why":"one sentence","start":0,"reserve":0,"days":7,"end":"Sunday 7-9 PM Central","expect":0},"versions":{"ebay":{"title":"","price":0,"description":""},"reverb":{...},"facebook":{...},"craigslist":{...}}}`;
 const ERR = {timeout:"The AI was too slow on this item, so I skipped it for now. Your photos are kept. Tap Write to try again, or try fewer photos.", needs_own_key:"Connect your AI to unlock this. Go to Setup, then Your AI. Your photos are saved.", bad_key:"Your AI key was rejected. Check it in Setup, then Your AI.", not_granted:"This account can't use AI writing. Ask the household owner.", offline:"You're offline. Your photos are saved. Write the listings when you're back online.", ai_not_configured:"AI writing isn't set up on the server yet. The owner needs to add the AI key (see the setup guide).", upstream_error:"The AI service didn't answer. Try again in a minute.", bad_request:"That request was too big. Try fewer photos.", sampling_disabled:"AI writing isn't available on this account.", rate_limited:"You've hit a usage limit. Try again in a bit.", refused:"The AI wouldn't write this one. Try different photos or notes.", invalid_json:"A listing came back garbled. Tap again to retry.", image_rejected:"One of those photos couldn't be read.", session_expired:"You've been signed out. Sign in again from Setup, then retry."};
 const errMsg = e => ERR[e?.code] && (["ai_not_configured", "upstream_error", "bad_key"].includes(e.code) && e.message ? `${ERR[e.code]} Server said: ${String(e.message).slice(0, 160)}` : ERR[e.code]);
 const STOP = ["needs_own_key", "bad_key", "not_granted", "sampling_disabled", "rate_limited", "session_expired", "offline", "ai_not_configured"];
@@ -512,6 +552,10 @@ async function draft(imgs, notes, edited){
   return {
     title: String(r.title).slice(0,120), ebayTitle: String(r.ebay_title || r.title).slice(0,80),
     desc: String(r.description || ""), cond: String(r.condition || "Good"), cat: String(r.category || ""),
+    codes: Object.entries(r.codes || {}).filter(([k, v]) => v && String(v).trim() && !/^(digits|model|serial|qr)/i.test(String(v))).map(([k, v]) => ({kind: {upc: "UPC", model: "Model", serial: "Serial", qr: "QR"}[k] || k, value: String(v).slice(0, 80)})),
+    included: (Array.isArray(r.included) ? r.included : []).map(x => String(x).slice(0, 40)).filter(Boolean).slice(0, 8),
+    tiers: Object.fromEntries(["quick", "fair", "patient"].map(k => [k, {price: Math.max(0, Math.round(Number(r.tiers?.[k]?.price) || 0)), days: Math.max(0, Math.round(Number(r.tiers?.[k]?.days) || 0)), sites: (Array.isArray(r.tiers?.[k]?.sites) ? r.tiers[k].sites : []).filter(x => SITES[x]).slice(0, 3)}])),
+    advice: r.advice && /sell_now|wait/.test(r.advice.action) ? {action: r.advice.action, why: String(r.advice.why || "").slice(0, 200), gain: Math.round(Number(r.advice.gain) || 0)} : null,
     multi: (Array.isArray(r.items_in_photos) ? r.items_in_photos : []).map(x => ({label: String(x?.label || "").slice(0, 80), price: Math.max(0, Number(x?.price) || 0)})).filter(x => x.label).slice(0, 20),
     ins: {brand: String(r.brand || "").slice(0, 60), model: String(r.model || "").slice(0, 80), serial: String(r.serial || "").slice(0, 60), repl: Math.max(0, Math.round(Number(r.replacement_value) || 0))},
     site, siteAI: site, also: Array.isArray(r.also) ? r.also.filter(s => SITES[s] && s !== site) : [],
@@ -539,11 +583,12 @@ async function writeAll(){
     if (stopWrite) break;
     busy(lbl(), {pct: (i + .15) / todo.length * 100, stop: () => { stopWrite = true; }}); clearInterval(window._wt); window._wt = setInterval(() => { if (!$("busy").hidden && !stopWrite) { $("busyTxt").textContent = lbl(); $("busyBar").firstChild.style.width = Math.min(98, (i + Math.min(.9, .15 + (Date.now() - t0) / 40000)) / todo.length * 100) + "%"; } }, 1000);
     try {
-      const notes = [g.label ? `Rough guess at what it is (may be wrong): ${g.label}` : "", g.note ? `ITEM NOTES (facts, override photos): ${g.note}` : "", g.box ? BOXTXT : "", condTxt(g.cond), SHIPTXT[g.ship] || "", all ? `Seller's notes for every item: ${all}` : ""].filter(Boolean).join("\n");
+      const notes = [(g.codes || []).length ? `CODES READ FROM THE PHOTOS by the phone (exact, trust these over guesses): ${g.codes.map(c => `${c.kind} ${c.value}`).join("; ")}. Use a UPC or model number to identify the exact product, edition and specs, and price it from sold listings of that exact product. If a QR code is a product or manufacturer link, use what it tells you.` : "", g.cat && g.cat !== "general" ? `Category: ${SHOTCATS[g.cat]?.n}.` : "", g.label ? `Rough guess at what it is (may be wrong): ${g.label}` : "", g.note ? `ITEM NOTES (facts, override photos): ${g.note}` : "", g.box ? BOXTXT : "", condTxt(g.cond), SHIPTXT[g.ship] || "", all ? `Seller's notes for every item: ${all}` : ""].filter(Boolean).join("\n");
       const f = await draft(imgLimit ? g.ph.slice(0, imgMax).map(p => p.blob) : [], notes);
       const it = {id: newId(), who: newWho(), status: "inv", posted: {}, created: Date.now(), thumb: g.ph[0]?.thumb || "", hint: all, notes: (g.note || "").split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), ...f};
       it.ship = g.ship || (f.shippable ? "ship" : "local"); fixSite(it);
       if (g.cond) it.cond = g.cond;
+      it.codes = [...(g.codes || []), ...(it.codes || [])].filter((c, i, a) => c.value && a.findIndex(x => x.value === c.value) === i).slice(0, 12);
       it.ins = {...(it.ins || {}), room: g.room || ""};
       if (g.box) { it.box = true; it.notes = [...it.notes.filter(n => !/original box/i.test(n)), "Original box included"]; }
       photoMem[it.id] = g.ph;
@@ -578,7 +623,13 @@ function openEditor(it){
   $("cond").value = it.cond; $("cat").value = it.cat || ""; $("desc").value = it.desc || "";
   $("why").textContent = it.status === "free" ? "Free pile: post it on Facebook or Craigslist as free, or donate it." : (it.why ? `Best on ${SITES[it.site].name}: ${it.why}` : "");
   $("range").textContent = (it.low && it.high ? `Sells ${money(it.low)} to ${money(it.high)}` : "") + (it.liveAt ? ` · live check ${ago(it.liveAt)}` : LIVE ? " · estimate, live check pending" : " · AI estimate");
-  $("priceChips").innerHTML = it.status === "free" ? "" : [["Live price", it.live?.[it.site]?.price], ["Quick sale", it.fast], ["Middle", it.low && it.high ? (it.low + it.high) / 2 : 0], ["Top", it.high]]
+  const T = it.tiers || {}, tierOk = T.quick?.price && T.fair?.price && T.patient?.price;
+  $("tiers").hidden = !tierOk || it.status === "free";
+  if (tierOk) $("tiers").innerHTML = [["quick", "Quick sale"], ["fair", "Fair market"], ["patient", "Patient max"]].map(([k, l]) => `<button class="tier${Number(it.price) === T[k].price ? " on" : ""}" data-p="${T[k].price}"><small>${l}</small><b>${money(T[k].price)}</b><span>${T[k].days ? `~${T[k].days} day${T[k].days === 1 ? "" : "s"}` : ""}${T[k].sites.length ? " · " + T[k].sites.map(x => SITES[x].name).join(", ") : ""}</span></button>`).join("") +
+    (it.advice ? `<p class="advice ${it.advice.action}"><b>${it.advice.action === "wait" ? "Worth the wait" : "Sell now"}</b>${it.advice.gain > 0 ? ` · waiting could earn about ${money(it.advice.gain)} more` : ""}. ${esc(it.advice.why)}</p>` : "");
+  $("codesLine").hidden = !(it.codes || []).length && !(it.included || []).length;
+  $("codesLine").innerHTML = (it.codes || []).map(c => `<span class="tg ok">${esc(c.kind)}: ${esc(c.value)}</span>`).join("") + ((it.included || []).length ? `<span class="tg">Includes: ${esc(it.included.join(", "))}</span>` : "");
+  $("priceChips").innerHTML = it.status === "free" || tierOk ? "" : [["Live price", it.live?.[it.site]?.price], ["Quick sale", it.fast], ["Middle", it.low && it.high ? (it.low + it.high) / 2 : 0], ["Top", it.high]]
     .filter(x => x[1]).map(([l,v]) => `<button class="small" data-p="${Math.round(v)}">${esc(l)} ${money(v)}</button>`).join("");
   const qs = $("qs"); qs.hidden = !it.qs?.length;
   qs.innerHTML = `<b>Worth checking</b><ul>${(it.qs||[]).map(q => `<li>${esc(q)}</li>`).join("")}</ul>`;
@@ -595,6 +646,7 @@ function openEditor(it){
   renderOthers(); renderNudge(); renderNotes(); titleNote(); renderPosts(); renderSave(); renderMulti(); renderReplies(); renderStatus();
 }
 function titleNote(){ const n = $("title").value.length; $("titleNote").textContent = cur?.site === "ebay" ? `${n}/80 characters` : ""; }
+$("tiers").onclick = e => { const b = e.target.closest("button[data-p]"); if (b) { $("price").value = b.dataset.p; flush(); openEditor(cur); toast(`Price set to ${money(Number(b.dataset.p))}.`); } };
 $("priceChips").onclick = e => { const b = e.target.closest("button"); if (b) { $("price").value = b.dataset.p; flush(); renderPosts(); } };
 let t; const flushSoon = () => { clearTimeout(t); t = setTimeout(flush, 700); };
 function flush(){
@@ -832,7 +884,7 @@ function splitAsk(){
     try {
       const ph = photosOf(it);
       if (!ph.length) throw {code: "no_photos", message: "This item's photos aren't on this phone yet."};
-      const r = await Promise.race([new Promise((_, rej) => setTimeout(() => rej({code: "timeout"}), 80000)), sample.json(`List every separate item for sale visible in these photos (for example each DVD, game, book, pedal or tool), one entry per physical item. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Photos are numbered 1 to ${Math.min(ph.length, imgMax)} in the order attached. For each item also give where it is, so it can be cropped: "photo" (which photo shows it best) and "box" [ymin, xmin, ymax, xmax] scaled 0 to 1000 around just that item. Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'","photo":1,"box":[0,0,1000,1000]}]}. Up to 20 items.`, {images: imgLimit ? ph.slice(0, imgMax).map(p => p.blob) : undefined, cache: false})]);
+      const r = await Promise.race([new Promise((_, rej) => setTimeout(() => rej({code: "timeout"}), 80000)), sample.json(`List every separate item for sale visible in these photos (for example each DVD, game, book, pedal or tool), one entry per physical item. Accessories that belong to an item (power supply, AC adapter, cables, case, remote) are NOT separate items; leave them out. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Photos are numbered 1 to ${Math.min(ph.length, imgMax)} in the order attached. For each item also give where it is, so it can be cropped: "photo" (which photo shows it best) and "box" [ymin, xmin, ymax, xmax] scaled 0 to 1000 around just that item. Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'","photo":1,"box":[0,0,1000,1000]}]}. Up to 20 items.`, {images: imgLimit ? ph.slice(0, imgMax).map(p => p.blob) : undefined, cache: false})]);
       clearInterval(tk);
       const items2 = (r?.items || []).map(x => ({label: String(x?.label || "").trim(), photo: Math.max(1, Number(x?.photo) || 1), box: Array.isArray(x?.box) && x.box.length === 4 && x.box.every(n => Number.isFinite(Number(n))) ? x.box.map(Number) : null})).filter(x => x.label).slice(0, 20);
       const L = items2.map(x => x.label);

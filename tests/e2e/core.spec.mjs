@@ -565,3 +565,62 @@ test("split: draw a box by hand around an item the AI missed, and it gets its ow
   expect(sizes[0]).toBeLessThan(sizes[1]);
   expect(errs).toEqual([]);
 });
+
+test("duplicates: same item twice is caught, delete has undo, merge keeps photos, near-identical photos keep the sharpest", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "dups");
+  await writeOne(page, ["p1.jpg", "p2.jpg"], false); await closeEditor(page);
+  await writeOne(page, ["p1.jpg"], false); await closeEditor(page);
+  await go(page, "vPile");
+  await expect(page.locator("#dupBar")).toBeVisible();
+  await expect(page.locator("#dupBar")).toContainText("Possible duplicate");
+  // delete the extra, then undo
+  await page.click('#dupBar [data-dup="del"]');
+  await expect(page.locator("#list .item")).toHaveCount(1);
+  await expect(page.locator("#undoBar")).toBeVisible();
+  await page.click("#undoBtn");
+  await expect(page.locator("#list .item")).toHaveCount(2);
+  // merge: one item left, with all 3 photos
+  await page.click('#dupBar [data-dup="merge"]');
+  await expect(page.locator("#list .item")).toHaveCount(1);
+  await expect(page.locator("#undoBar")).toBeHidden({timeout: 15_000});
+  expect((await state()).docs.filter(d => d.path === "items").length).toBe(1);
+  await page.locator("#list .item").first().click();
+  await expect(page.locator("#edPics img")).toHaveCount(3);
+  // p1 is in there twice: offered for removal
+  await expect(page.locator("#dupPh")).toContainText("nearly the same");
+  await page.click("#dupPhGo");
+  await expect(page.locator("#edPics img")).toHaveCount(2);
+  await page.click("#undoBtn");
+  await expect(page.locator("#edPics img")).toHaveCount(3);
+  await page.click("#dupPhKeep");
+  await expect(page.locator("#dupPh")).toBeHidden();
+  expect(errs).toEqual([]);
+});
+
+test("crossposting: sold opens a take-down checklist, the reminder stays until every site is ticked, same price everywhere", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "takedown");
+  await writeOne(page);
+  await expect(page.locator("#posts")).toContainText("$380");
+  expect(await page.locator("#posts").innerText()).not.toMatch(/\$300|\$280|\$400/);
+  for (const k of ["facebook", "craigslist", "ebay"]) { const b = page.locator(`#posts [data-mark="${k}"]`); if (await b.count()) await b.click(); }
+  await expect(page.locator("#toast")).toContainText("3 sites");
+  await page.locator("summary", {hasText: "Quick replies to buyers"}).click();
+  await expect(page.locator("#replies")).toContainText("Pending");
+  await page.click('#statusBtns [data-s="sold"]');
+  await page.click("#mYes");
+  await expect(page.locator("#modalBody")).toContainText("take down the other listings");
+  await expect(page.locator("#tdRows [data-td]")).toHaveCount(3);
+  await page.locator('#tdRows [data-td="facebook"]').check();
+  await page.click("#mNo");
+  await closeEditor(page).catch(() => {});
+  await go(page, "vPile");
+  await expect(page.locator("#tdBar")).toContainText("still listed");
+  await page.click("#tdGo");
+  await page.locator('#tdRows [data-td="craigslist"]').check();
+  await page.locator('#tdRows [data-td="ebay"]').check();
+  await expect(page.locator("#toast")).toContainText("All listings are down");
+  await expect(page.locator("#tdBar")).toBeHidden();
+  expect(errs).toEqual([]);
+});

@@ -514,6 +514,7 @@ Identify the item as precisely as the photos and notes allow: brand, model, size
 Price: research it from what you know of recent sold prices for this exact model and condition (eBay sold listings, Reverb price guide, local Marketplace prices in ${A.metro || A.city || "their area"}), then set what it should actually sell for within about a week on the chosen site, leaning a little below market for speed. "low" and "high" are the typical sold range.
 If the seller gives ITEM NOTES, they are facts that override the photos. Price for them the way a buyer would: missing parts (e.g. a PC with no hard drive and no GPU, a printer with no toner, a guitar with no case or power supply) lower the price by roughly what the buyer must spend to make it complete, and the description must state them plainly up front.
 If the seller pastes RECENT SOLD LISTINGS, treat them as the main pricing evidence: use sold prices of the same or closest model in a similar condition and configuration, ignore active or unsold listings, outliers and shipping, and adjust for differences from this item.
+TONE: kind, honest and straightforward, like a good neighbor. Never hide or play down a flaw. No fake urgency or pressure ("won't last", "act fast", "priced to move", "serious buyers only", "no lowballers"). Respect the buyer's time: give the facts they need to decide without messaging.
 Description: write it the way a careful private seller writes a used-item listing. Plain, honest, scannable, 70-160 words, no emoji, no hype, no ALL CAPS. In this order:
 1. One-line summary: brand, model, what it is.
 2. Condition, honestly: cosmetic wear you can see in the photos (scratches, scuffs, dents, yellowing, stains, missing knobs or feet) or "light wear consistent with normal use"; never say "mint" unless it looks it.
@@ -655,7 +656,7 @@ function openEditor(it){
   const au = it.auction, ac = $("auc"); ac.hidden = !au || it.status === "free";
   if (au) ac.innerHTML = `<b>Auction pick: should beat a fixed price on eBay</b><div>${esc(au.why)}${it.ship === "local" ? " Switch Delivery to Will ship to auction it." : ""}</div>
     <dl><dt>Format</dt><dd>eBay auction, ${esc(au.days)} days</dd><dt>Start bid</dt><dd>${money(au.start)}</dd><dt>Reserve</dt><dd>${au.reserve ? money(au.reserve) : "None"}</dd><dt>End it</dt><dd>${esc(au.end)}</dd>${au.expect ? `<dt>Likely final</dt><dd>${money(au.expect)}</dd>` : ""}</dl>`;
-  renderOthers(); renderNudge(); renderNotes(); titleNote(); renderPosts(); renderSave(); renderMulti(); renderReplies(); renderStatus();
+  renderOthers(); renderNudge(); renderNotes(); setTimeout(renderDupPh, 0); titleNote(); renderPosts(); renderSave(); renderMulti(); renderReplies(); renderStatus();
 }
 function titleNote(){ const n = $("title").value.length; $("titleNote").textContent = cur?.site === "ebay" ? `${n}/80 characters` : ""; }
 $("tiers").onclick = e => { const b = e.target.closest("button[data-p]"); if (b) { $("price").value = b.dataset.p; flush(); openEditor(cur); toast(`Price set to ${money(Number(b.dataset.p))}.`); } };
@@ -781,10 +782,11 @@ const SITECOND = {
   offerup: {"New, sealed": "New (never used)", "New": "Open box (never used)", "Like new": "Reconditioned/Certified", "Good": "Used (normal wear)", "Fair": "Used (normal wear)", "For parts / not working": "For parts"}};
 const siteCond = (k, c) => SITECOND[k]?.[c] || c || "";
 function listingText(it, k){
-  if (k !== it.site && it.v?.[k]) { const x = it.v[k]; it = {...it, title: x.title, desc: x.desc || it.desc, price: x.price || it.price}; }
+  if (k !== it.site && it.v?.[k]) { const x = it.v[k]; it = {...it, title: x.title, desc: x.desc || it.desc}; }  // same fair price on every site
   let title = it.title || "", price = it.price, body = (it.desc || "").trim().replace(new RegExp(`\\n*\\s*(Local )?pickup (only )?(in )?,? ?${town().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.?( No shipping\\.)?( If the ad is up, it's available\\.)?\\s*$`, "i"), "");
   if (it.status === "free") { title = "FREE: " + title.replace(/^free:?\s*/i, ""); price = 0; body += `\n\nFree. Pickup in ${town()}, first come first served.`; }
   else if (it.ship === "local") body += `\n\nLocal pickup only, ${town()}. No shipping.`;
+  if (it.status !== "free" && SITES[k]?.local) body += `\nIt goes to the first person who picks it up with payment. Happy to hold it with a small deposit.`;
   if ((it.ship === "local" || it.status === "free" || SITES[k]?.local) && it.logi && (it.logi.people > 1 || it.logi.vehicle === "Truck or van")) body += `\n${it.logi.vehicle === "Truck or van" ? "Bring a truck or van" : it.logi.vehicle === "SUV" ? "Needs an SUV or bigger" : ""}${it.logi.people > 1 ? (it.logi.vehicle !== "Car" ? " and a helper" : "Bring a helper") : ""}.${it.logi.pnote ? " " + it.logi.pnote.replace(/\.$/, "") + "." : ""}`;
   else if (SITES[k].local) body += k === "craigslist" ? `\n\nPickup in ${town()}. If the ad is up, it's available.` : `\n\nPickup in ${town()}.`;
   if (k === "ebay" && title.length > 80) title = it.ebayTitle || title.slice(0, 80);
@@ -798,7 +800,7 @@ function siteOrder(it){
   return f.length ? f : out;
 }
 function ago(t){ const h = Math.round((Date.now() - t) / 3600000); return h < 1 ? "just now" : h < 24 ? `${h}h ago` : `${Math.round(h / 24)}d ago`; }
-function sitePrice(it, k){ const lv = it.live?.[k]; return lv?.price || it.v?.[k]?.price || it.rank?.find(x => x.site === k)?.price || (it.price || 0); }
+function sitePrice(it, k){ const lv = it.live?.[k]; return lv?.price || (it.price || 0); }
 const LF = {lDims: "dims", lLb: "lb", lBox: "box", lCost: "cost", lCarrier: "carrier", lPack: "pack", lVeh: "vehicle", lPeople: "people", lPnote: "pnote"};
 function renderLogi(){
   const it = cur, L = it.logi || {};
@@ -872,7 +874,8 @@ async function copy(text){ try { await navigator.clipboard.writeText(text); retu
 $("posts").addEventListener("click", async e => {
   const a = e.target.closest("a[data-k]"), m = e.target.closest("[data-mark]"), c = e.target.closest("[data-copy]");
   if (a) { flush(); const k = a.dataset.k; lastSite = k; const ok = await copy(listingText(cur, k).all); renderPosts(); toast(ok ? `Copied. Paste into ${SITES[k].name}, add photos, then tap Posted it.` : "Couldn't copy automatically. Use the Copy buttons."); }
-  if (m) { flush(); cur = {...cur, posted: {...cur.posted, [m.dataset.mark]: Date.now()}, status: ["free","pending"].includes(cur.status) ? cur.status : "posted", listedAt: cur.listedAt || Date.now()}; await save(cur); openEditor(cur); }
+  if (m) { flush(); const nSites = Object.keys(cur.posted || {}).length + 1; if (nSites === 3) toast("That's 3 sites. More than that gets hard to keep in sync, and buyers get let down when it's already sold elsewhere."); else if (nSites > 3) toast(`That's ${nSites} sites. Remember to take down every one when it sells.`);
+    cur = {...cur, posted: {...cur.posted, [m.dataset.mark]: Date.now()}, status: ["free","pending"].includes(cur.status) ? cur.status : "posted", listedAt: cur.listedAt || Date.now()}; await save(cur); openEditor(cur); }
   if (c) { flush(); const k = lastSite && SITES[lastSite] ? lastSite : cur.site, txt = listingText(cur, k); const v = c.dataset.copy === "price" ? String(Math.round(txt.price||0)) : txt[c.dataset.copy]; toast(await copy(v) ? "Copied." : "Couldn't copy. Long-press the field instead."); }
 });
 
@@ -1137,6 +1140,7 @@ function renderReplies(){
     ["No holds", "I can't hold it, but it's yours if you're the first one here with cash."],
     ...(it.ship !== "local" ? [["Shipping", "Yes, I can ship. Buy through the listing and it goes out within 2 business days."]] : []),
     ["Does it work?", it.cond === "For parts / not working" ? "It's sold as-is for parts. It doesn't work fully, and the listing says what's wrong." : /new/i.test(it.cond || "") ? "It's new and unused." : "Yes, it works. I tested it, and you're welcome to check it at pickup."],
+    ["Pending", "Someone's coming to pick it up. If it falls through, I'll message you first."],
     ["Bundle deal", "If you're interested in more of my listings, I'll give you a better price on the bundle. Let me know which ones."],
     ["Sold", "Sorry, it's sold. Thanks for asking!"]
   ];
@@ -1237,13 +1241,13 @@ $("statusBtns").addEventListener("click", async e => {
   const s = b.dataset.s;
   if (s === "sell" || s === "keep" || s === "inv") { await decide([cur.id], s); cur = items.find(x => x.id === cur.id) || cur; setTab(cur.status); openEditor(cur); return; }
   if (s === "sold") { ask(`<h2 style="margin-top:0">Sold for how much?</h2><input type="number" id="soldAmt" inputmode="decimal" value="${esc(cur.price||"")}"><p class="note">Remember to mark it sold or delete it on the other sites.</p><div class="chips"><button id="mNo">Cancel</button><button class="yel" id="mYes">Mark sold</button></div>`,
-      async () => { cur = {...cur, status: "sold", soldFor: Number($("soldAmt").value) || cur.price, soldAt: Date.now()}; await save(cur); toast("Nice. One less thing."); closeEditor(); }); return; }
+      async () => { const td = Object.fromEntries(Object.keys(cur.posted || {}).map(k => [k, false])); cur = {...cur, status: "sold", soldFor: Number($("soldAmt").value) || cur.price, soldAt: Date.now(), takedown: td}; await save(cur); if (Object.keys(td).length) takedownAsk(cur); else { toast("Nice. One less thing."); closeEditor(); } }); return; }
   if (s === "free") { cur = {...cur, status: "free", prevShip: cur.ship}; fixSite(cur); await save(cur); openEditor(cur); toast("Moved to the free pile. Post it free on Facebook or Craigslist."); return; }
   if (s === "draft" && cur.status === "free") { cur = {...cur, status: Object.keys(cur.posted || {}).length ? "posted" : "draft", ship: cur.prevShip || cur.ship}; await save(cur); openEditor(cur); return; }
   cur = {...cur, status: s, [s + "At"]: Date.now()}; await save(cur);
   if (s === "gone") { toast("Gone. Nice."); closeEditor(); return; }
   openEditor(cur);
-  if (s === "pending") toast("Marked buyer coming. Use Sold or Fell through after.");
+  if (s === "pending") { const L = Object.keys(cur.posted || {}); toast(L.length > 1 ? `Marked buyer coming. Mark it pending on ${L.map(k => SITES[k]?.short || SITES[k]?.name).join(" and ")} too, and copy the Pending reply for other buyers.` : "Marked buyer coming. Copy the Pending reply for other buyers."); }
 });
 function closeEditor(){ cur = null; $("editor").hidden = true; document.body.style.overflow = ""; render(); }
 function ask(html, yes){
@@ -1539,7 +1543,7 @@ $("bundleBar").onclick = e => {
   if (e.target.id === "bundleOff") { bundling = false; picked.clear(); render(); }
 };
 function render(){
-  renderWho(); renderPeople(); if (!deepDone && items.length) setTimeout(openDeepLink, 0); if (items.some(x => x.status === "posted")) setTimeout(autoDrops, 0);
+  renderWho(); renderPeople(); try { renderDups(mine()); renderTakedown(); } catch (e) { reportErr(e); } if (!deepDone && items.length) setTimeout(openDeepLink, 0); if (items.some(x => x.status === "posted")) setTimeout(autoDrops, 0);
   const pool = mine(), by = (...s) => pool.filter(x => s.includes(x.status));
   const sum = (arr, f) => arr.reduce((a, x) => a + (Number(x[f]) || 0), 0);
   const drops = by("posted").filter(dropInfo).length;
@@ -1903,4 +1907,115 @@ async function aiBanner(){
 }
 $("aiConn").onclick = () => openWiz(ROLE === "member" ? 0 : 1);
 setTimeout(aiBanner, 300);
+/* ---------- duplicates: same item twice, or near-identical photos. Nothing is deleted without a tap, and every removal can be undone for 10 seconds. ---------- */
+var undoT = null, undoFns = null;
+function undoable(msg, undo, commit){
+  if (undoFns) { clearTimeout(undoT); undoFns.commit(); }
+  undoFns = {undo, commit}; $("undoTxt").textContent = msg; $("undoBar").hidden = false;
+  undoT = setTimeout(() => { $("undoBar").hidden = true; const f = undoFns; undoFns = null; f?.commit(); }, 10000);
+}
+$("undoBtn").onclick = async () => { clearTimeout(undoT); $("undoBar").hidden = true; const f = undoFns; undoFns = null; if (f) { await f.undo(); toast("Undone."); } };
+function normT(t){ return String(t || "").toLowerCase().replace(/brand new|factory sealed|w\/|with|used|new|the|and|for/g, " ").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(w => w.length > 1); }
+var dupCache = {sig: "", out: []};
+function dupPairs(list){
+  const act = list.filter(x => !["sold", "gone"].includes(x.status) && !x.bundleOf && !String(x.id).startsWith("tmp")), hid = new Set(hiddenDups());
+  const sig = act.map(x => x.id + ":" + (x.title || "").length).join(",") + "|" + hid.size;
+  if (sig === dupCache.sig) return dupCache.out;
+  // index items by title word and by code, so only items that share something are compared
+  const T = new Map(act.map(x => [x.id, new Set(normT(x.title))])), idx = new Map(), cand = new Set();
+  const add = (k, x) => { const l = idx.get(k); if (l) { for (const y of l) cand.add(y.id < x.id ? y.id + "|" + x.id : x.id + "|" + y.id); if (l.length < 30) l.push(x); } else idx.set(k, [x]); };
+  for (const x of act) { const w = [...T.get(x.id)].sort((p, q) => q.length - p.length).slice(0, 2); for (const t of w) add("w:" + t, x); for (const c of x.codes || []) if (c.value) add("c:" + c.value, x); if (x.ins?.serial) add("s:" + x.ins.serial, x); }
+  const by = new Map(act.map(x => [x.id, x])), out = [];
+  for (const key of cand) {
+    const [ia, ib] = key.split("|"), a = by.get(ia), b = by.get(ib); if (!a || !b || hid.has([a.id, b.id].sort().join("|")) || (a.notDup || []).includes(b.id) || (b.notDup || []).includes(a.id)) continue;
+    const code = (a.codes || []).some(c => c.value && (b.codes || []).some(d => d.value === c.value)) || (a.ins?.serial && a.ins.serial === b.ins?.serial);
+    const A2 = T.get(a.id), B2 = T.get(b.id); const inter = [...A2].filter(w => B2.has(w)).length, uni = new Set([...A2, ...B2]).size;
+    if (code || (uni && inter / uni >= 0.75 && A2.size >= 2)) { out.push([a, b]); if (out.length >= 10) break; }
+  }
+  dupCache = {sig, out}; return out;
+}
+function hiddenDups(){ try { return JSON.parse(localStorage.getItem("liq-notdup") || "[]"); } catch { return []; } }
+function renderDups(pool){
+  const el = $("dupBar"); if (!el) return; const P = dupPairs(pool); el.hidden = !P.length; if (!P.length) return;
+  const [a, b] = P[0];
+  el.innerHTML = `<b>Possible duplicate${P.length > 1 ? `s (${P.length})` : ""}:</b> "${esc(a.title.slice(0, 50))}" looks like the same thing as "${esc(b.title.slice(0, 50))}".
+    <div class="chips" style="margin-top:6px"><button class="small yel" data-dup="merge" data-a="${esc(a.id)}" data-b="${esc(b.id)}">Merge into one</button><button class="small" data-dup="keep" data-a="${esc(a.id)}" data-b="${esc(b.id)}">Keep both</button><button class="small" data-dup="del" data-a="${esc(a.id)}" data-b="${esc(b.id)}">Delete the extra</button></div>`;
+}
+$("dupBar").addEventListener("click", async e => {
+  const t = e.target.closest("[data-dup]"); if (!t) return;
+  const a = items.find(x => x.id === t.dataset.a), b = items.find(x => x.id === t.dataset.b); if (!a || !b) return;
+  if (t.dataset.dup === "keep") { localStorage.setItem("liq-notdup", JSON.stringify([...hiddenDups(), [a.id, b.id].sort().join("|")].slice(-200))); render(); toast("Kept both. I won't ask about these two again."); return; }
+  // keep the one with more photos (or the older one); the extra is hidden now and removed after 10 seconds unless you tap Undo
+  const keep = photosOf(b).length > photosOf(a).length ? b : a, extra = keep === a ? b : a;
+  const snapshot = items.slice();
+  let copied = [];
+  if (t.dataset.dup === "merge") {
+    const have = photosOf(keep).length;
+    for (const p of photosOf(extra).slice(0, Math.max(0, 12 - have))) { const c = {...p, id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), itemId: keep.id, aid: null}; delete c.u; delete c.url; await putPhoto(c); (photoMem[keep.id] ||= []).push(withUrl(c)); copied.push(c.id); }
+    const notes = [...new Set([...(keep.notes || []), ...(extra.notes || [])])], merged = {...keep, notes, codes: [...(keep.codes || []), ...(extra.codes || []).filter(c => !(keep.codes || []).some(d => d.value === c.value))]};
+    await save(merged);
+  }
+  items = items.filter(x => x.id !== extra.id); render();
+  undoable(t.dataset.dup === "merge" ? `Merged into "${keep.title.slice(0, 30)}".` : `Deleted the extra "${extra.title.slice(0, 30)}".`,
+    async () => { if (!items.some(x => x.id === extra.id)) items.push(extra); if (copied.length) { photoMem[keep.id] = (photoMem[keep.id] || []).filter(p => !copied.includes(p.id)); for (const id of copied) await delPhoto(id); await save(snapshot.find(x => x.id === keep.id) || keep); } render(); },
+    async () => { items.push(extra); await remove(extra.id); });
+});
+// Near-identical photos inside one item: a tiny 9x8 brightness fingerprint per photo; matching ones are offered for removal, keeping the sharpest.
+var phHash = {};
+async function photoPrint(p){
+  if (phHash[p.id]) return phHash[p.id];
+  const src = p.u || p.url || p.thumb; if (!src) return null;
+  const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+  const c = document.createElement("canvas"); c.width = 17; c.height = 16; const g = c.getContext("2d", {willReadFrequently: true}); g.drawImage(im, 0, 0, 17, 16);
+  const d = g.getImageData(0, 0, 17, 16).data, bits = []; for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const i = (y * 17 + x) * 4, j = i + 4; bits.push((d[i] + d[i + 1] + d[i + 2]) > (d[j] + d[j + 1] + d[j + 2]) ? 1 : 0); }
+  const cc = document.createElement("canvas"); cc.width = 4; cc.height = 3; const cg = cc.getContext("2d", {willReadFrequently: true}); cg.drawImage(im, 0, 0, 4, 3); const col = [...cg.getImageData(0, 0, 4, 3).data].filter((_, k) => k % 4 !== 3);
+  const s = document.createElement("canvas"), W = 160, H = Math.max(1, Math.round(160 * im.naturalHeight / im.naturalWidth)); s.width = W; s.height = H; const sg = s.getContext("2d", {willReadFrequently: true}); sg.drawImage(im, 0, 0, W, H);
+  const a = sg.getImageData(0, 0, W, H).data, L = []; for (let i = 0; i < W * H; i++) L.push(a[i * 4] * .3 + a[i * 4 + 1] * .59 + a[i * 4 + 2] * .11);
+  let m = 0, m2 = 0, n = 0; for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x, v = 4 * L[i] - L[i - 1] - L[i + 1] - L[i - W] - L[i + W]; m += v; m2 += v * v; n++; }
+  return (phHash[p.id] = {bits, col, sharp: n ? m2 / n - (m / n) ** 2 : 0});
+}
+async function dupPhotos(it){
+  const ph = photosOf(it); if (ph.length < 2) return [];
+  const pr = []; for (const p of ph) { try { pr.push([p, await photoPrint(p)]); } catch { } }
+  const extra = new Set();
+  for (let i = 0; i < pr.length; i++) for (let j = i + 1; j < pr.length; j++) {
+    const [p, a] = pr[i], [q, b] = pr[j]; if (!a || !b || extra.has(p.id) || extra.has(q.id)) continue;
+    const dist = a.bits.reduce((s, v, k) => s + (v !== b.bits[k]), 0), cdiff = a.col.reduce((s, v, k) => s + Math.abs(v - b.col[k]), 0) / a.col.length;
+    if (dist <= 12 && cdiff < 18) extra.add(a.sharp >= b.sharp ? q.id : p.id);
+  }
+  return ph.filter(p => extra.has(p.id));
+}
+async function renderDupPh(){
+  const el = $("dupPh"), it = cur; if (!el || !it) return; el.hidden = true;
+  if (it.dupOk || ["sold", "gone"].includes(it.status)) return;
+  const ex = await dupPhotos(it); if (cur !== it || !ex.length) return;
+  el.hidden = false; el.innerHTML = `<b>${ex.length === 1 ? "One photo is" : ex.length + " photos are"} nearly the same as another.</b> Remove ${ex.length === 1 ? "it" : "them"} and keep the sharpest?<div class="chips" style="margin-top:6px"><button class="small yel" id="dupPhGo">Remove the extra${ex.length === 1 ? "" : "s"}</button><button class="small" id="dupPhKeep">Keep all</button></div>`;
+  $("dupPhKeep").onclick = async () => { cur = {...cur, dupOk: true}; await save(cur); el.hidden = true; };
+  $("dupPhGo").onclick = async () => {
+    const id = cur.id, before = photoMem[id].slice(), drop = ex.map(p => p.id);
+    photoMem[id] = before.filter(p => !drop.includes(p.id)); el.hidden = true; openEditor(cur);
+    undoable(`Removed ${drop.length} duplicate photo${drop.length === 1 ? "" : "s"}.`, async () => { photoMem[id] = before; if (cur?.id === id) openEditor(cur); },
+      async () => { const it2 = items.find(x => x.id === id); for (const p of before.filter(p => drop.includes(p.id))) { await delPhoto(p.id); if (p.aid && it2) { const pics = (it2.pics || []).filter(c => c.id !== p.aid); await save({...it2, pics}); assets?.delete(p.aid).catch(() => {}); } } });
+  };
+}
+/* ---------- take-down checklist: once it sells, every other listing comes down so no buyer drives out for nothing ---------- */
+var MANAGE = {ebay: "https://www.ebay.com/sh/lst/active", reverb: "https://reverb.com/my/selling/listings", facebook: "https://www.facebook.com/marketplace/you/selling", craigslist: "https://accounts.craigslist.org/login/home"};
+function tdLeft(it){ return Object.entries(it.takedown || {}).filter(([, v]) => !v).map(([k]) => k); }
+function takedownAsk(it){
+  const left = Object.keys(it.takedown || {});
+  ask(`<h2 style="margin-top:0">Sold! Now take down the other listings</h2><p class="why">So nobody drives out for something that's gone. Tick each one as you remove it or mark it sold.</p>
+    <div id="tdRows">${left.map(k => `<label class="sw"><span><b>${esc(SITES[k]?.name || k)}</b><small><a href="${MANAGE[k] || SITES[k]?.url}" target="_blank" rel="noopener">Open my listings ›</a></small></span><input type="checkbox" role="switch" data-td="${k}" ${it.takedown[k] ? "checked" : ""}></label>`).join("")}</div>
+    <p class="note">Anyone who messages about it: copy the "Sold" reply.</p><div class="chips"><button class="go" id="mYes" style="width:auto">Done</button><button id="mNo">Remind me later</button></div>`, () => {});
+  $("tdRows").addEventListener("change", async e => { const k = e.target.dataset.td; if (!k) return; const x = items.find(y => y.id === it.id) || it; const nx = {...x, takedown: {...(x.takedown || {}), [k]: e.target.checked}}; await save(nx); if (cur?.id === nx.id) cur = nx; it = nx; if (!tdLeft(nx).length) { $("modal").hidden = true; toast("All listings are down. Nice and tidy."); if (cur) closeEditor(); else render(); } });
+}
+// Reminder: sold items with listings still up. Shows on Inventory, and louder after 24 hours.
+function renderTakedown(){
+  const el = $("tdBar"); if (!el) return;
+  const due = items.filter(x => x.status === "sold" && tdLeft(x).length);
+  el.hidden = !due.length; if (!due.length) return;
+  const late = due.filter(x => Date.now() - (x.soldAt || 0) > 864e5);
+  el.innerHTML = `<b>${late.length ? "Still live a day after selling: " : "Take down: "}</b>${due.length} sold item${due.length === 1 ? " is" : "s are"} still listed somewhere. ${esc(due.slice(0, 2).map(x => `${x.title.slice(0, 28)} (${tdLeft(x).map(k => SITES[k]?.short || SITES[k]?.name).join(", ")})`).join("; "))}<div class="chips" style="margin-top:6px"><button class="small yel" id="tdGo" data-id="${esc(due[0].id)}">Take them down</button></div>`;
+  el.classList.toggle("alert", !!late.length);
+}
+$("tdBar").addEventListener("click", e => { if (e.target.id !== "tdGo") return; const it = items.find(x => x.id === e.target.dataset.id); if (it) takedownAsk(it); });
 }

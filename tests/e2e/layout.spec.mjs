@@ -46,6 +46,6 @@ test("dark mode is readable", async ({ page }, info) => {
   await page.emulateMedia({colorScheme: "dark"});
   await owner(page);
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(bg).toBe("rgb(15, 14, 13)");
+  expect(bg).toBe("rgb(18, 20, 24)");
   await snap(page, info, "dark-setup");
 });

@@ -919,10 +919,29 @@ function splitAsk(){
     <p class="note" style="margin:0">Unticked items get their own listing. Tick <b>Bundle</b> on 2 or more to sell those together as one lot.</p>
     <label class="chk" style="margin-top:8px"><input type="checkbox" id="splitKeep"> Also keep the original as one lot of everything</label>
     <div class="chips"><button id="mNo">Cancel</button><button class="go" id="mYes" style="width:auto">Split</button></div>`, () => {});
-  const rowH = (x = "", bundle = false) => { const label = typeof x === "string" ? x : x.label, loc = typeof x === "object" && x.box ? ` data-loc="${esc(JSON.stringify({photo: x.photo, box: x.box}))}"` : ""; return `<div class="srow"${loc}><input type="text" value="${esc(label)}" aria-label="Item name" placeholder="Item name"><label class="chk"><input type="checkbox" class="sb"${bundle ? " checked" : ""}> Bundle</label><button class="small" data-rm aria-label="Remove this line">✕</button></div>`; };
+  const rowH = (x = "", bundle = false) => { const label = typeof x === "string" ? x : x.label, loc = typeof x === "object" && x.box ? ` data-loc="${esc(JSON.stringify({photo: x.photo, box: x.box}))}"` : ""; return `<div class="srow"${loc}><input type="text" value="${esc(label)}" aria-label="Item name" placeholder="Item name"><label class="chk"><input type="checkbox" class="sb"${bundle ? " checked" : ""}> Bundle</label><button class="small" data-bx aria-label="Draw a box around this item">${loc ? "Box ✓" : "Box"}</button><button class="small" data-rm aria-label="Remove this line">✕</button></div>`; };
   const rows = $("splitRows"), setRows = L => { rows.innerHTML = L.map(l => rowH(l)).join(""); upd(); };
   const upd = () => { const n = rows.querySelectorAll(".srow").length, b = rows.querySelectorAll(".sb:checked").length; $("mYes").textContent = !n ? "Split" : b >= 2 ? `Split: ${n - b} on their own + 1 bundle of ${b}` : `Split into ${n} listings`; };
-  rows.addEventListener("click", e => { if (e.target.closest("[data-rm]")) { e.target.closest(".srow").remove(); upd(); } });
+  rows.addEventListener("click", e => { if (e.target.closest("[data-rm]")) { e.target.closest(".srow").remove(); upd(); } const bx = e.target.closest("[data-bx]"); if (bx) boxPick(bx.closest(".srow")); });
+  // Draw a box by hand: drag over the photo around one item. Saved as 0-1000 coords like the AI's boxes.
+  const boxPick = row => {
+    const ph = photosOf(it); if (!ph.length) { toast("This item's photos aren't on this phone."); return; }
+    let pi = 0, box = null; try { const l = JSON.parse(row.dataset.loc || "null"); if (l) { pi = (l.photo || 1) - 1; box = l.box; } } catch {}
+    $("boxPick")?.remove();
+    row.insertAdjacentHTML("afterend", `<div id="boxPick" class="boxpick"><p class="why" style="margin:0 0 6px">Drag a box around <b>${esc(row.querySelector("input").value || "this item")}</b>.</p><div class="bpwrap"><img alt="Photo" draggable="false"><i class="bpr" hidden></i></div><div class="chips">${ph.length > 1 ? `<button class="small" id="bpPrev">‹ Photo</button><button class="small" id="bpNext">Photo ›</button>` : ""}<button class="go small" id="bpOk" style="width:auto">Use this box</button><button class="small" id="bpX">Cancel</button></div></div>`);
+    const w = $("boxPick"), img = w.querySelector("img"), r = w.querySelector(".bpr");
+    const show = () => { img.src = ph[pi].url || ph[pi].thumb; r.hidden = !box; if (box) Object.assign(r.style, {top: box[0] / 10 + "%", left: box[1] / 10 + "%", height: (box[2] - box[0]) / 10 + "%", width: (box[3] - box[1]) / 10 + "%"}); };
+    show();
+    let st = null; const at = e => { const b = img.getBoundingClientRect(); return [Math.min(1000, Math.max(0, (e.clientY - b.top) / b.height * 1000)), Math.min(1000, Math.max(0, (e.clientX - b.left) / b.width * 1000))]; };
+    img.parentElement.addEventListener("pointerdown", e => { e.preventDefault(); st = at(e); img.parentElement.setPointerCapture?.(e.pointerId); box = [st[0], st[1], st[0], st[1]]; show(); });
+    img.parentElement.addEventListener("pointermove", e => { if (!st) return; const p = at(e); box = [Math.min(st[0], p[0]), Math.min(st[1], p[1]), Math.max(st[0], p[0]), Math.max(st[1], p[1])].map(Math.round); show(); });
+    img.parentElement.addEventListener("pointerup", () => { st = null; });
+    w.addEventListener("click", e => {
+      if (e.target.id === "bpPrev" || e.target.id === "bpNext") { pi = (pi + (e.target.id === "bpNext" ? 1 : ph.length - 1)) % ph.length; box = null; show(); }
+      if (e.target.id === "bpX") w.remove();
+      if (e.target.id === "bpOk") { if (!box || box[2] - box[0] < 20 || box[3] - box[1] < 20) { toast("Drag across the item to draw a box first."); return; } row.dataset.loc = JSON.stringify({photo: pi + 1, box}); row.querySelector("[data-bx]").textContent = "Box ✓"; w.remove(); toast("Box saved. That item gets its own cropped photo."); }
+    });
+  };
   rows.addEventListener("change", upd);
   $("splitAdd").onclick = () => { rows.insertAdjacentHTML("beforeend", rowH()); rows.lastElementChild.querySelector("input").focus(); upd(); };
   const find = async () => {

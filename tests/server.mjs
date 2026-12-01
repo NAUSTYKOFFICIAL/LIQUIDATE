@@ -120,7 +120,7 @@ const api = {
     const n = (S.ai.perUser[uid] = (S.ai.perUser[uid] || 0) + 1);
     if (n > S.aiLimit) throw new E(429, "Daily AI limit reached", "rate_limited");
     const imgs = Array.isArray(b.images) ? b.images : [];
-    S.ai.calls.push({uid, head: String(b.prompt).slice(0, 120), n: imgs.length, bytes: imgs.reduce((a, i) => a + i.data.length, 0), types: imgs.map(i => i.type), box: /ORIGINAL BOX: INCLUDED|ORIGINAL retail box is included/.test(String(b.prompt)), sealed: /FACTORY SEALED/.test(String(b.prompt)), solo: /PRICE THIS ITEM ON ITS OWN/.test(String(b.prompt))});
+    S.ai.calls.push({uid, head: String(b.prompt).slice(0, 120), n: imgs.length, bytes: imgs.reduce((a, i) => a + i.data.length, 0), types: imgs.map(i => i.type), box: /ORIGINAL BOX: INCLUDED|ORIGINAL retail box is included/.test(String(b.prompt)), sealed: /FACTORY SEALED/.test(String(b.prompt)), solo: /PRICE THIS ITEM ON ITS OWN/.test(String(b.prompt)), hints: (String(b.prompt).match(/SELLER HINTS[^\n]*/) || [""])[0], local: /LOCAL PICKUP ONLY/.test(String(b.prompt))});
     if (S.ai.mode) { const m = S.ai.mode; if (!m.endsWith("!")) S.ai.mode = ""; throw new E(m.startsWith("rate") ? 429 : 502, "mock " + m, m.replace("!", "")); }
     return {json: fakeAi(String(b.prompt), imgs.length), model: "mock"};
   }

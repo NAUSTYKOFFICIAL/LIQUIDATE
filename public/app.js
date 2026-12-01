@@ -630,6 +630,7 @@ function openEditor(it){
     (it.advice ? `<p class="advice ${it.advice.action}"><b>${it.advice.action === "wait" ? "Worth the wait" : "Sell now"}</b>${it.advice.gain > 0 ? ` · waiting could earn about ${money(it.advice.gain)} more` : ""}. ${esc(it.advice.why)}</p>` : "");
   const fl = (it.flaws || []).filter(f => !(it.flawShots || []).includes(f)), fb = $("flawBox"); fb.hidden = !fl.length || ["sold","gone"].includes(it.status);
   fb.innerHTML = fl.length ? `<b>Close-ups buyers will want.</b> They build trust and stop returns. Tap one after you take it:<div class="chips">${fl.map(f => `<button class="small" data-flaw="${esc(f)}">${esc(f)} ✓</button>`).join("")}</div><label class="btn small yel" style="position:relative;margin-top:6px">Take a close-up<input id="flawCam" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label>` : "";
+  $("hintIn").value = it.hints || "";
   $("codesLine").hidden = !(it.codes || []).length && !(it.included || []).length;
   $("codesLine").innerHTML = (it.codes || []).map(c => `<span class="tg ok">${esc(c.kind)}: ${esc(c.value)}</span>`).join("") + ((it.included || []).length ? `<span class="tg">Includes: ${esc(it.included.join(", "))}</span>` : "");
   $("priceChips").innerHTML = it.status === "free" || tierOk ? "" : [["Live price", it.live?.[it.site]?.price], ["Quick sale", it.fast], ["Middle", it.low && it.high ? (it.low + it.high) / 2 : 0], ["Top", it.high]]
@@ -678,12 +679,31 @@ $("noteChips").onclick = e => {
 };
 $("noteRows").addEventListener("input", flushSoon);
 $("noteRows").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; flush(); const n = [...(cur.notes || [])]; n.splice(Number(b.dataset.del), 1); cur = {...cur, notes: n}; save(cur); renderNotes(); });
+// Seller hints: short keywords that correct the AI. "local only" also switches the item to pickup only.
+$("hintChips").addEventListener("click", e => { const b = e.target.closest("[data-h]"); if (!b) return; const v = $("hintIn").value.trim(); if (!v.toLowerCase().includes(b.dataset.h)) $("hintIn").value = v ? `${v}, ${b.dataset.h}` : b.dataset.h; });
+$("hintIn").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("hintGo").click(); } });
+$("hintGo").onclick = async () => {
+  const h = $("hintIn").value.trim(); if (!h) { toast("Type a few words about the item first, like what it is or what's missing."); $("hintIn").focus(); return; }
+  flush(); if (!sample) { aiOff(); return; }
+  const local = /\b(local( pickup)? only|pickup only|no ship(ping)?)\b/i.test(h), parts = /\b(not working|for parts|broken)\b/i.test(h), sealed = /\bsealed\b/i.test(h);
+  cur = {...cur, hints: h, ...(local ? {ship: "local"} : {}), ...(parts ? {cond: "For parts / not working"} : sealed ? {cond: "New, sealed", box: true} : {})}; await save(cur);
+  busy("Fixing the listing with your hints…"); $("hintGo").disabled = true;
+  try {
+    const ph = photosOf(cur), pick = ph.length > imgMax ? [ph[0], ...ph.slice(-(imgMax - 1))] : ph;
+    const extra = [`SELLER HINTS (the seller is correcting you. These are facts and override the photos and your earlier guess. Re-identify the item from them, then rebuild the title, every description, the category, condition, price tiers and best sites to match): ${h}`,
+      SHIPTXT[cur.ship] || "", condTxt(cur.cond), (cur.notes || []).filter(Boolean).length ? `ITEM NOTES:\n- ${cur.notes.filter(Boolean).join("\n- ")}` : "", boxTxt(cur.box)].filter(Boolean).join("\n");
+    const f = await draft(imgLimit ? pick.map(p => p.blob) : [], extra, `Earlier guess (may be wrong): ${cur.title}`);
+    cur = {...cur, ...f, ...(local ? {ship: "local"} : {})}; fixSite(cur); await save(cur); openEditor(cur);
+    $("hintBox").open = false; toast(local ? "Listing fixed. Set to local pickup only, so it'll go on Facebook and Craigslist." : "Listing fixed with your hints.");
+  } catch (e) { toast(errMsg(e) || "Couldn't fix it. Tap to try again."); }
+  finally { busy(); $("hintGo").disabled = false; }
+};
 $("rewrite").onclick = async () => {
   flush(); if (!sample) { aiOff(); return; }
   const ph = photosOf(cur);
   busy("Updating price and description…"); $("rewrite").disabled = true;
   try {
-    const notes = (cur.notes || []).filter(Boolean), extra = [SHIPTXT[cur.ship] || "", cur.hint ? `Seller's general notes: ${cur.hint}` : "",
+    const notes = (cur.notes || []).filter(Boolean), extra = [SHIPTXT[cur.ship] || "", cur.hint ? `Seller's general notes: ${cur.hint}` : "", cur.hints ? `SELLER HINTS (facts, override photos): ${cur.hints}` : "",
       notes.length ? `ITEM NOTES (facts, override photos):\n- ${notes.join("\n- ")}` : "",
       cur.sold ? `RECENT SOLD LISTINGS pasted by the seller:\n${cur.sold.slice(0, 6000)}` : "",
       boxTxt(cur.box), cur.bundleOf ? "This is a BUNDLE (one lot) of several items." : ""].filter(Boolean).join("\n");
@@ -704,9 +724,12 @@ function adoptSite(it, k){
   return it;
 }
 function fixSite(it){
+  const my = Array.isArray(A.sites) && A.sites.length ? A.sites : null;
+  if (my && !my.includes(it.site)) { const alt = [...(it.ranking || []).map(r => r.site), ...(it.also || []), ...my].find(k => my.includes(k) && SITES[k] && (it.ship !== "local" || SITES[k].local)); if (alt) { Object.assign(it, adoptSite(it, alt)); it.why = `Best of the sites you sell on. ${it.why || ""}`.trim(); } }
+  if (my) it.also = (it.also || []).filter(k => my.includes(k));
   if (it.ship !== "local" && it.status !== "free") return;
   if (!SITES[it.site].local) { Object.assign(it, adoptSite(it, "facebook")); it.why = "Local pickup only, so Facebook Marketplace, with Craigslist as backup."; }
-  it.also = ["facebook","craigslist"].filter(k => k !== it.site);
+  it.also = ["facebook","craigslist"].filter(k => k !== it.site && (!my || my.includes(k)));
 }
 function syncSiteOpts(){ for (const o of $("site").options) o.disabled = (cur?.ship === "local" || cur?.status === "free") && !SITES[o.value].local; }
 $("own").addEventListener("change", () => { flush(); cur = {...cur, who: $("own").value}; save(cur); toast(`Moved to ${cur.who}'s items.`); });
@@ -1592,14 +1615,14 @@ function siteCounts(){
 }
 function setupOrder(){ const c = siteCounts(); return [...SITEK].sort((a, b) => (c[b] - c[a]) || (SITEK.indexOf(a) - SITEK.indexOf(b))); }
 function startHere(){
-  const c = siteCounts(), o = setupOrder().filter(k => !setup[k]), n = k => STEPS.find(s => s.k === k).t;
+  const my = Array.isArray(A.sites) && A.sites.length ? A.sites : SITEK, c = siteCounts(), o = setupOrder().filter(k => !setup[k] && my.includes(k)), n = k => STEPS.find(s => s.k === k).t;
   if (!o.length) return "";
   const tot = Object.values(c).reduce((a, b) => a + b, 0), f = o[0];
   const why = tot && c[f] ? `${c[f]} of your ${tot} item${tot === 1 ? "" : "s"} sell best there.` : f === "facebook" ? "It's free, quickest to set up, and sells local items fastest." : "";
   const next = o.slice(1).filter(k => c[k] || (!tot && k === "ebay")).map(k => `${n(k)}${c[k] ? ` (${c[k]})` : ""}`);
   return `<b>Set up ${esc(n(f))} first.</b> ${esc(why)}${next.length ? ` Then ${esc(next.join(", then "))}.` : ""}`;
 }
-function allSteps(){ const o = setupOrder(), ST = [...STEPS].sort((a, b) => (o.includes(a.k) ? o.indexOf(a.k) : 9) - (o.includes(b.k) ? o.indexOf(b.k) : 9)); return [...ST, ...Object.keys(extras).filter(k => extras[k] && OTHER[k]).map(k => ({k: "x_" + k, t: OTHER[k].n, d: "Suggested for one of your items.", s: [
+function allSteps(){ const o = setupOrder(), my = Array.isArray(A.sites) && A.sites.length ? A.sites : null, ST = STEPS.filter(s => !my || !SITEK.includes(s.k) || my.includes(s.k)).sort((a, b) => (o.includes(a.k) ? o.indexOf(a.k) : 9) - (o.includes(b.k) ? o.indexOf(b.k) : 9)); return [...ST, ...Object.keys(extras).filter(k => extras[k] && OTHER[k]).map(k => ({k: "x_" + k, t: OTHER[k].n, d: "Suggested for one of your items.", s: [
   ["officebuyers","ewaste","donate"].includes(k) ? "Open the map, call one or two places and ask what they take and pay." : `Sign up on the official ${OTHER[k].n} site or app. Use a strong, unique password.`,
   ...(["officebuyers","ewaste","donate"].includes(k) ? [] : ["Turn on notifications for messages and offers.", "Turn on 2-step verification in its security settings if offered."])],
   a: [["Open " + OTHER[k].n, OTHER[k].u]], extra: true}))]; }
@@ -1746,4 +1769,49 @@ function busy(msg, o = {}){ if (!$("busy") || !$("busyBar") || !$("busyStop")) {
   if (o.stop) { busyStop = o.stop; $("busyStop").hidden = false; } }
 if ($("busyStop")) $("busyStop").onclick = () => { if (busyStop) { busyStop(); $("busyStop").hidden = true; $("busyTxt").textContent = "Stopping after this item…"; } };
 let tt; function toast(m){ const el = $("toast"); el.textContent = m; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, Math.min(12000, Math.max(3500, String(m).length * 70))); }
+
+/* ---------- first-run wizard: your sites, your AI, done ---------- */
+const WSITES = [["facebook", "Facebook Marketplace", "Local, fast, free"], ["ebay", "eBay", "Ship anywhere"], ["reverb", "Reverb", "Music gear"], ["craigslist", "Craigslist", "Local backup"]];
+let wizStep = 0;
+function wizNeeded(){ try { return !localStorage.getItem("liq-wiz"); } catch { return false; } }
+function openWiz(step = 0){ wizStep = step; $("wiz").hidden = false; renderWiz(); }
+function closeWiz(){ $("wiz").hidden = true; try { localStorage.setItem("liq-wiz", "1"); } catch {} }
+async function renderWiz(){
+  const w = $("wizBody"), member = ROLE === "member", steps = member ? ["ai", "done"] : ["sites", "ai", "done"], k = steps[Math.min(wizStep, steps.length - 1)];
+  $("wizDots").innerHTML = steps.map((_, i) => `<i class="${i <= wizStep ? "on" : ""}"></i>`).join("");
+  if (k === "sites") {
+    const my = Array.isArray(A.sites) && A.sites.length ? A.sites : ["facebook", "ebay"];
+    w.innerHTML = `<h2>Where do you want to sell?</h2><p class="why">Pick the sites you'll use. You can change this any time in Setup.</p><div class="wsites">${WSITES.map(([id, n, d]) => `<label class="wsite"><input type="checkbox" value="${id}" ${my.includes(id) ? "checked" : ""}><span><b>${n}</b><small>${d}</small></span></label>`).join("")}</div><p class="note">Not sure? Facebook Marketplace and eBay cover almost everything.</p><button class="go" id="wizNext" style="width:100%">Next</button>`;
+  } else if (k === "ai") {
+    w.innerHTML = `<h2>Turn on the AI</h2><p class="why">Checking…</p>`;
+    let st = null; try { st = PL.mode === "account" && PL.aiKey ? await PL.aiKey.status() : null; } catch {}
+    if (PL.mode !== "account") { w.innerHTML = `<h2>Turn on the AI</h2><p class="why">AI writing needs an account. You can sign in from Setup later.</p><button class="go" id="wizNext" style="width:100%">Next</button>`; return; }
+    if (st?.own || st?.server) { w.innerHTML = `<h2>AI is on ✓</h2><p class="why">${st.own ? "Using your own AI key." : "Using the server key on this account."} Snap a photo and it writes the listing and prices it.</p><button class="go" id="wizNext" style="width:100%">Next</button>`; return; }
+    w.innerHTML = `<h2>Turn on the AI</h2><p class="why">The AI identifies each item, writes the listing and prices it. It uses your own free Google key, so it's private and costs nothing.</p>
+      <ol class="wsteps"><li><a class="btn small yel" href="${AIP.gemini.get}" target="_blank" rel="noopener">Get my free key</a> Sign in with Google and tap <b>Create API key</b>.</li><li>Tap <b>Copy</b> next to the key, come back here.</li><li><button class="small" id="wizPaste">Paste my key</button> or paste it below.</li></ol>
+      <input type="password" id="wizKey" placeholder="${AIP.gemini.ph}" autocomplete="off"><p class="note" id="wizKeyNote"></p>
+      <button class="go" id="wizSave" style="width:100%">Save and turn on AI</button><button class="small" id="wizNext" style="width:100%;margin-top:6px">Skip for now</button>
+      <p class="note">Have a Claude or OpenAI key instead? Add it in Setup, Your AI.</p>`;
+  } else {
+    w.innerHTML = `<h2>You're set</h2><p class="why">Shoot each item, follow the prompts on screen, and the app writes and prices the listings. They land in Inventory so you decide what to sell.</p>${!member ? `<p class="note">${esc(startHere().replace(/<[^>]+>/g, "")) || ""}</p>` : ""}<button class="go" id="wizDone" style="width:100%">Start shooting</button>`;
+  }
+}
+$("wiz").addEventListener("click", async e => {
+  const t = e.target;
+  if (t.id === "wizNext") {
+    const boxes = [...document.querySelectorAll("#wizBody .wsite input")];
+    if (boxes.length) { const sel = boxes.filter(b => b.checked).map(b => b.value); if (!sel.length) { toast("Pick at least one site."); return; } A.sites = sel; await saveSetup(); renderSetup(); }
+    wizStep++; renderWiz();
+  }
+  if (t.id === "wizPaste") { try { $("wizKey").value = (await navigator.clipboard.readText()).trim(); } catch { toast("Couldn't read the clipboard. Long-press the box and tap Paste."); } }
+  if (t.id === "wizSave") {
+    const k = $("wizKey").value.trim(); if (k.length < 20 || /\s/.test(k)) { $("wizKeyNote").textContent = "That doesn't look like a full key. Copy it again from Google and paste it."; return; }
+    t.disabled = true; t.textContent = "Checking the key…";
+    try { await PL.aiKey.set("gemini", k, ""); $("wizKey").value = ""; toast("AI is on. Your key is stored encrypted and only your account uses it."); wizStep++; renderWiz(); renderAI?.(); }
+    catch (er) { $("wizKeyNote").textContent = errMsg(er) || "Couldn't save the key. Try again."; t.disabled = false; t.textContent = "Save and turn on AI"; }
+  }
+  if (t.id === "wizDone" || t.id === "wizX") { closeWiz(); showView("vShoot"); }
+});
+$("wizOpen")?.addEventListener("click", () => openWiz(0));
+setTimeout(() => { if (PL.mode !== "account") return; if (wizNeeded() && !items.length) openWiz(0); else if (wizNeeded()) try { localStorage.setItem("liq-wiz", "1"); } catch {} }, 600);
 }

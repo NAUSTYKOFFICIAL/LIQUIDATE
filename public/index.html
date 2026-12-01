@@ -131,6 +131,12 @@ button[disabled]{opacity:.5}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--hot) 60%,transparent)}50%{box-shadow:0 0 0 8px transparent}}.pulse{animation:pulse 1s 4}
 .srows{display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow-y:auto}.srow{display:flex;gap:6px;align-items:center}.srow input[type=text]{flex:1;min-width:0;min-height:44px}.srow .chk{margin:0;white-space:nowrap;font-size:14px}.srow button{min-height:40px;min-width:40px;padding:0}
 .gcat{margin-top:8px;min-height:40px;font-size:14px;padding:6px 10px}
+.hintbox{margin:8px 0;padding:8px 10px;border:1px dashed var(--line,#999);border-radius:10px}.hintbox summary{font-weight:700;cursor:pointer}.hintbox input{width:100%;margin-top:8px}
+.wiz{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}.wiz[hidden]{display:none}
+.wizcard{background:var(--surface,#fff);color:inherit;width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px 24px}
+.wizhead{display:flex;justify-content:space-between;align-items:center}.wdots{display:flex;gap:6px}.wdots i{width:22px;height:5px;border-radius:3px;background:var(--line,#ccc)}.wdots i.on{background:var(--hot,#f5c400)}
+.wsites{display:grid;gap:8px;margin:10px 0}.wsite{display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--line,#ccc);border-radius:12px}.wsite input{width:22px;height:22px}.wsite span{display:flex;flex-direction:column}.wsite small{opacity:.7}
+.wsteps{padding-left:18px;line-height:1.6}.wsteps li{margin-bottom:8px}#wizKey{width:100%;margin:6px 0}
 .tg.ok{background:#1f7a4d;color:#fff}.tg.warn{background:#b3261e;color:#fff}
 .tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}.tier{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface);text-align:left;min-height:84px}.tier small{font-size:12px;color:var(--mute)}.tier b{font-size:20px}.tier span{font-size:11px;color:var(--mute);font-weight:400}.tier.on{border-color:var(--hot);background:color-mix(in srgb,var(--hot) 14%,var(--surface))}
 .advice{grid-column:1/-1;margin:0;padding:10px 12px;border-radius:12px;font-size:14px;background:var(--surface);border:1px solid var(--line)}.advice.wait{border-color:#30a46c}.advice.sell_now{border-color:var(--hot)}
@@ -321,6 +327,7 @@ input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;co
   <p class="note" id="syncNote"></p>
 </section>
 
+<div class="wiz" id="wiz" hidden role="dialog" aria-modal="true" aria-label="Quick setup"><div class="wizcard"><div class="wizhead"><div class="wdots" id="wizDots"></div><button class="small" id="wizX" aria-label="Close setup">Skip</button></div><div id="wizBody"></div></div></div>
 <section class="view" id="vSetup" hidden>
   <h2 style="margin-top:8px">Set up your accounts</h2>
   <p class="sub">Optional. You can start shooting now and finish this later. About 15 minutes, once. You sign in inside each official app or site. This app never sees or stores your selling-site passwords.</p>
@@ -353,6 +360,7 @@ input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;co
     <div class="ppl" id="ppl"></div>
     <div class="row"><input type="text" id="pName" placeholder="Add a name, e.g. Sam" maxlength="20"><button class="small" id="pAdd">Add</button></div>
   </div>
+  <button class="small" id="wizOpen" style="margin-bottom:8px">Quick setup: my sites and AI</button>
   <div class="card"><b id="setupCount">0 of 0 done</b><div class="prog"><i id="setupBar" style="width:0"></i></div><span class="why" id="setupHint"></span></div>
   <div class="steps" id="steps"></div>
   <h2>Sell pages</h2>
@@ -378,6 +386,11 @@ input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;co
     <input type="text" id="title" maxlength="120">
     <p class="note" id="titleNote"></p>
     <div class="chips" id="codesLine" hidden></div>
+    <details class="hintbox" id="hintBox"><summary>AI got it wrong? Give it hints</summary>
+      <input type="text" id="hintIn" maxlength="300" placeholder="e.g. 50 slot rack cabinet, no screws incl">
+      <div class="chips" id="hintChips"><button class="small" data-h="local only">Local only</button><button class="small" data-h="furniture">Furniture</button><button class="small" data-h="tested, works">Works</button><button class="small" data-h="not working, for parts">Not working</button><button class="small" data-h="missing parts">Missing parts</button><button class="small" data-h="sealed, never opened">Sealed</button></div>
+      <button class="go" id="hintGo" style="width:100%;margin-top:8px">Fix the listing with these hints</button>
+    </details>
     <div class="price">
       <div class="big"><label class="f" for="price">Price ($)</label><input type="number" id="price" inputmode="decimal" min="0"></div>
       <div><span class="range" id="range"></span></div>

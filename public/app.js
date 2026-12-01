@@ -2154,4 +2154,71 @@ async function spreadWeek(){
   for (const [i, x] of list.entries()) await save({...x, postAt: slots[i % slots.length]});
   render(); toast(`Scheduled ${list.length} item${list.length === 1 ? "" : "s"} over the week. You'll get a reminder for each.`);
 }
+/* ---------- files: save to Downloads, or the share sheet (Google Drive, Files, email) ---------- */
+async function saveOrShare(name, blob){
+  if (dl) { try { await dl.save({filename: name, data: blob}); return "saved"; } catch {} }
+  const f = new File([blob], name, {type: blob.type});
+  if (navigator.canShare?.({files: [f]})) { try { await navigator.share({files: [f], title: name}); return "shared"; } catch (e) { if (e?.name === "AbortError") return "cancel"; } }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); return "downloaded";
+}
+/* ---------- earnings log ---------- */
+function earnRows(){
+  return items.filter(x => x.status === "sold" || x.status === "gone").sort((a, b) => (b.soldAt || b.goneAt || 0) - (a.soldAt || a.goneAt || 0)).map(x => {
+    const P = Object.keys(x.posted || {}), k = x.soldOn || (P.length && P.every(s2 => !SITES[s2]?.local) ? P[0] : P.find(s2 => SITES[s2]?.local) || ""), got = x.status === "gone" ? 0 : Number(x.soldFor) || 0, fee = got ? Math.round(feeFor(k, got) * 100) / 100 : 0;
+    return {x, when: x.soldAt || x.goneAt || 0, site: SITES[k]?.name || k || "Local / other", got, fee, net: Math.round((got - fee - (x.payer === "seller" ? (x.logi?.cost || 0) : 0)) * 100) / 100};
+  });
+}
+$("earnBtn").onclick = () => {
+  const R = earnRows(), sum = f => R.reduce((a, r) => a + r[f], 0), month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
+  const mR = R.filter(r => r.when >= month.getTime());
+  ask(`<div id="earn"><h2 style="margin-top:0">Earnings</h2><p><b class="money">${esc(money(sum("net")) || "$0")}</b> kept from ${R.filter(r => r.got).length} sales${R.some(r => !r.got) ? `, plus ${R.filter(r => !r.got).length} given away` : ""}. This month: <b class="money">${esc(money(mR.reduce((a, r) => a + r.net, 0)) || "$0")}</b>.</p>
+    ${R.length ? `<table><tr><th>Date</th><th>Item</th><th>Site</th><th class="num">Kept</th></tr>${R.slice(0, 40).map(r => `<tr><td>${esc(day(r.when))}</td><td>${esc(r.x.title.slice(0, 34))}</td><td>${esc(r.site)}</td><td class="num">${r.got ? esc(money(r.net)) : "Free"}</td></tr>`).join("")}</table>` : `<p class="why">Nothing sold yet. Mark items Sold and they show up here.</p>`}
+    <p class="note">Fees are estimates (eBay about 13%, Reverb about 8%, local sales none). Keep this for your records; check with a tax pro about what you owe on sales above what you paid.</p>
+    <div class="chips"><button class="small yel" id="earnCsv">Download CSV</button><button id="mNo">Done</button></div></div>`, null);
+  $("earnCsv").onclick = async () => { const csv = toCsv([["Date", "Item", "Site", "Sold for", "Est. fees", "Kept", "Paid originally"], ...R.map(r => [day(r.when), r.x.title, r.site, r.got, r.fee, r.net, r.x.ins?.paid || ""])]); const res = await saveOrShare(`liquidate-earnings-${day(Date.now())}.csv`, new Blob(["﻿" + csv], {type: "text/csv"})); if (res !== "cancel") toast("Earnings spreadsheet saved."); };
+};
+/* ---------- backup and restore ---------- */
+const b64 = blob => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); });
+const unb64 = async u => (await fetch(u)).blob();
+$("bkSave").onclick = async () => {
+  const b = $("bkSave"); b.disabled = true; $("bkNote").textContent = "Packing your backup…";
+  try {
+    const withPics = $("bkPics").checked, photos = [];
+    if (withPics) for (const it of items) for (const p of photosOf(it)) { if (!p.small && !p.blob) continue; try { photos.push({id: p.id, itemId: it.id, t: p.t, thumb: typeof p.thumb === "string" ? p.thumb : "", small: await b64(p.small || p.blob)}); } catch {} }
+    const ls = {}; for (const k of ["liq-setup", "liq-extras", "liq-area", "liq-spots", "liq-replies", "liq-cat", "liq-people", "liq-notdup"]) { const v = localStorage.getItem(k); if (v != null) ls[k] = v; }
+    const data = {app: "LiquiDate", v: 1, at: Date.now(), items, photos, settings: ls};
+    const res = await saveOrShare(`liquidate-backup-${day(Date.now())}.json`, new Blob([JSON.stringify(data)], {type: "application/json"}));
+    $("bkNote").textContent = res === "cancel" ? "" : `Backup of ${items.length} items${withPics ? ` and ${photos.length} photos` : ""} ${res === "shared" ? "shared. Pick Google Drive to keep it safe." : "saved."}`;
+    try { localStorage.setItem("liq-backup-at", String(Date.now())); } catch {}
+  } catch (e) { $("bkNote").textContent = "Couldn't make the backup. Try without photos."; reportErr(e); }
+  b.disabled = false;
+};
+$("bkLoad").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  let d; try { d = JSON.parse(await f.text()); } catch { toast("That file isn't a LiquiDate backup."); return; }
+  if (d?.app !== "LiquiDate" || !Array.isArray(d.items)) { toast("That file isn't a LiquiDate backup."); return; }
+  const have = new Set(items.map(x => x.id)), add = d.items.filter(x => x && x.id && !have.has(x.id));
+  ask(`<h2 style="margin-top:0">Restore this backup?</h2><p>From ${esc(new Date(d.at).toLocaleString())}: ${d.items.length} items. <b>${add.length}</b> aren't on this phone and will be added. Items already here are left as they are.</p><div class="chips"><button id="mNo">Cancel</button><button class="go" id="mYes" style="width:auto">Restore</button></div>`, async () => {
+    busy("Restoring…", {pct: 5}); let n = 0;
+    try {
+      for (const [i, it] of add.entries()) { await save({...it}); n++; busy(`Restoring… ${i + 1} of ${add.length}`, {pct: (i + 1) / add.length * 90}); }
+      const ids = new Set(add.map(x => x.id));
+      for (const p of d.photos || []) { if (!ids.has(p.itemId)) continue; try { const blob = await unb64(p.small); const c = {id: p.id, itemId: p.itemId, n: null, t: p.t || Date.now(), blob, small: blob, thumb: p.thumb || ""}; await putPhoto(c); (photoMem[p.itemId] ||= []).push(withUrl(c)); } catch {} }
+      for (const [k, v] of Object.entries(d.settings || {})) if (!localStorage.getItem(k)) localStorage.setItem(k, v);
+      render(); toast(`Restored ${n} item${n === 1 ? "" : "s"}.`);
+    } catch (er) { reportErr(er); toast(`Restored ${n}, then something went wrong. Try again; nothing is duplicated.`); }
+    busy();
+  });
+};
+/* ---------- easy mode: big text and a Talk button on the camera screen ---------- */
+function applyEasy(){ const on = localStorage.getItem("liq-easy") === "1"; document.documentElement.classList.toggle("easy", on); $("easyOn").checked = on; $("shotTalk").hidden = !on || !(window.SpeechRecognition || window.webkitSpeechRecognition); }
+$("easyOn").onchange = () => { localStorage.setItem("liq-easy", $("easyOn").checked ? "1" : "0"); applyEasy(); toast($("easyOn").checked ? "Easy mode on: bigger text, and Talk on the camera screen." : "Easy mode off."); };
+applyEasy();
+$("shotTalk").onclick = () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return;
+  const r = new SR(); r.lang = navigator.language || "en-US"; r.interimResults = false; let said = "";
+  r.onresult = e => { said = [...e.results].map(x => x[0].transcript).join(" ").trim(); };
+  r.onend = () => { $("shotTalk").textContent = "🎤 Talk: say what this item is"; if (!said) return; const m = (meta[curN] ||= {}); m.note = [m.note, said].filter(Boolean).join(". "); saveMeta(); renderShot(); toast(`Noted for this item: "${said.slice(0, 60)}". The AI will use it.`); };
+  try { r.start(); $("shotTalk").textContent = "Listening… tap Take photo when done"; } catch {}
+};
 }

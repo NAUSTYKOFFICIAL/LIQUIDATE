@@ -141,6 +141,8 @@ button[disabled]{opacity:.5}
 .boxpick{padding:8px;background:#15191e;border:1px solid var(--blue);margin:4px 0 8px}.bpwrap{position:relative;touch-action:none;user-select:none;-webkit-user-select:none}.bpwrap img{width:100%;display:block}.bpr{position:absolute;border:2px solid var(--blue);background:rgba(61,155,255,.18);pointer-events:none}
 .nudge.alert{border-color:var(--alert);box-shadow:inset 3px 0 0 var(--alert)}
 .fbk{margin-left:auto;min-height:36px;font-size:13px;padding:0 10px}
+html.easy{font-size:19px}html.easy body{font-size:19px}html.easy button,html.easy a.btn,html.easy label.btn{min-height:56px;font-size:18px}html.easy .small{font-size:17px;min-height:50px}html.easy .nav button{font-size:14px;min-height:64px}html.easy .gshot{font-size:30px}html.easy .ghint{font-size:17px}
+#earn table{width:100%;border-collapse:collapse;font-size:14px}#earn td,#earn th{padding:4px;border-bottom:1px solid #3a414b;text-align:left}#earn .num{text-align:right}
 .undobar{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:70;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;background:#262b33;border:1px solid var(--blue);box-shadow:0 8px 24px rgba(0,0,0,.5)}.undobar[hidden]{display:none}
 .sws{display:grid;gap:6px;margin-top:8px}.sw{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;background:#15191e;border:1px solid #3a414b}.sw span{display:flex;flex-direction:column}.sw small{color:var(--mute)}
 .sw input{appearance:none;-webkit-appearance:none;width:48px;height:28px;border-radius:14px;background:#3a414b;position:relative;flex:none;cursor:pointer;transition:background .2s}.sw input::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--chrome);transition:left .2s}.sw input:checked{background:var(--blue)}.sw input:checked::after{left:23px}
@@ -326,6 +328,7 @@ a{color:#7cc0ff}
     <span id="shotSub">Walk the pile and shoot. Tap Next item between things. Review and post later.</span>
     <div class="sticker"><div>$?<small>tap</small></div></div>
   </label>
+  <button class="yel" id="shotTalk" hidden style="width:100%;margin-top:8px;min-height:56px">🎤 Talk: say what this item is</button>
   <div class="condrow" id="condRow" role="group" aria-label="Condition of this item">
     <span class="clab">Condition</span>
     <button class="small" data-cond="New, sealed">New, sealed</button><button class="small" data-cond="New">New, open box</button><button class="small" data-cond="Like new">Like new</button><button class="small" data-cond="Good">Used, works</button><button class="small" data-cond="Fair">Wear or flaws</button><button class="small" data-cond="For parts / not working">Broken</button>
@@ -378,7 +381,7 @@ a{color:#7cc0ff}
     <button data-f="keep" aria-pressed="false">Keeping</button>
   </div>
   <div class="invbar" id="invBar"></div>
-  <div class="chips" style="margin:6px 0 0"><button class="small" id="repBtn">Weekly report</button><button class="small" id="insBtn">Insurance report</button><button class="small" id="tagsBtn">Print tags</button><select id="roomFilter" class="small" aria-label="Filter by room" style="width:auto;min-height:40px"><option value="">All rooms</option></select></div>
+  <div class="chips" style="margin:6px 0 0"><button class="small" id="repBtn">Weekly report</button><button class="small" id="insBtn">Insurance report</button><button class="small" id="tagsBtn">Print tags</button><button class="small" id="earnBtn">Earnings</button><select id="roomFilter" class="small" aria-label="Filter by room" style="width:auto;min-height:40px"><option value="">All rooms</option></select></div>
   <datalist id="roomList"></datalist>
   <div class="nudge" id="tdBar" hidden></div>
   <div class="nudge" id="dupBar" hidden></div>
@@ -403,6 +406,14 @@ a{color:#7cc0ff}
     <p class="note" id="cloudNote" style="margin:6px 0">Checking photo backup…</p>
     <div class="chips"><button class="small" id="cloudGo" hidden>Back up photos now</button><button class="small" id="sheetGo">Download inventory spreadsheet</button></div>
     <p class="note" id="sheetNote" style="margin-top:6px">A dated spreadsheet file you can open in Google Sheets or Excel.</p>
+  </div>
+  <div class="card" style="margin-bottom:10px"><h3>Backup and restore</h3><p class="why" style="margin-top:2px">Save everything (items, photos, settings) to one file. Keep it in Google Drive, Files or email. Restore it on any phone.</p>
+    <label class="chk"><input type="checkbox" id="bkPics" checked> Include photos (bigger file)</label>
+    <div class="chips"><button class="small yel" id="bkSave">Save a backup</button><label class="btn small" style="position:relative">Restore from a backup<input id="bkLoad" type="file" accept=".json,application/json" style="position:absolute;width:1px;height:1px;opacity:0"></label></div>
+    <p class="note" id="bkNote"></p>
+  </div>
+  <div class="card" style="margin-bottom:10px"><h3>Easy mode</h3><p class="why" style="margin-top:2px">Bigger text and buttons, and a Talk button on the camera screen so you can say what each item is.</p>
+    <label class="sw"><span><b>Easy mode</b><small>Big text, voice-first shooting</small></span><input type="checkbox" role="switch" id="easyOn"></label>
   </div>
   <div class="card" style="margin-bottom:10px"><h3>Safe meeting spots</h3><p class="why" style="margin-top:2px">Save up to 3 public places to meet buyers. Kept on this phone only. Police stations often have a marked safe exchange zone with cameras.</p>
     <div class="chips" id="spotFind"></div>

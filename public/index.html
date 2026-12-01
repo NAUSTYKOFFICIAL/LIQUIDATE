@@ -401,6 +401,11 @@ a{color:#7cc0ff}
     <div class="chips"><button class="small" id="cloudGo" hidden>Back up photos now</button><button class="small" id="sheetGo">Download inventory spreadsheet</button></div>
     <p class="note" id="sheetNote" style="margin-top:6px">A dated spreadsheet file you can open in Google Sheets or Excel.</p>
   </div>
+  <div class="card" style="margin-bottom:10px"><h3>Safe meeting spots</h3><p class="why" style="margin-top:2px">Save up to 3 public places to meet buyers. Kept on this phone only. Police stations often have a marked safe exchange zone with cameras.</p>
+    <div class="chips" id="spotFind"></div>
+    <div id="spotList"></div>
+    <div style="display:flex;gap:6px;margin-top:6px"><input type="text" id="spotIn" placeholder="e.g. Police station lobby, 100 Main St" maxlength="100" style="flex:1"><button class="small yel" id="spotAdd">Save</button></div>
+  </div>
   <div class="card" style="margin-bottom:10px"><h3>Pickup address</h3><p class="why" style="margin-top:2px">Kept on this phone only. Sent to a buyer only after they confirm a pickup time.</p>
     <input type="text" id="homeAddr" placeholder="Street address, or leave blank" autocomplete="street-address">
   </div>

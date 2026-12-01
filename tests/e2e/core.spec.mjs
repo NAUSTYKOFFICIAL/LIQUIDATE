@@ -539,3 +539,29 @@ test("QR: open an item on another device by link, and a printable tag sheet with
   await page.click("#insClose");
   expect(errs).toEqual([]);
 });
+
+test("split: draw a box by hand around an item the AI missed, and it gets its own crop", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "drawbox");
+  await writeOne(page, ["p3.jpg"], false);
+  await page.click("#splitBtn2");
+  await expect(page.locator("#splitRows .srow")).toHaveCount(3);
+  for (let i = 0; i < 2; i++) await page.locator("#splitRows [data-rm]").first().click();
+  await page.click("#splitAdd");
+  await page.locator("#splitRows .srow").last().locator("input[type=text]").fill("Blu-ray box set");
+  await page.locator("#splitRows .srow").last().locator("[data-bx]").click();
+  const img = page.locator("#boxPick img"); await expect(img).toBeVisible();
+  const b = await img.boundingBox();
+  await page.mouse.move(b.x + b.width * .6, b.y + b.height * .2); await page.mouse.down();
+  await page.mouse.move(b.x + b.width * .9, b.y + b.height * .8, {steps: 5}); await page.mouse.up();
+  await page.click("#bpOk");
+  await expect(page.locator("#splitRows .srow").last().locator("[data-bx]")).toHaveText("Box ✓");
+  const loc = JSON.parse(await page.locator("#splitRows .srow").last().getAttribute("data-loc"));
+  expect(loc.box[1]).toBeGreaterThan(550); expect(loc.box[3]).toBeGreaterThan(850);
+  await page.click("#mYes");
+  await expect(page.locator("#toast")).toContainText("2 listings added", {timeout: 20_000});
+  await page.locator("#list .item", {hasText: "Blu-ray box set"}).first().click();
+  const sizes = await page.locator("#edPics img").evaluateAll(els => els.map(e => e.naturalWidth / e.naturalHeight));
+  expect(sizes[0]).toBeLessThan(sizes[1]);
+  expect(errs).toEqual([]);
+});

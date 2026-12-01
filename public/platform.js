@@ -1,4 +1,4 @@
-/* Liquidate platform layer.
+/* LiquiDate platform layer.
    The app was first written against Claude's artifact capabilities (claude.use("db"), "sample", "assets"...).
    This file provides the same small interfaces on top of Supabase (logins, sync, photo backup) and the
    AI proxy, plus a sign-in / household gate. The app itself (app.js) loads only after the gate passes. */
@@ -96,12 +96,15 @@ function mockBackend(base){
   };
   return {
     kind: "mock",
-    async session(){ const s = LS.get(tokKey); return s ? {uid: s.uid, email: s.email} : null; },
+    async session(){
+      const t = (location.hash.match(/mock_token=([^&]+)/) || [])[1];
+      if (t) { try { LS.set(tokKey, await call("/auth/redeem", {t})); } catch {} history.replaceState(null, "", location.pathname + "#type=recovery"); }
+      const s = LS.get(tokKey); return s ? {uid: s.uid, email: s.email} : null; },
     onAuth(cb){ authCb = cb; },
     async signIn(email, password){ const s = await call("/auth/signin", {email, password}); LS.set(tokKey, s); authCb("SIGNED_IN", s); },
     async signUp(email, password){ const s = await call("/auth/signup", {email, password}); LS.set(tokKey, s); authCb("SIGNED_IN", s); return {needsConfirm: false}; },
-    async resetPassword(){ },
-    async setPassword(){ },
+    async resetPassword(email){ await call("/auth/recover", {email}); },
+    async setPassword(password){ await call("/auth/password", {password}); },
     async signOut(){ LS.del(tokKey); authCb("SIGNED_OUT", null); },
     async token(){ return LS.get(tokKey)?.token || ""; },
     memberships: () => call("/hh/mine"),
@@ -461,7 +464,7 @@ function api(backend){
 async function boot(){
   if (!B) {
     if (LS.get("liq-mode") === "local") { startApp(null); return; }
-    gate(`<h2>Liquidate</h2><p class="sub">This copy isn't connected to a server yet, so there are no accounts or AI writing. You can still use it on this phone.</p><button class="go" id="gLocal">Use on this phone only</button><p class="note">Setting it up? Fill in config.js with your Supabase project URL and anon key.</p>`);
+    gate(`<h2>LiquiDate</h2><p class="sub">This copy isn't connected to a server yet, so there are no accounts or AI writing. You can still use it on this phone.</p><button class="go" id="gLocal">Use on this phone only</button><p class="note">Setting it up? Fill in config.js with your Supabase project URL and anon key.</p>`);
     $("gLocal").onclick = () => { LS.set("liq-mode", "local"); startApp(null); };
     return;
   }

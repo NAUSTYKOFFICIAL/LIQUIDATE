@@ -63,7 +63,7 @@ $("site").innerHTML = Object.entries(SITES).map(([k,s]) => `<option value="${k}"
 function renderQuick(){ $("quick").innerHTML = [["ebay","eBay"],["reverb","Reverb"],["facebook","Facebook"],["craigslist","Craigslist"]].map(([k,l]) => `<a class="btn" href="${SITES[k].url}" target="_blank" rel="noopener">${l}</a>`).join(""); } renderQuick();
 
 let tabPicked = false, busyStop = null;
-function reportErr(e){ const m = String(e?.message || e?.reason?.message || e?.reason || e || "error").slice(0, 300); console.warn("Liquidate error:", e);
+function reportErr(e){ const m = String(e?.message || e?.reason?.message || e?.reason || e || "error").slice(0, 300); console.warn("LiquiDate error:", e);
   try { const L = JSON.parse(localStorage.getItem("liq-errors") || "[]"); L.unshift({t: Date.now(), m, v: window.LIQ_CONFIG?.version || ""}); localStorage.setItem("liq-errors", JSON.stringify(L.slice(0, 8))); } catch {}
   const el = document.getElementById("toast"); if (el) { el.textContent = "Something went wrong: " + m.slice(0, 140); el.hidden = false; setTimeout(() => el.hidden = true, 9000); } }
 window.addEventListener("error", e => reportErr(e.error || e.message));
@@ -286,7 +286,7 @@ $("psFile").onclick = async () => {
     [a.name, a.a1, a.a2 || "", a.city, a.st, a.zip, "US", cur.logi?.lb || "", L || "", W || "", H || "", (cur.title || "").slice(0, 40)]]);
   const name = `pirate-ship-${(cur.title || "item").replace(/[^a-z0-9]+/gi, "-").slice(0, 30)}.csv`;
   if (dl) { try { await dl.save({filename: name, data: new Blob([csv], {type: "text/csv"})}); toast("Saved. On Pirate Ship tap Import, then upload this file."); return; } catch {} }
-  try { await navigator.clipboard.writeText(csv); toast("Copied. Paste it into a spreadsheet, save as CSV, and import on Pirate Ship."); } catch { toast("Couldn't save the file here. Open Liquidate in Chrome."); }
+  try { await navigator.clipboard.writeText(csv); toast("Copied. Paste it into a spreadsheet, save as CSV, and import on Pirate Ship."); } catch { toast("Couldn't save the file here. Open LiquiDate in Chrome."); }
 };
 function aiOff(msg){ const n = $("aiNote"); n.hidden = false; n.textContent = msg || (window.LiqPlatform?.mode === "local" ? "AI writing needs an account. You're using this phone-only mode, so add notes and write listings yourself, or sign in from Setup." : "AI writing isn't available right now."); }
 
@@ -353,13 +353,21 @@ const SHOTS = [
   ["Size reference", "Put a card, soda can or your phone next to it. Skip if you'll measure it."]];
 const SHOTCATS = {
   general: {n: "General", s: SHOTS},
-  electronics: {n: "Electronics", s: [["Front", "Whole item, straight on. Screen on if it powers up."], ["Back and ports", "Ports, jacks and any stickers."], ["Model or serial label", "Close-up of the label, usually underneath. Barcodes get read too."], ["Accessories", "Power supply, cables, remote, all together. They'll be listed as included."], ["Flaws", "Scratches, dead pixels, missing feet. Skip if none."]]},
-  music: {n: "Music gear", s: [["Front", "Whole item, knobs and controls visible."], ["Back and jacks", "Inputs, outputs, power jack."], ["Serial or model plate", "Close-up. This is how Reverb buyers check the exact model and year."], ["Accessories", "Power supply, cables, case. They'll be listed as included."], ["Wear", "Scratches, rust, worn knobs. Skip if none."]]},
-  media: {n: "DVDs, games, books", s: [["Front covers", "Lay them out so every title can be read. One photo can hold several."], ["Spines", "Stack them with the spines facing you."], ["Discs or pages", "Open one to show the disc or the pages."], ["Barcode", "The UPC on the back, for the exact edition."]]},
-  furniture: {n: "Furniture", s: [["Front", "Whole piece, from a few steps back."], ["Side", "Shows depth."], ["Size reference", "A tape measure or a door in the frame."], ["Maker label or tag", "Usually under a drawer or on the back."], ["Wear", "Scratches, stains, wobbly legs. Skip if none."]]},
-  tools: {n: "Tools", s: [["Whole tool", "With the battery if it has one."], ["Model plate", "Close-up of the model and voltage label."], ["Battery and charger", "They'll be listed as included."], ["Wear", "Cracks, missing guards, worn blades. Skip if none."]]},
-  clothing: {n: "Clothing, shoes", s: [["Front", "Laid flat or on a hanger."], ["Back", ""], ["Tag", "Brand, size and material tag."], ["Flaws", "Stains, pilling, holes. Skip if none."]]},
-  collectibles: {n: "Collectibles", s: [["Front", "Whole item, good light, plain background."], ["Back", ""], ["Marks and numbers", "Maker marks, edition numbers, signatures."], ["Box and papers", "Original box, certificates."], ["Flaws", "Chips, scratches, fading. Skip if none."]]}};
+  electronics: {n: "Electronics", s: [["Front", "Whole item, straight on. Screen on if it powers up."], ["Back and ports", "Ports, jacks and any stickers."], ["Model or serial label", "Close-up of the label, usually underneath. Barcodes get read too."], ["Accessories", "Power supply, cables, remote, all together. They'll be listed as included."], ["Flaws", "Scratches, dead pixels, missing feet. Skip if none."]], ask: "storage, battery health, whether it powers on, accessories"},
+  music: {n: "Music gear", s: [["Front", "Whole item, knobs and controls visible."], ["Back and jacks", "Inputs, outputs, power jack."], ["Serial or model plate", "Close-up. This is how Reverb buyers check the exact model and year."], ["Accessories", "Power supply, cables, case. They'll be listed as included."], ["Wear", "Scratches, rust, worn knobs. Skip if none."]], ask: "brand, model, year, mods, any noise or crackle"},
+  media: {n: "DVDs, games, books", s: [["Front covers", "Lay them out so every title can be read. One photo can hold several."], ["Spines", "Stack them with the spines facing you."], ["Discs or pages", "Open one to show the disc or the pages."], ["Barcode", "The UPC on the back, for the exact edition."]], ask: "titles, edition, disc condition, cases included"},
+  furniture: {n: "Furniture", s: [["Front", "Whole piece, from a few steps back."], ["Side", "Shows depth."], ["Size reference", "A tape measure or a door in the frame."], ["Maker label or tag", "Usually under a drawer or on the back."], ["Wear", "Scratches, stains, wobbly legs. Skip if none."]], ask: "width x depth x height, material, pet and smoke free, assembly needed"},
+  tools: {n: "Tools", s: [["Whole tool", "With the battery if it has one."], ["Model plate", "Close-up of the model and voltage label."], ["Battery and charger", "They'll be listed as included."], ["Wear", "Cracks, missing guards, worn blades. Skip if none."]], ask: "corded or battery, voltage, battery and charger included, runs fine"},
+  clothing: {n: "Clothing, shoes", s: [["Front", "Laid flat or on a hanger."], ["Back", ""], ["Tag", "Brand, size and material tag."], ["Flaws", "Stains, pilling, holes. Skip if none."]], ask: "size, measurements, material, worn how many times"},
+  office: {n: "Office and printing", s: [["Front", "Whole machine, trays in."], ["Display or test page", "Power it on. A printed test or config page shows page count and that it works."], ["Model and serial label", "Usually on the back or inside the front door."], ["Toner, ink and trays", "What's included. Open the door to show the toner."], ["Wear", "Cracks, missing trays, error lights. Skip if none."]], ask: "page count, whether it powers on and prints, any error codes, toner or ink level"},
+  phones: {n: "Phones and tablets", s: [["Screen on", "Settings → About, showing model and storage."], ["Back", "Camera and casing."], ["Battery health", "Settings → Battery → Battery Health."], ["Charger and box", "They'll be listed as included."], ["Scratches or cracks", "Tilt it toward a light. Skip if none."]], ask: "storage size, carrier or unlocked, battery health %, any cracks, iCloud or Google lock removed"},
+  home: {n: "Home and kitchen", s: [["Front", "Whole item, clean counter or floor."], ["Brand and model label", "Usually underneath."], ["In use", "Powered on or set up if you can."], ["Parts and accessories", "Lids, blades, attachments. They'll be listed as included."], ["Wear", "Stains, chips, scratches. Skip if none."]], ask: "brand, model, size or capacity, all parts present, smoke and pet free"},
+  appliances: {n: "Appliances", s: [["Front", "Whole appliance, doors closed."], ["Inside", "Doors open, shelves and drum."], ["Model and serial sticker", "Inside the door or on the back."], ["Running", "Powered on, display or light showing."], ["Dents or rust", "Skip if none."]], ask: "model number, size, age, works fully, gas or electric, dimensions for doorways, needs a truck"},
+  sports: {n: "Sports and outdoors", s: [["Whole item", "Laid out or set up."], ["Brand and size", "Label, size tag or frame size."], ["Details", "Grips, laces, strings, zippers."], ["Wear", "Scuffs, tears, rust. Skip if none."]], ask: "brand, size, right or left handed, how much use"},
+  bikes: {n: "Bikes and scooters", s: [["Drive side", "Whole bike from the chain side."], ["Frame size and brand", "Sticker or stamp on the frame."], ["Drivetrain", "Gears, chain, brakes up close."], ["Serial under the bottom bracket", "Buyers check it isn't stolen."], ["Wear", "Rust, worn tires, scratches. Skip if none."]], ask: "frame size, wheel size, gears, brakes, battery range if electric, recent tune-up"},
+  kids: {n: "Kids and baby", s: [["Whole item", "Set up if it folds."], ["Label", "Brand, model and the date of manufacture sticker."], ["Parts", "Straps, inserts, covers."], ["Wear", "Stains, tears. Skip if none."]], ask: "brand, model, manufacture date (car seats expire), smoke and pet free, all parts present"},
+  auto: {n: "Auto parts", s: [["Whole part", "On a plain floor or bench."], ["Part number", "Stamped or on a sticker."], ["Connectors and mounts", "Close-up."], ["Wear or damage", "Skip if none."]], ask: "part number, what make, model and years it fits, new or used, core charge"},
+  collectibles: {n: "Collectibles", s: [["Front", "Whole item, good light, plain background."], ["Back", ""], ["Marks and numbers", "Maker marks, edition numbers, signatures."], ["Box and papers", "Original box, certificates."], ["Flaws", "Chips, scratches, fading. Skip if none."]], ask: "maker, edition, year, box and papers"}};
 let curCat = localStorage.getItem("liq-cat") || "general";
 const SEALSHOT = ["The factory seal", "Show the shrink wrap, seal tape or unopened flaps up close."];
 const condLabel = c => ({"New, sealed": "new, factory sealed", "New": "new, open box", "Like new": "like new", "Good": "used", "For parts / not working": "broken or for parts"})[c] || c;
@@ -584,7 +592,7 @@ async function writeAll(){
     if (stopWrite) break;
     busy(lbl(), {pct: (i + .15) / todo.length * 100, stop: () => { stopWrite = true; }}); clearInterval(window._wt); window._wt = setInterval(() => { if (!$("busy").hidden && !stopWrite) { $("busyTxt").textContent = lbl(); $("busyBar").firstChild.style.width = Math.min(98, (i + Math.min(.9, .15 + (Date.now() - t0) / 40000)) / todo.length * 100) + "%"; } }, 1000);
     try {
-      const notes = [(g.codes || []).length ? `CODES READ FROM THE PHOTOS by the phone (exact, trust these over guesses): ${g.codes.map(c => `${c.kind} ${c.value}`).join("; ")}. Use a UPC or model number to identify the exact product, edition and specs, and price it from sold listings of that exact product. If a QR code is a product or manufacturer link, use what it tells you.` : "", g.cat && g.cat !== "general" ? `Category: ${SHOTCATS[g.cat]?.n}.` : "", g.label ? `Rough guess at what it is (may be wrong): ${g.label}` : "", g.note ? `ITEM NOTES (facts, override photos): ${g.note}` : "", g.box ? BOXTXT : "", condTxt(g.cond), SHIPTXT[g.ship] || "", all ? `Seller's notes for every item: ${all}` : ""].filter(Boolean).join("\n");
+      const notes = [(g.codes || []).length ? `CODES READ FROM THE PHOTOS by the phone (exact, trust these over guesses): ${g.codes.map(c => `${c.kind} ${c.value}`).join("; ")}. Use a UPC or model number to identify the exact product, edition and specs, and price it from sold listings of that exact product. If a QR code is a product or manufacturer link, use what it tells you.` : "", g.cat && g.cat !== "general" ? `Category: ${SHOTCATS[g.cat]?.n}.${SHOTCATS[g.cat]?.ask ? ` For this kind of item, buyers want: ${SHOTCATS[g.cat].ask}. Mention what you can see, and put what you can't confirm in "questions".` : ""}` : "", g.label ? `Rough guess at what it is (may be wrong): ${g.label}` : "", g.note ? `ITEM NOTES (facts, override photos): ${g.note}` : "", g.box ? BOXTXT : "", condTxt(g.cond), SHIPTXT[g.ship] || "", all ? `Seller's notes for every item: ${all}` : ""].filter(Boolean).join("\n");
       const f = await draft(imgLimit ? g.ph.slice(0, imgMax).map(p => p.blob) : [], notes);
       const it = {id: newId(), who: newWho(), status: "inv", posted: {}, created: Date.now(), thumb: g.ph[0]?.thumb || "", hint: all, notes: (g.note || "").split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), ...f};
       it.ship = g.ship || (f.shippable ? "ship" : "local"); fixSite(it);
@@ -681,6 +689,19 @@ $("noteRows").addEventListener("input", flushSoon);
 $("noteRows").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; flush(); const n = [...(cur.notes || [])]; n.splice(Number(b.dataset.del), 1); cur = {...cur, notes: n}; save(cur); renderNotes(); });
 // Seller hints: short keywords that correct the AI. "local only" also switches the item to pickup only.
 $("hintChips").addEventListener("click", e => { const b = e.target.closest("[data-h]"); if (!b) return; const v = $("hintIn").value.trim(); if (!v.toLowerCase().includes(b.dataset.h)) $("hintIn").value = v ? `${v}, ${b.dataset.h}` : b.dataset.h; });
+// Talk: the phone's own speech-to-text fills the hint box, then the AI folds it into the listing.
+let rec = null;
+$("hintMic").onclick = () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (rec) { rec.stop(); return; }
+  if (!SR) { $("hintIn").focus(); toast("Tap the mic on your keyboard and talk. Then tap Fix the listing."); return; }
+  const before = $("hintIn").value.trim(); let said = "";
+  rec = new SR(); rec.lang = navigator.language || "en-US"; rec.interimResults = true; rec.continuous = false;
+  rec.onresult = e => { said = [...e.results].map(r => r[0].transcript).join(" ").trim(); $("hintIn").value = [before, said].filter(Boolean).join(", "); };
+  rec.onerror = e => { toast(e.error === "not-allowed" ? "Allow the microphone for this app, or tap the mic on your keyboard." : "Didn't catch that. Try again."); };
+  rec.onend = () => { rec = null; $("hintMic").classList.remove("rec"); $("hintMic").lastChild.textContent = "Talk"; if (said) { toast(`Heard: "${said.slice(0, 60)}". Fixing the listing…`); $("hintGo").click(); } };
+  try { rec.start(); $("hintMic").classList.add("rec"); $("hintMic").lastChild.textContent = "Stop"; toast("Listening. Say what it is, what's missing, flaws, or local only."); } catch { rec = null; }
+};
 $("hintIn").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("hintGo").click(); } });
 $("hintGo").onclick = async () => {
   const h = $("hintIn").value.trim(); if (!h) { toast("Type a few words about the item first, like what it is or what's missing."); $("hintIn").focus(); return; }
@@ -690,7 +711,7 @@ $("hintGo").onclick = async () => {
   busy("Fixing the listing with your hints…"); $("hintGo").disabled = true;
   try {
     const ph = photosOf(cur), pick = ph.length > imgMax ? [ph[0], ...ph.slice(-(imgMax - 1))] : ph;
-    const extra = [`SELLER HINTS (the seller is correcting you. These are facts and override the photos and your earlier guess. Re-identify the item from them, then rebuild the title, every description, the category, condition, price tiers and best sites to match): ${h}`,
+    const extra = [`SELLER HINTS (typed or spoken by the seller; spoken notes can be loose, so pull out the facts: what it is, what\'s included or missing, flaws, whether it works, delivery. The seller is correcting you. These are facts and override the photos and your earlier guess. Re-identify the item from them, then rebuild the title, every description, the category, condition, price tiers and best sites to match): ${h}`,
       SHIPTXT[cur.ship] || "", condTxt(cur.cond), (cur.notes || []).filter(Boolean).length ? `ITEM NOTES:\n- ${cur.notes.filter(Boolean).join("\n- ")}` : "", boxTxt(cur.box)].filter(Boolean).join("\n");
     const f = await draft(imgLimit ? pick.map(p => p.blob) : [], extra, `Earlier guess (may be wrong): ${cur.title}`);
     cur = {...cur, ...f, ...(local ? {ship: "local"} : {})}; fixSite(cur); await save(cur); openEditor(cur);
@@ -772,7 +793,9 @@ function listingText(it, k){
 function siteOrder(it){
   const local = it.ship === "local" || it.status === "free";
   const ranked = (it.rank || []).map(x => x.site);
-  return [it.site, ...ranked, ...(it.also||[]), ...Object.keys(SITES)].filter((v,i,a) => a.indexOf(v) === i).filter(k => !local || SITES[k].local).filter(k => k === it.site || !it.rank?.length || ranked.includes(k) || local);
+  const out = [it.site, ...ranked, ...(it.also||[]), ...Object.keys(SITES)].filter((v,i,a) => a.indexOf(v) === i).filter(k => !local || SITES[k].local).filter(k => k === it.site || !it.rank?.length || ranked.includes(k) || local);
+  const my = Array.isArray(A.sites) && A.sites.length ? A.sites : null, f = my ? out.filter(k => my.includes(k)) : out;
+  return f.length ? f : out;
 }
 function ago(t){ const h = Math.round((Date.now() - t) / 3600000); return h < 1 ? "just now" : h < 24 ? `${h}h ago` : `${Math.round(h / 24)}d ago`; }
 function sitePrice(it, k){ const lv = it.live?.[k]; return lv?.price || it.v?.[k]?.price || it.rank?.find(x => x.site === k)?.price || (it.price || 0); }
@@ -1291,7 +1314,7 @@ async function whiteBg(blob, max){
   return {blob: await new Promise(r => cv.toBlob(r, "image/jpeg", 0.9)), cv};
 }
 // Hooks the tests use to reach code inside this block.
-window.liqT = {whiteBg, autoDrops: async () => { autoDropAt = 0; await autoDrops(); }, cur: () => cur, item: id => items.find(x => x.id === id), save: async it => { await save(it); if (cur?.id === it.id) cur = it; }};
+window.liqT = {count: () => items.length, whiteBg, autoDrops: async () => { autoDropAt = 0; await autoDrops(); }, cur: () => cur, item: id => items.find(x => x.id === id), save: async it => { await save(it); if (cur?.id === it.id) cur = it; }};
 $("whiteBg").onclick = async () => {
   const p = photosOf(cur)[0]; if (!p) return; const b = $("whiteBg"); b.disabled = true; b.textContent = "Making the background white…";
   try {
@@ -1319,7 +1342,7 @@ function renderPick(){
   $("pkAfter").hidden = !k.ok; $("pkConfirm").textContent = k.ok ? "Confirmed ✓" : "Buyer confirmed"; $("pkConfirm").disabled = !!k.ok;
   $("pkWhy").textContent = k.ok ? `Confirmed${k.at ? " for " + fmtWhen(k.at) : ""}. Now send the address.` : (k.spot || "home") === "home" && !HOME ? "Add your pickup address in Setup. It's only shared after the buyer confirms." : "Your address is only shared after the buyer confirms a time.";
   if (k.ok && k.at) { const d = new Date(k.at), e = new Date(d.getTime() + 30 * 60000), z = x => x.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-    $("pkCal").href = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent("Pickup: " + (it.title || "item") + (k.name ? " (" + k.name + ")" : ""))}&dates=${z(d)}/${z(e)}&details=${encodeURIComponent("Liquidate pickup. Price " + (money(it.price) || "free"))}`; $("pkCal").hidden = false; } else $("pkCal").hidden = true;
+    $("pkCal").href = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent("Pickup: " + (it.title || "item") + (k.name ? " (" + k.name + ")" : ""))}&dates=${z(d)}/${z(e)}&details=${encodeURIComponent("LiquiDate pickup. Price " + (money(it.price) || "free"))}`; $("pkCal").hidden = false; } else $("pkCal").hidden = true;
 }
 function savePick(patch){ cur = {...cur, pick: {...(cur.pick || {}), ...patch}}; save(cur); renderPick(); }
 $("pkName").addEventListener("change", () => savePick({name: $("pkName").value.trim().slice(0, 40)}));
@@ -1381,7 +1404,7 @@ function weekReport(){
   const people = NAMES().length > 1 && me === "*" ? NAMES().map(n => [n, items.filter(x => ownerOf(x) === n && x.status === "sold" && (x.soldAt || 0) >= wk).reduce((a, x) => a + (Number(x.soldFor) || 0), 0)]) : [];
   const rows = [["Sold this week", `${sold.length} · ${money(soldSum) || "$0"}`], ["You kept (after fees)", money(keep) || "$0"], ["Given away", String(gone.length)], ["Newly listed", String(newL)], ["Still listed", `${live.length} · ${money(live.reduce((a, x) => a + (Number(x.price) || 0), 0)) || "$0"}`], ["Average days to sell", avg ? avg.toFixed(1) : "–"], ["Best site this week", best ? `${SITES[best[0]]?.short || SITES[best[0]]?.name || best[0]} (${money(best[1])})` : "–"], ["Sold all time", money(allSold) || "$0"], ...people.map(([n, v]) => [`${n} this week`, money(v) || "$0"])];
   const todo = [...stale.slice(0, 5).map(x => `Drop the price on ${x.title} (listed ${Math.round((now - x.listedAt) / 864e5)} days)`), ...pool.filter(x => x.status === "draft").slice(0, 3).map(x => `Post ${x.title}`), ...pool.filter(inReview).filter(x => x.status === "review").slice(0, 3).map(x => `Review ${x.title} from ${ownerOf(x)}`)];
-  const text = `Liquidate weekly report (${new Date(wk).toLocaleDateString()} – ${new Date(now).toLocaleDateString()})\n` + rows.map(([a, b]) => `${a}: ${b}`).join("\n") + (todo.length ? "\n\nTo do:\n- " + todo.join("\n- ") : "");
+  const text = `LiquiDate weekly report (${new Date(wk).toLocaleDateString()} – ${new Date(now).toLocaleDateString()})\n` + rows.map(([a, b]) => `${a}: ${b}`).join("\n") + (todo.length ? "\n\nTo do:\n- " + todo.join("\n- ") : "");
   return {rows, todo, text};
 }
 $("roomFilter").onchange = () => render();
@@ -1546,8 +1569,8 @@ const STEPS = [
     IOS ? "In the Gmail app on your iPhone: Settings → Notifications → All new mail. (Gmail on iPhone can't alert for just one label, so this is the reliable choice.)" : "In the Gmail app on your phone: Settings → your account → Manage labels → Selling → Label notifications on → Notify for every message.",
     ...(LIVE ? ["I also check your selling mail every 2 hours and message you in Claude if a buyer is waiting."] : [])],
     copy: GMAILQ, a: [["Get Gmail", PLAY("com.google.android.gm")]]},
-  {k: "install", t: "Put Liquidate on your home screen", d: "Opens like an app, works offline.", s: [
-    IOS ? "In Safari, tap the Share button (square with an arrow), then Add to Home Screen. Open Liquidate from the new icon from now on." : "In Chrome, tap the ⋮ menu, then Install app or Add to Home screen. Or tap Install below if it shows.",
+  {k: "install", t: "Put LiquiDate on your home screen", d: "Opens like an app, works offline.", s: [
+    IOS ? "In Safari, tap the Share button (square with an arrow), then Add to Home Screen. Open LiquiDate from the new icon from now on." : "In Chrome, tap the ⋮ menu, then Install app or Add to Home screen. Or tap Install below if it shows.",
     IOS ? "Sign in once inside the home screen app. iPhone keeps it separate from Safari." : "Allow camera access the first time you tap Quick shot."]},
   {k: "safety", t: "Stay safe and scam-free", d: "Read once.", s: [
     "Turn on 2-step verification for your Google account too.",
@@ -1608,6 +1631,7 @@ Object.keys(AF).forEach(id => $(id).addEventListener("change", async () => {
 fillArea(); renderPeople();
 // Which selling site to set up first, from where the items in Inventory sell best.
 const SITEK = ["facebook", "ebay", "reverb", "craigslist"];
+const WSITES = [["facebook", "Facebook Marketplace", "Local, fast, free"], ["ebay", "eBay", "Ship anywhere"], ["reverb", "Reverb", "Music gear"], ["craigslist", "Craigslist", "Local backup"]];
 function siteCounts(){
   const c = {facebook: 0, ebay: 0, reverb: 0, craigslist: 0};
   for (const x of items) { if (["sold", "gone", "donated", "keep"].includes(x.status)) continue; const k = x.site in c ? x.site : (x.tiers?.fair?.sites || [])[0]; if (k in c) c[k]++; }
@@ -1626,7 +1650,12 @@ function allSteps(){ const o = setupOrder(), my = Array.isArray(A.sites) && A.si
   ["officebuyers","ewaste","donate"].includes(k) ? "Open the map, call one or two places and ask what they take and pay." : `Sign up on the official ${OTHER[k].n} site or app. Use a strong, unique password.`,
   ...(["officebuyers","ewaste","donate"].includes(k) ? [] : ["Turn on notifications for messages and offers.", "Turn on 2-step verification in its security settings if offered."])],
   a: [["Open " + OTHER[k].n, OTHER[k].u]], extra: true}))]; }
+function renderSiteSw(){
+  const my = Array.isArray(A.sites) && A.sites.length ? A.sites : SITEK, el = $("siteSw"); if (!el) return;
+  el.innerHTML = WSITES.map(([id, n, d]) => `<label class="sw"><span><b>${n}</b><small>${d}</small></span><input type="checkbox" role="switch" data-sw="${id}" ${my.includes(id) ? "checked" : ""}></label>`).join("");
+}
 function renderSetup(){
+  renderSiteSw();
   const ST = allSteps(), done = ST.filter(s => setup[s.k]).length, left = ST.length - done;
   $("setupCount").textContent = left ? `${done} of ${ST.length} done` : "All set up";
   $("setupBar").style.width = `${Math.round(done / ST.length * 100)}%`;
@@ -1662,7 +1691,7 @@ function renderAcct(){
   const c = PL.ctx || {}, box = $("acctBox"); if (!box) return;
   const inst = window.liqInstall ? `<button class="small yel" id="acInstall">Install app</button>` : "";
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
-  const iosTip = IOS && !standalone ? `<p class="why">Tip: tap Share, then Add to Home Screen, so Liquidate opens like an app.</p>` : "";
+  const iosTip = IOS && !standalone ? `<p class="why">Tip: tap Share, then Add to Home Screen, so LiquiDate opens like an app.</p>` : "";
   if (PL.mode !== "account") { box.innerHTML = `<h3>Account</h3><p class="why" style="margin-top:2px">Phone-only mode. Nothing syncs, there's no photo backup, and AI writing is off.</p>${iosTip}<div class="chips">${inst}<button class="small yel" id="acSignIn">Sign in or create an account</button></div>`; return; }
   const others = (c.list || []).filter(m => m.status === "approved" && m.id !== c.hh);
   const sync = !syncState.online ? "Offline. Changes are saved on this phone and sync when you're back online." : syncState.pending ? `Syncing ${syncState.pending} change${syncState.pending === 1 ? "" : "s"}…` : "Everything is synced.";
@@ -1698,7 +1727,7 @@ async function renderAI(){
       <label class="f" for="aiKey">API key</label><input type="password" id="aiKey" autocomplete="off" autocapitalize="off" spellcheck="false">
       <label class="f" for="aiModel">Model (optional)</label><input type="text" id="aiModel" placeholder="Leave blank for the recommended one" value="${esc(m?.model || "")}">
       <div class="chips" style="margin-top:10px"><button class="go small" id="aiSave" style="width:auto">Save and test</button>${m ? `<button class="small" id="aiClear">Remove my key</button>` : ""}</div>
-      <p class="note" style="margin-top:6px">Your key is stored encrypted on the server. Nobody in your household can see it, and this app never shows it again. Usage is billed by that service to you; Gemini's free tier covers normal use.</p>
+      <p class="note" style="margin-top:6px">Your key is stored encrypted on the server. Nobody in your household can see it, and this app never shows it again. Usage is billed by that service to you; Gemini's free tier covers normal use. On Gemini's free tier, Google may use what you send (photos and text) to improve its products. For more privacy, turn on billing for the key in Google AI Studio (usually pennies per item), or use a Claude or OpenAI key.</p>
     </details>`;
   if (keep.key) { $("aiKey").value = keep.key; if (keep.prov) $("aiProv").value = keep.prov; if (keep.model != null) $("aiModel").value = keep.model; box.querySelector("details").open = true; }
   aiGetTxt();
@@ -1707,7 +1736,7 @@ function aiGetTxt(){ const p = AIP[$("aiProv")?.value]; if (!p) return; $("aiGet
 $("aiBox")?.addEventListener("change", e => { if (e.target.id === "aiProv") aiGetTxt(); });
 $("aiBox")?.addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.id === "aiClear") { b.disabled = true; b.blur(); try { await PL.aiKey.clear(); toast("Your key was removed."); } catch { toast("Couldn't remove it. Try again."); } renderAI(); return; }
+  if (b.id === "aiClear") { b.disabled = true; b.blur(); try { await PL.aiKey.clear(); toast("Your key was removed."); } catch { toast("Couldn't remove it. Try again."); } renderAI(); aiBanner(); return; }
   if (b.id !== "aiSave") return;
   const k = $("aiKey").value.trim(); if (k.length < 20) { toast("Paste the whole key first."); return; }
   b.disabled = true; b.textContent = "Testing…";
@@ -1717,7 +1746,7 @@ $("aiBox")?.addEventListener("click", async e => {
     try { await sample.json('Reply with only JSON {"ok":true}', {cache: false}); toast("Connected. Your AI works."); }
     catch (err) { toast(err?.code === "bad_key" ? "Saved, but that service rejected the key: " + String(err.message || "").slice(0, 120) : "Saved. The test didn't finish: " + (errMsg(err) || "try again later.")); }
   } catch (err) { toast(/look like|Pick/i.test(err?.message || "") ? err.message + "." : "Couldn't save the key. Try again."); }
-  document.activeElement?.blur?.(); renderAI();
+  document.activeElement?.blur?.(); renderAI(); aiBanner();
 });
 window.addEventListener("liq-installable", renderAcct);
 window.addEventListener("liq-sync", e => { syncState = e.detail; const n = $("syncState"); if (n) renderAcct(); });
@@ -1752,7 +1781,7 @@ $("hhBox")?.addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
   try {
     if (b.id === "hhCopy") toast(await copy(PL.inviteLink()) ? "Invite link copied. Send it to family." : "Couldn't copy.");
-    if (b.id === "hhShare") { try { await navigator.share({title: "Join my Liquidate household", text: `Join ${PL.ctx.hhName || "my household"} on Liquidate. Code: ${PL.ctx.code}`, url: PL.inviteLink()}); } catch {} }
+    if (b.id === "hhShare") { try { await navigator.share({title: "Join my LiquiDate household", text: `Join ${PL.ctx.hhName || "my household"} on LiquiDate. Code: ${PL.ctx.code}`, url: PL.inviteLink()}); } catch {} }
     if (b.id === "hhRotate") ask(`<h2 style="margin-top:0">Make a new code?</h2><p>The old code and QR stop working. People already in the household stay in.</p><div class="chips"><button id="mNo">Cancel</button><button class="yel" id="mYes">New code</button></div>`, async () => { await PL.rotateCode(); renderHH(); toast("New code ready."); });
     if (b.dataset.ok) { b.disabled = true; await PL.setStatus(b.dataset.ok, "approved"); toast("Approved. Their items will show up in Needs your OK."); await loadMembers(); }
     if (b.dataset.no) { b.disabled = true; await PL.setStatus(b.dataset.no, "denied"); toast("Request denied."); await loadMembers(); }
@@ -1771,7 +1800,6 @@ if ($("busyStop")) $("busyStop").onclick = () => { if (busyStop) { busyStop(); $
 let tt; function toast(m){ const el = $("toast"); el.textContent = m; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, Math.min(12000, Math.max(3500, String(m).length * 70))); }
 
 /* ---------- first-run wizard: your sites, your AI, done ---------- */
-const WSITES = [["facebook", "Facebook Marketplace", "Local, fast, free"], ["ebay", "eBay", "Ship anywhere"], ["reverb", "Reverb", "Music gear"], ["craigslist", "Craigslist", "Local backup"]];
 let wizStep = 0;
 function wizNeeded(){ try { return !localStorage.getItem("liq-wiz"); } catch { return false; } }
 function openWiz(step = 0){ wizStep = step; $("wiz").hidden = false; renderWiz(); }
@@ -1787,11 +1815,11 @@ async function renderWiz(){
     let st = null; try { st = PL.mode === "account" && PL.aiKey ? await PL.aiKey.status() : null; } catch {}
     if (PL.mode !== "account") { w.innerHTML = `<h2>Turn on the AI</h2><p class="why">AI writing needs an account. You can sign in from Setup later.</p><button class="go" id="wizNext" style="width:100%">Next</button>`; return; }
     if (st?.own || st?.server) { w.innerHTML = `<h2>AI is on ✓</h2><p class="why">${st.own ? "Using your own AI key." : "Using the server key on this account."} Snap a photo and it writes the listing and prices it.</p><button class="go" id="wizNext" style="width:100%">Next</button>`; return; }
-    w.innerHTML = `<h2>Turn on the AI</h2><p class="why">The AI identifies each item, writes the listing and prices it. It uses your own free Google key, so it's private and costs nothing.</p>
+    w.innerHTML = `<h2>Turn on the AI</h2><p class="why">The AI identifies each item, writes the listing and prices it. It uses your own free Google key, stored encrypted, and only your account uses it. Nobody else's AI is used.</p>
       <ol class="wsteps"><li><a class="btn small yel" href="${AIP.gemini.get}" target="_blank" rel="noopener">Get my free key</a> Sign in with Google and tap <b>Create API key</b>.</li><li>Tap <b>Copy</b> next to the key, come back here.</li><li><button class="small" id="wizPaste">Paste my key</button> or paste it below.</li></ol>
       <input type="password" id="wizKey" placeholder="${AIP.gemini.ph}" autocomplete="off"><p class="note" id="wizKeyNote"></p>
       <button class="go" id="wizSave" style="width:100%">Save and turn on AI</button><button class="small" id="wizNext" style="width:100%;margin-top:6px">Skip for now</button>
-      <p class="note">Have a Claude or OpenAI key instead? Add it in Setup, Your AI.</p>`;
+      <p class="note">Privacy: On Gemini's free tier, Google may use what you send (photos and text) to improve its products. For more privacy, turn on billing for the key in Google AI Studio (usually pennies per item), or use a Claude or OpenAI key.</p><p class="note">Have a Claude or OpenAI key instead? Add it in Setup, Your AI.</p>`;
   } else {
     w.innerHTML = `<h2>You're set</h2><p class="why">Shoot each item, follow the prompts on screen, and the app writes and prices the listings. They land in Inventory so you decide what to sell.</p>${!member ? `<p class="note">${esc(startHere().replace(/<[^>]+>/g, "")) || ""}</p>` : ""}<button class="go" id="wizDone" style="width:100%">Start shooting</button>`;
   }
@@ -1807,11 +1835,29 @@ $("wiz").addEventListener("click", async e => {
   if (t.id === "wizSave") {
     const k = $("wizKey").value.trim(); if (k.length < 20 || /\s/.test(k)) { $("wizKeyNote").textContent = "That doesn't look like a full key. Copy it again from Google and paste it."; return; }
     t.disabled = true; t.textContent = "Checking the key…";
-    try { await PL.aiKey.set("gemini", k, ""); $("wizKey").value = ""; toast("AI is on. Your key is stored encrypted and only your account uses it."); wizStep++; renderWiz(); renderAI?.(); }
+    try {
+      await PL.aiKey.set("gemini", k, ""); t.textContent = "Testing the key…";
+      try { await sample.json('Reply with only JSON {"ok":true}', {cache: false}); }
+      catch (er) { if (er?.code === "bad_key") { $("wizKeyNote").textContent = "Google rejected that key. Copy it again from AI Studio and paste it."; t.disabled = false; t.textContent = "Save and turn on AI"; aiBanner(); return; } }
+      $("wizKey").value = ""; aiBanner(); toast("AI is on. Your key is stored encrypted and only your account uses it."); wizStep++; renderWiz(); renderAI?.(); }
     catch (er) { $("wizKeyNote").textContent = errMsg(er) || "Couldn't save the key. Try again."; t.disabled = false; t.textContent = "Save and turn on AI"; }
   }
   if (t.id === "wizDone" || t.id === "wizX") { closeWiz(); showView("vShoot"); }
 });
 $("wizOpen")?.addEventListener("click", () => openWiz(0));
 setTimeout(() => { if (PL.mode !== "account") return; if (wizNeeded() && !items.length) openWiz(0); else if (wizNeeded()) try { localStorage.setItem("liq-wiz", "1"); } catch {} }, 600);
+$("siteSw")?.addEventListener("change", async e => {
+  const b = e.target.closest("[data-sw]"); if (!b) return;
+  const sel = [...document.querySelectorAll("#siteSw [data-sw]")].filter(x => x.checked).map(x => x.dataset.sw);
+  if (!sel.length) { b.checked = true; toast("Keep at least one site on."); return; }
+  A.sites = sel; await saveSetup(); renderSetup(); toast(`${WSITES.find(w => w[0] === b.dataset.sw)[1]} ${b.checked ? "on" : "off"}. Only sites that are on show in Post to.`);
+});
+// "AI not connected" stays on the Shoot screen until this account has a working AI (its own key, or the owner's server key).
+async function aiBanner(){
+  const b = $("aiConn"); if (!b || PL.mode !== "account" || !PL.aiKey) return;
+  let st = null; try { st = await PL.aiKey.status(); } catch { return; }
+  b.hidden = !!(st?.own || st?.server);
+}
+$("aiConn").onclick = () => openWiz(ROLE === "member" ? 0 : 1);
+setTimeout(aiBanner, 300);
 }

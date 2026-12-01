@@ -36,6 +36,18 @@ const api = {
     if (!u) throw new E(400, "Invalid login credentials");
     const token = id(); S.tokens[token] = u.uid; return {uid: u.uid, email: u.email, token};
   },
+  "/auth/recover"(b){
+    const u = Object.values(S.users).find(x => x.email === String(b.email || "").toLowerCase());
+    if (u) { const t = id(); (S.recover ||= {})[t] = u.uid; S.lastRecover = t; } return {};
+  },
+  "/auth/redeem"(b){
+    const uid = (S.recover || {})[b.t]; if (!uid) throw new E(400, "Link expired"); delete S.recover[b.t];
+    const token = id(); S.tokens[token] = uid; return {uid, email: S.users[uid].email, token};
+  },
+  "/auth/password"(b, uid){
+    if (String(b.password || "").length < 8) throw new E(400, "Password should be at least 8 characters");
+    S.users[uid].pw = b.password; return {};
+  },
   "/hh/mine"(b, uid){
     return Object.values(S.members).filter(m => m.uid === uid).map(m => ({id: m.hh, myName: m.name, role: m.role, status: m.status, name: S.hh[m.hh].name, code: S.hh[m.hh].code, owner: S.hh[m.hh].owner}));
   },
@@ -180,7 +192,7 @@ http.createServer((req, res) => {
     const route = u.pathname.slice(5);
     // test controls
     if (route === "/_reset") { reset(); return send(200, {}); }
-    if (route === "/_state") return send(200, {users: Object.values(S.users).map(x => ({uid: x.uid, email: x.email})), hh: S.hh, members: S.members, docs: Object.values(S.docs), files: Object.keys(S.files), ai: S.ai});
+    if (route === "/_state") return send(200, {lastRecover: S.lastRecover, users: Object.values(S.users).map(x => ({uid: x.uid, email: x.email})), hh: S.hh, members: S.members, docs: Object.values(S.docs), files: Object.keys(S.files), ai: S.ai});
     if (route === "/_ai") { S.ai.mode = b.mode || ""; if ("byoOnly" in b) { S.ai.byoOnly = !!b.byoOnly; S.ai.serverEmail = b.serverEmail || ""; } if (b.limit) S.aiLimit = b.limit; if ("delay" in b) S.ai.delay = b.delay; return send(200, {}); }
     const fn = api[route]; if (!fn) return send(404, {message: "no route"});
     const uid = S.tokens[req.headers["x-mock-token"] || ""];

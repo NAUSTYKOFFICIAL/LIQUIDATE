@@ -486,3 +486,31 @@ test("first-run wizard: pick sites, connect your own free AI key, start shooting
   await expect(page.locator("#aiBox")).toContainText(/your own|Gemini/i);
   expect(errs).toEqual([]);
 });
+
+test("LiquiDate look, more categories, Talk button, and site switches filter Post to", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "look");
+  await expect(page.locator(".top h1")).toHaveText("LiquiDate");
+  await go(page, "vShoot");
+  expect(await page.locator("#shotCat option").count()).toBeGreaterThanOrEqual(15);
+  await page.selectOption("#shotCat", "office");
+  await expect(page.locator("#gShot")).toHaveText("Front");
+  await shoot(page, ["p1.jpg"]);
+  await expect(page.locator("#gShot")).toHaveText("Display or test page");
+  await page.click("#reviewBtn"); await page.click("#write");
+  await expect(page.locator("#editor")).toBeVisible({timeout: 20_000});
+  const call = (await state()).ai.calls.at(-1); expect(call.head.length).toBeGreaterThan(0);
+  await page.locator("#hintBox summary").click();
+  await expect(page.locator("#hintMic")).toContainText("Talk");
+  await page.click("#back");
+  await go(page, "vSetup");
+  await page.locator('#siteSw [data-sw="reverb"]').uncheck();
+  await page.locator('#siteSw [data-sw="ebay"]').uncheck();
+  await expect(page.locator("#steps .step h3", {hasText: "Reverb"})).toHaveCount(0);
+  await go(page, "vPile");
+  await page.locator("#list .item").first().click();
+  await expect(page.locator("#editor")).toBeVisible();
+  const opts = await page.locator("#posts").innerText();
+  expect(opts).not.toMatch(/Post to (Reverb|eBay)/);
+  expect(errs).toEqual([]);
+});

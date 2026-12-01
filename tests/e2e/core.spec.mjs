@@ -238,7 +238,7 @@ test("a new account lands on Shoot, and Setup has a way back to shooting", async
   await owner(page, "fresh");
   await expect(page.locator("#vShoot")).toBeVisible();
   await go(page, "vSetup");
-  await page.fill("#aCity", "Coppell, TX"); await page.locator("#aCity").blur();
+  await page.fill("#aCity", "Coppell, TX"); await page.locator("#aCity").dispatchEvent("change");
   await expect(page.locator("#toast")).toContainText("Start shooting");
   await page.click("#goShoot");
   await expect(page.locator("#vShoot")).toBeVisible();
@@ -276,8 +276,8 @@ test("guided camera walks each shot, retakes, skips, and sealed-new flows to the
 test("insurance: rooms from the camera, AI replacement value, editable details, report and spreadsheet", async ({ page }) => {
   const errs = watchErrors(page);
   await owner(page, "ins");
-  await page.fill("#shotRoom", "Garage"); await page.locator("#shotRoom").blur();
-  await expect(page.locator("#toast")).toContainText("Room set: Garage");
+  await page.fill("#shotRoom", "Garage"); await page.locator("#shotRoom").dispatchEvent("change");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("liq-room"))).toBe("Garage");
   await writeOne(page, ["p1.jpg"], false);
   await page.locator("#dIns summary").click();
   await expect(page.locator("#insRoom")).toHaveValue("Garage");

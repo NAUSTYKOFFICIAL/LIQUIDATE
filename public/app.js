@@ -525,7 +525,7 @@ OTHER PLATFORMS: only if this item would do NOTICEABLY better (more money or muc
 LOGISTICS: estimate how it moves. Judge size from the photos, using any known object for scale (credit card 3.4x2.1 in, letter paper 8.5x11 in, soda can 4.8 in tall, door 80 in tall, standard outlet cover 4.5 in tall). Packed shipping weight in pounds and a sensible box size in inches (LxWxH); the cheapest sensible way to ship it (e.g. "USPS Ground Advantage", "UPS Ground", "eBay label", "Reverb label", "Freight" for over about 70 lb or very large); a typical label cost to ship it about 1,000 miles; a short packing note; fragile and freight flags. For pickup: what vehicle it needs ("Car", "SUV", "Truck or van") and whether it takes 2 people to carry, plus a short pickup note (e.g. "Legs unscrew", "Bring straps").
 LOW VALUE: if the item is worth under about $15 and would sell better grouped with similar cheap things, set "low_value" to "bundle". If it is worth under about $5 or not worth the hassle of listing, set "low_value" to "free". Otherwise "".
 Reply with only JSON of this shape:
-{"codes":{"upc":"digits if readable","model":"model number if readable","serial":"serial if readable","qr":"QR text if readable"},"included":["accessories visible and included, e.g. 'power supply'"],"tiers":{"quick":{"price":number,"days":number,"sites":["facebook"]},"fair":{"price":number,"days":number,"sites":["ebay"]},"patient":{"price":number,"days":number,"sites":["reverb"]}} (quick = sells within about 3 days; fair = typical sold price, about 1-2 weeks; patient = top realistic price for a well-presented listing, may take a month; days = expected days to sell),"advice":{"action":"sell_now" or "wait","why":"one sentence for the seller, e.g. 'Patient sellers get about $60 more on Reverb; worth the wait'","gain":number (patient price minus quick price, after fees)},"items_in_photos":[] or, ONLY if the photos clearly show MORE THAN ONE separate item that could be sold on its own (e.g. two different pedals side by side), one entry each: {"label":"short name, e.g. 'EHX Big Muff pedal'","price":number}; leave it empty for one item with its accessories,"title":"string, max 70 chars, brand + model + key spec","brand":"brand or maker, empty if unknown","model":"model name or number, empty if unknown","serial":"serial number ONLY if clearly readable in a photo, else empty","replacement_value":number (what a NEW equivalent costs to buy today in the US, for insurance; for discontinued items use the closest current model),"ebay_title":"string, max 80 chars, keyword-rich","description":"string","condition":"New, sealed|New|Like new|Good|Fair|For parts / not working","category":"short category","site":"ebay|reverb|facebook|craigslist","also":["other good sites, 0-2"],"why":"one sentence on why that site","price":number,"low":number,"high":number,"fast":number,"questions":["0-3 short things to check that would raise the price or prevent returns"],"search":"short search phrase for checking sold prices","basis":"one sentence on how you got the price, e.g. which comps or adjustments","shippable":true or false (false if heavy, bulky, fragile or too cheap to be worth shipping),"ranking":[{"site":"facebook","price":0,"days":3,"why":""}],"other":[{"key":"","why":"","price":0,"gain":""}],"low_value":"" or "bundle" or "free","logistics":{"dims":"item LxWxH inches","lb":0,"box":"18x14x10","carrier":"","ship_cost":0,"pack":"","fragile":false,"freight":false,"vehicle":"Car|SUV|Truck or van","people":1,"pickup_note":""},"auction":{"recommend":false,"why":"one sentence","start":0,"reserve":0,"days":7,"end":"Sunday 7-9 PM Central","expect":0},"versions":{"ebay":{"title":"","price":0,"description":""},"reverb":{...},"facebook":{...},"craigslist":{...}}}`;
+{"codes":{"upc":"digits if readable","model":"model number if readable","serial":"serial if readable","qr":"QR text if readable"},"included":["accessories visible and included, e.g. 'power supply'"],"flaws":["each visible flaw, or a spot a buyer will want a close-up of, e.g. 'scratch on top panel', 'check the battery contacts'; empty for new or sealed items"],"tiers":{"quick":{"price":number,"days":number,"sites":["facebook"]},"fair":{"price":number,"days":number,"sites":["ebay"]},"patient":{"price":number,"days":number,"sites":["reverb"]}} (quick = sells within about 3 days; fair = typical sold price, about 1-2 weeks; patient = top realistic price for a well-presented listing, may take a month; days = expected days to sell),"advice":{"action":"sell_now" or "wait","why":"one sentence for the seller, e.g. 'Patient sellers get about $60 more on Reverb; worth the wait'","gain":number (patient price minus quick price, after fees)},"items_in_photos":[] or, ONLY if the photos clearly show MORE THAN ONE separate item that could be sold on its own (e.g. two different pedals side by side), one entry each: {"label":"short name, e.g. 'EHX Big Muff pedal'","price":number}; leave it empty for one item with its accessories,"title":"string, max 70 chars, brand + model + key spec","brand":"brand or maker, empty if unknown","model":"model name or number, empty if unknown","serial":"serial number ONLY if clearly readable in a photo, else empty","replacement_value":number (what a NEW equivalent costs to buy today in the US, for insurance; for discontinued items use the closest current model),"ebay_title":"string, max 80 chars, keyword-rich","description":"string","condition":"New, sealed|New|Like new|Good|Fair|For parts / not working","category":"short category","site":"ebay|reverb|facebook|craigslist","also":["other good sites, 0-2"],"why":"one sentence on why that site","price":number,"low":number,"high":number,"fast":number,"questions":["0-3 short things to check that would raise the price or prevent returns"],"search":"short search phrase for checking sold prices","basis":"one sentence on how you got the price, e.g. which comps or adjustments","shippable":true or false (false if heavy, bulky, fragile or too cheap to be worth shipping),"ranking":[{"site":"facebook","price":0,"days":3,"why":""}],"other":[{"key":"","why":"","price":0,"gain":""}],"low_value":"" or "bundle" or "free","logistics":{"dims":"item LxWxH inches","lb":0,"box":"18x14x10","carrier":"","ship_cost":0,"pack":"","fragile":false,"freight":false,"vehicle":"Car|SUV|Truck or van","people":1,"pickup_note":""},"auction":{"recommend":false,"why":"one sentence","start":0,"reserve":0,"days":7,"end":"Sunday 7-9 PM Central","expect":0},"versions":{"ebay":{"title":"","price":0,"description":""},"reverb":{...},"facebook":{...},"craigslist":{...}}}`;
 const ERR = {timeout:"The AI was too slow on this item, so I skipped it for now. Your photos are kept. Tap Write to try again, or try fewer photos.", needs_own_key:"Connect your AI to unlock this. Go to Setup, then Your AI. Your photos are saved.", bad_key:"Your AI key was rejected. Check it in Setup, then Your AI.", not_granted:"This account can't use AI writing. Ask the household owner.", offline:"You're offline. Your photos are saved. Write the listings when you're back online.", ai_not_configured:"AI writing isn't set up on the server yet. The owner needs to add the AI key (see the setup guide).", upstream_error:"The AI service didn't answer. Try again in a minute.", bad_request:"That request was too big. Try fewer photos.", sampling_disabled:"AI writing isn't available on this account.", rate_limited:"You've hit a usage limit. Try again in a bit.", refused:"The AI wouldn't write this one. Try different photos or notes.", invalid_json:"A listing came back garbled. Tap again to retry.", image_rejected:"One of those photos couldn't be read.", session_expired:"You've been signed out. Sign in again from Setup, then retry."};
 const errMsg = e => ERR[e?.code] && (["ai_not_configured", "upstream_error", "bad_key"].includes(e.code) && e.message ? `${ERR[e.code]} Server said: ${String(e.message).slice(0, 160)}` : ERR[e.code]);
 const STOP = ["needs_own_key", "bad_key", "not_granted", "sampling_disabled", "rate_limited", "session_expired", "offline", "ai_not_configured"];
@@ -553,6 +553,7 @@ async function draft(imgs, notes, edited){
     title: String(r.title).slice(0,120), ebayTitle: String(r.ebay_title || r.title).slice(0,80),
     desc: String(r.description || ""), cond: String(r.condition || "Good"), cat: String(r.category || ""),
     codes: Object.entries(r.codes || {}).filter(([k, v]) => v && String(v).trim() && !/^(digits|model|serial|qr)/i.test(String(v))).map(([k, v]) => ({kind: {upc: "UPC", model: "Model", serial: "Serial", qr: "QR"}[k] || k, value: String(v).slice(0, 80)})),
+    flaws: (Array.isArray(r.flaws) ? r.flaws : []).map(x => String(x).slice(0, 60)).filter(Boolean).slice(0, 4),
     included: (Array.isArray(r.included) ? r.included : []).map(x => String(x).slice(0, 40)).filter(Boolean).slice(0, 8),
     tiers: Object.fromEntries(["quick", "fair", "patient"].map(k => [k, {price: Math.max(0, Math.round(Number(r.tiers?.[k]?.price) || 0)), days: Math.max(0, Math.round(Number(r.tiers?.[k]?.days) || 0)), sites: (Array.isArray(r.tiers?.[k]?.sites) ? r.tiers[k].sites : []).filter(x => SITES[x]).slice(0, 3)}])),
     advice: r.advice && /sell_now|wait/.test(r.advice.action) ? {action: r.advice.action, why: String(r.advice.why || "").slice(0, 200), gain: Math.round(Number(r.advice.gain) || 0)} : null,
@@ -627,6 +628,8 @@ function openEditor(it){
   $("tiers").hidden = !tierOk || it.status === "free";
   if (tierOk) $("tiers").innerHTML = [["quick", "Quick sale"], ["fair", "Fair market"], ["patient", "Patient max"]].map(([k, l]) => `<button class="tier${Number(it.price) === T[k].price ? " on" : ""}" data-p="${T[k].price}"><small>${l}</small><b>${money(T[k].price)}</b><span>${T[k].days ? `~${T[k].days} day${T[k].days === 1 ? "" : "s"}` : ""}${T[k].sites.length ? " · " + T[k].sites.map(x => SITES[x].name).join(", ") : ""}</span></button>`).join("") +
     (it.advice ? `<p class="advice ${it.advice.action}"><b>${it.advice.action === "wait" ? "Worth the wait" : "Sell now"}</b>${it.advice.gain > 0 ? ` · waiting could earn about ${money(it.advice.gain)} more` : ""}. ${esc(it.advice.why)}</p>` : "");
+  const fl = (it.flaws || []).filter(f => !(it.flawShots || []).includes(f)), fb = $("flawBox"); fb.hidden = !fl.length || ["sold","gone"].includes(it.status);
+  fb.innerHTML = fl.length ? `<b>Close-ups buyers will want.</b> They build trust and stop returns. Tap one after you take it:<div class="chips">${fl.map(f => `<button class="small" data-flaw="${esc(f)}">${esc(f)} ✓</button>`).join("")}</div><label class="btn small yel" style="position:relative;margin-top:6px">Take a close-up<input id="flawCam" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label>` : "";
   $("codesLine").hidden = !(it.codes || []).length && !(it.included || []).length;
   $("codesLine").innerHTML = (it.codes || []).map(c => `<span class="tg ok">${esc(c.kind)}: ${esc(c.value)}</span>`).join("") + ((it.included || []).length ? `<span class="tg">Includes: ${esc(it.included.join(", "))}</span>` : "");
   $("priceChips").innerHTML = it.status === "free" || tierOk ? "" : [["Live price", it.live?.[it.site]?.price], ["Quick sale", it.fast], ["Middle", it.low && it.high ? (it.low + it.high) / 2 : 0], ["Top", it.high]]
@@ -972,6 +975,8 @@ $("multiBox").addEventListener("click", async e => { const b = e.target.closest(
   splitAsk(); });
 $("splitBtn").onclick = () => { flush(); splitAsk(); };
 $("addCam").addEventListener("change", addItemPhotos);
+$("flawBox").addEventListener("change", async e => { if (e.target.id !== "flawCam") return; const f = (cur.flaws || []).find(x => !(cur.flawShots || []).includes(x)); await addItemPhotos(e); if (f && cur) { cur = {...cur, flawShots: [...(cur.flawShots || []), f]}; await save(cur); openEditor(cur); } });
+$("flawBox").addEventListener("click", async e => { const b = e.target.closest("[data-flaw]"); if (!b) return; cur = {...cur, flawShots: [...(cur.flawShots || []), b.dataset.flaw]}; await save(cur); openEditor(cur); });
 $("edPics").addEventListener("click", async e => {
   const b = e.target.closest("[data-rmph]"); if (!b || !cur) return;
   const list = photoMem[cur.id] || [], p = list.find(x => x.id === b.dataset.rmph); if (!p) return;
@@ -1012,14 +1017,35 @@ function dropInfo(it){
   const since = it.lastDrop || it.listedAt || Math.min(...Object.values(it.posted || {}).map(Number).filter(Boolean), Infinity);
   if (!isFinite(since)) return null;
   const days = Math.floor((Date.now() - since) / DAY);
-  if (days < 6) return null;
-  const to = it.price >= 20 ? Math.max(5, Math.floor(it.price * 0.85 / 5) * 5) : Math.max(1, Math.round(it.price * 0.8));
-  return to < it.price ? {days, to} : null;
+  if (days < 7) return null;
+  const q = Number(it.tiers?.quick?.price) || 0;
+  let to = it.price >= 20 ? Math.max(5, Math.floor(it.price * 0.85 / 5) * 5) : Math.max(1, Math.round(it.price * 0.8));
+  if (q) to = Math.max(to, q);
+  return to < it.price ? {days, to, floor: q && to === q} : null;
+}
+// Weekly auto drop: a posted item that hasn't sold in 7 days steps down 15%, never below its quick-sale price.
+let autoDropAt = 0;
+async function autoDrops(){
+  if (Date.now() - autoDropAt < 10 * 60e3 || ROLE === "member") return; autoDropAt = Date.now();
+  const done = [];
+  for (const it of items) {
+    if (it.autoDrop === false || ownerOf(it) !== me && me !== "*" && NAMES().length) continue;
+    const d = dropInfo(it); if (!d) continue;
+    const r = d.to / it.price, v = Object.fromEntries(Object.entries(it.v || {}).map(([k, x]) => [k, {...x, price: Math.max(1, Math.round((x.price || 0) * r))}]));
+    const nx = {...it, price: d.to, v, lastDrop: Date.now(), drops: (it.drops || 0) + 1, dropNote: `Auto-dropped from ${money(it.price)} after ${d.days} days`};
+    try { await save(nx); done.push(nx); } catch {}
+  }
+  if (done.length) { render(); toast(`Lowered ${done.length} price${done.length === 1 ? "" : "s"} toward quick sale (no sale in 7 days). Update ${done.length === 1 ? "it" : "them"} on the sites: ${done.slice(0, 3).map(x => `${x.title.slice(0, 24)} ${money(x.price)}`).join(", ")}${done.length > 3 ? "…" : ""}`); }
 }
 function renderNudge(){
   const d = dropInfo(cur), n = $("nudge"); n.hidden = !d;
-  if (d) n.innerHTML = `<b>${d.days} days listed, no sale yet.</b> Drop to ${money(d.to)} to get it moving.<div class="chips"><button class="yel small" id="doDrop">Drop to ${money(d.to)}</button><button class="small" id="skipDrop">Not yet</button></div>`;
+  if (d) n.innerHTML = `<b>${d.days} days listed, no sale yet.</b> Drop to ${money(d.to)}${d.floor ? " (your quick-sale price)" : ""} to get it moving.<div class="chips"><button class="yel small" id="doDrop">Drop to ${money(d.to)}</button><button class="small" id="skipDrop">Not yet</button></div>`;
+  const posted = cur?.status === "posted";
+  n.hidden = !d && !posted;
+  if (!d && posted) n.innerHTML = cur.dropNote ? `<b>${esc(cur.dropNote)}.</b> Change the price on each site where it's listed.` : "";
+  if (posted) n.insertAdjacentHTML("beforeend", `<label class="why" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="autoDrop" ${cur.autoDrop === false ? "" : "checked"}> Auto-drop 15% each week it doesn't sell, down to ${cur.tiers?.quick?.price ? money(cur.tiers.quick.price) + " (quick sale)" : "the quick-sale price"}</label>`);
 }
+$("nudge").addEventListener("change", async e => { if (e.target.id !== "autoDrop") return; cur = {...cur, autoDrop: e.target.checked}; await save(cur); toast(e.target.checked ? "Auto price drop is on for this item." : "Auto price drop is off for this item."); });
 $("nudge").addEventListener("click", async e => {
   if (e.target.id === "doDrop") {
     const d = dropInfo(cur), r = d.to / cur.price;
@@ -1044,12 +1070,27 @@ function renderReplies(){
     ["Pickup time", `I can do pickup in ${town()} this evening or tomorrow. Tell me a time and I'll send the address.`],
     ["No holds", "I can't hold it, but it's yours if you're the first one here with cash."],
     ...(it.ship !== "local" ? [["Shipping", "Yes, I can ship. Buy through the listing and it goes out within 2 business days."]] : []),
+    ["Does it work?", it.cond === "For parts / not working" ? "It's sold as-is for parts. It doesn't work fully, and the listing says what's wrong." : /new/i.test(it.cond || "") ? "It's new and unused." : "Yes, it works. I tested it, and you're welcome to check it at pickup."],
+    ["Bundle deal", "If you're interested in more of my listings, I'll give you a better price on the bundle. Let me know which ones."],
     ["Sold", "Sorry, it's sold. Thanks for asking!"]
   ];
-  $("replies").innerHTML = R.map(([l, txt], i) => `<button class="reply" data-r="${i}"><b>${esc(l)}</b><span>${esc(txt)}</span></button>`).join("");
-  $("replies")._r = R;
+  const fill = t => t.replace(/\{item\}/g, it.title.split(/[,(–-]/)[0].trim()).replace(/\{price\}/g, money(p)).replace(/\{lowest\}/g, money(low)).replace(/\{town\}/g, town());
+  const mineR = myReplies().map(([l, t]) => [l, fill(t), true]), all = [...mineR, ...R];
+  $("replies").innerHTML = all.map(([l, txt, own], i) => `<button class="reply" data-r="${i}"><b>${esc(l)}${own ? ` <span class="tg" data-rmr="${i}" role="button" aria-label="Delete saved reply">×</span>` : ""}</b><span>${esc(txt)}</span></button>`).join("") + `<button class="small" id="addReply" style="margin-top:6px">Save my own reply</button>`;
+  $("replies")._r = all;
 }
-$("replies").addEventListener("click", async e => { const b = e.target.closest("[data-r]"); if (b) toast(await copy($("replies")._r[Number(b.dataset.r)][1]) ? "Reply copied. Paste it to the buyer." : "Couldn't copy."); });
+const myReplies = () => { try { const r = JSON.parse(localStorage.getItem("liq-replies") || "[]"); return Array.isArray(r) ? r : []; } catch { return []; } };
+$("replies").addEventListener("click", async e => {
+  const rm = e.target.closest("[data-rmr]");
+  if (rm) { const r = myReplies(); r.splice(Number(rm.dataset.rmr), 1); localStorage.setItem("liq-replies", JSON.stringify(r)); renderReplies(); toast("Saved reply deleted."); return; }
+  if (e.target.id === "addReply") {
+    const box = document.createElement("div"); box.className = "nudge"; box.innerHTML = `<input id="nrL" placeholder="Short name, e.g. Venmo only" maxlength="30"><textarea id="nrT" rows="3" placeholder="Reply text. You can use {item}, {price}, {lowest} and {town}."></textarea><div class="chips"><button class="yel small" id="nrSave">Save reply</button><button class="small" id="nrX">Cancel</button></div>`;
+    e.target.replaceWith(box); $("nrL").focus();
+    box.addEventListener("click", ev => { ev.stopPropagation(); if (ev.target.id === "nrX") renderReplies(); if (ev.target.id === "nrSave") { const l = $("nrL").value.trim(), t = $("nrT").value.trim(); if (!l || !t) { toast("Give it a name and the text."); return; } localStorage.setItem("liq-replies", JSON.stringify([...myReplies(), [l.slice(0, 30), t.slice(0, 600)]].slice(-12))); renderReplies(); toast("Reply saved. It shows on every item."); } });
+    return;
+  }
+  const b = e.target.closest("[data-r]"); if (b) toast(await copy($("replies")._r[Number(b.dataset.r)][1]) ? "Reply copied. Paste it to the buyer." : "Couldn't copy.");
+});
 
 /* status */
 function parseLogi(l){
@@ -1203,6 +1244,46 @@ $("unbright").onclick = async () => {
   cur = {...cur, thumb: ph[0]?.thumb || cur.thumb}; await save(cur); openEditor(cur); toast("Back to the original photos.");
 };
 const putPhotoX = p => putPhoto(p);
+// White background for the cover photo: flood-fills the plain backdrop from the edges and turns it white.
+// Works best when the item was shot on a plain sheet, wall or floor that contrasts with it.
+async function whiteBg(blob, max){
+  const {im, u} = await loadImg(blob); const sc = Math.min(1, max / Math.max(im.width, im.height)), W = Math.round(im.width * sc), H = Math.round(im.height * sc);
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d", {willReadFrequently: true}); g.drawImage(im, 0, 0, W, H); URL.revokeObjectURL(u);
+  const mw = Math.min(W, 320), mh = Math.max(1, Math.round(H * mw / W)), mc = document.createElement("canvas"); mc.width = mw; mc.height = mh;
+  const mg = mc.getContext("2d", {willReadFrequently: true}); mg.drawImage(cv, 0, 0, mw, mh); const md = mg.getImageData(0, 0, mw, mh).data;
+  const bg = new Uint8Array(mw * mh), q = [], near = (i, j) => Math.abs(md[i*4]-md[j*4]) + Math.abs(md[i*4+1]-md[j*4+1]) + Math.abs(md[i*4+2]-md[j*4+2]) < 30;
+  const ref = [];
+  for (let x = 0; x < mw; x++) { q.push(x, (mh - 1) * mw + x); } for (let y = 0; y < mh; y++) { q.push(y * mw, y * mw + mw - 1); }
+  for (const i of q) ref.push(i);
+  const close = i => { for (let k = 0; k < ref.length; k += 7) { const r = ref[k]; if (Math.abs(md[i*4]-md[r*4]) + Math.abs(md[i*4+1]-md[r*4+1]) + Math.abs(md[i*4+2]-md[r*4+2]) < 70) return true; } return false; };
+  for (const i of q) bg[i] = 1;
+  while (q.length) { const i = q.pop(), x = i % mw, y = (i / mw) | 0;
+    for (const j of [x > 0 ? i - 1 : -1, x < mw - 1 ? i + 1 : -1, y > 0 ? i - mw : -1, y < mh - 1 ? i + mw : -1]) if (j >= 0 && !bg[j] && near(i, j) && close(j)) { bg[j] = 1; q.push(j); } }
+  const cover = bg.reduce((a, b) => a + b, 0) / bg.length;
+  if (cover < 0.15 || cover > 0.92) return null;
+  const mask = document.createElement("canvas"); mask.width = mw; mask.height = mh; const xg = mask.getContext("2d"), xd = xg.createImageData(mw, mh);
+  for (let i = 0; i < bg.length; i++) { xd.data[i*4] = xd.data[i*4+1] = xd.data[i*4+2] = 255; xd.data[i*4+3] = bg[i] ? 255 : 0; }
+  xg.putImageData(xd, 0, 0);
+  g.filter = "blur(1.5px)"; g.drawImage(mask, 0, 0, W, H); g.filter = "none";
+  return {blob: await new Promise(r => cv.toBlob(r, "image/jpeg", 0.9)), cv};
+}
+// Hooks the tests use to reach code inside this block.
+window.liqT = {whiteBg, autoDrops: async () => { autoDropAt = 0; await autoDrops(); }, cur: () => cur, item: id => items.find(x => x.id === id), save: async it => { await save(it); if (cur?.id === it.id) cur = it; }};
+$("whiteBg").onclick = async () => {
+  const p = photosOf(cur)[0]; if (!p) return; const b = $("whiteBg"); b.disabled = true; b.textContent = "Making the background white…";
+  try {
+    const src = p.orig || p.blob, big = await whiteBg(src, 1600);
+    if (!big) { toast("Couldn't find a plain background in the cover photo. Retake it on a plain sheet, wall or floor."); }
+    else {
+      const sm = await whiteBg(src, 640), tc = document.createElement("canvas"), ts = Math.min(1, 160 / Math.max(big.cv.width, big.cv.height)); tc.width = Math.round(big.cv.width * ts); tc.height = Math.round(big.cv.height * ts); tc.getContext("2d").drawImage(big.cv, 0, 0, tc.width, tc.height);
+      if (!p.orig) { p.orig = p.blob; p.origSmall = p.small; p.origThumb = p.thumb; }
+      p.blob = big.blob; p.small = (sm || big).blob; p.thumb = tc.toDataURL("image/jpeg", 0.7); p.aid = null;
+      if (p.url) { try { URL.revokeObjectURL(p.url); } catch {} p.url = URL.createObjectURL(p.blob); }
+      await putPhotoX(p); cur = {...cur, thumb: p.thumb}; await save(cur); openEditor(cur); toast("Cover photo now has a white background. Tap Undo cleanup if it cut into the item.");
+    }
+  } catch { toast("Couldn't change this photo."); }
+  b.disabled = false; b.textContent = "White background on cover photo";
+};
 
 /* ---------- pickup scheduler ---------- */
 let HOME = ""; try { HOME = localStorage.getItem("liq-home") || ""; } catch {}
@@ -1336,6 +1417,13 @@ async function makeBundle(){
 
 /* ---------- pile ---------- */
 
+// Cheap items (under $25) in the same category sell faster as one lot.
+function bundleIdea(list){
+  const g = {};
+  for (const x of list) { if (x.bundleOf || !(Number(x.price) > 0 && Number(x.price) < 25 || x.low_value === "bundle")) continue; const c = String(x.cat || "other").toLowerCase().split(/[,/>]/)[0].trim() || "other"; (g[c] ||= []).push(x); }
+  const best = Object.entries(g).filter(([, a]) => a.length >= 2).sort((a, b) => b[1].length - a[1].length)[0];
+  return best ? {cat: best[0], ids: best[1].map(x => x.id), sum: best[1].reduce((a, x) => a + (Number(x.price) || 0), 0)} : null;
+}
 function setTab(f){ tabPicked = true; filter = f; bundling = false; picked.clear(); [...$("tabs").children].forEach(x => x.setAttribute("aria-pressed", x.dataset.f === f)); render(); }
 $("tabs").onclick = e => { const b = e.target.closest("button"); if (b) setTab(b.dataset.f); };
 const sellStatus = () => ROLE === "member" ? "review" : "draft";
@@ -1358,10 +1446,11 @@ $("list").onclick = e => {
 $("bundleBar").onclick = e => {
   if (e.target.id === "bundleGo") makeBundle();
   if (e.target.id === "bundleOn") { bundling = true; picked.clear(); render(); }
+  if (e.target.id === "bundleIdea") { bundling = true; picked = new Set(e.target.dataset.ids.split(",")); render(); toast("Picked the cheap items that go well together. Tap to change, then Bundle."); }
   if (e.target.id === "bundleOff") { bundling = false; picked.clear(); render(); }
 };
 function render(){
-  renderWho(); renderPeople();
+  renderWho(); renderPeople(); if (items.some(x => x.status === "posted")) setTimeout(autoDrops, 0);
   const pool = mine(), by = (...s) => pool.filter(x => s.includes(x.status));
   const sum = (arr, f) => arr.reduce((a, x) => a + (Number(x[f]) || 0), 0);
   const drops = by("posted").filter(dropInfo).length;
@@ -1381,7 +1470,7 @@ function render(){
   $("invBar").innerHTML = filter === "inv" && inv.length ? `<div><b>${inv.length} item${inv.length === 1 ? "" : "s"}</b> worth about <b>${money(invVal) || "$0"}</b>. Decide on each one, or sell them all.</div><div class="chips"><button class="go small" id="sellAll">Sell all ${inv.length}</button><button class="small" id="keepAll">Keep all</button></div>` : "";
   $("bundleBar").innerHTML = filter !== "draft" || by("draft").length < 2 ? "" : bundling
     ? `<span>Tap items to bundle (${picked.size} picked)</span><button class="go small" id="bundleGo" ${picked.size < 2 ? "disabled" : ""}>Bundle ${picked.size}</button><button class="small" id="bundleOff">Cancel</button>`
-    : `<button class="small" id="bundleOn">Bundle cheap items</button>`;
+    : `<button class="small" id="bundleOn">Bundle cheap items</button>${(() => { const g = bundleIdea(by("draft")); return g ? `<button class="small yel" id="bundleIdea" data-ids="${esc(g.ids.join(","))}">Suggested: bundle ${g.ids.length} ${esc(g.cat)} items, about ${money(g.sum)}</button>` : ""; })()}`;
   $("list").innerHTML = rows.length ? rows.map(x => {
     const where = x.status === "pending" && x.pick?.at ? `Pickup ${fmtWhen(x.pick.at)}${x.pick.name ? " · " + x.pick.name : ""}${x.pick.ok ? " ✓" : " (not confirmed)"}` : x.status === "review" ? (ROLE === "member" ? "Waiting for OK" : "Needs your OK") : x.status === "changes" ? "Sent back: " + (x.reviewNote || "needs changes") : x.status === "sold" ? `Sold ${money(x.soldFor)}` : x.status === "gone" ? "Given away" : x.status === "posted" || x.status === "pending" ? "On " + Object.keys(x.posted||{}).map(k => SITES[k]?.name || k).join(", ") : x.status === "free" ? "Free pile" : x.status === "keep" ? "Keeping" : x.status === "inv" ? `Worth about ${money(x.price) || "?"}${x.low && x.high ? ` (${money(x.low)} to ${money(x.high)})` : ""}${x.ins?.repl ? ` · new ${money(x.ins.repl)}` : ""}` : "Best on " + (SITES[x.site]?.name || "");
     const tags = [x.auction && x.status === "draft" ? "Auction pick" : "", x.ship === "local" ? "Pickup only" : "", x.ins?.room && !$("roomFilter").value ? x.ins.room : "", (x.multi || []).length > 1 && !x.multiDone ? `${x.multi.length} items in photo` : "", x.box ? "Original box" : "", x.bundleOf ? "Bundle" : "", x.status === "draft" && x.low_value === "bundle" ? "Bundle it?" : "", x.status === "draft" && x.low_value === "free" ? "Free pile?" : "", dropInfo(x) ? "Drop price" : ""].filter(Boolean);
@@ -1392,7 +1481,7 @@ function render(){
 
 /* ---------- views ---------- */
 function showView(v){
-  if (v === "vSetup" && typeof renderAI === "function") renderAI();
+  if (v === "vSetup" && typeof renderAI === "function") { renderAI(); renderSetup(); }
   for (const s of document.querySelectorAll(".view")) s.hidden = s.id !== v;
   for (const b of document.querySelectorAll(".nav button")) b.toggleAttribute("aria-current", b.dataset.v === v), b.dataset.v === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
   window.scrollTo({top: 0});
@@ -1404,22 +1493,22 @@ $("back").onclick = () => { flush(); closeEditor(); };
 const PLAY = id => IOS ? `https://apps.apple.com/app/id${{"com.ebay.mobile": "282614216", "com.reverb.app": "674604876", "com.facebook.katana": "284882215", "com.google.android.gm": "422689480"}[id]}` : `https://play.google.com/store/apps/details?id=${id}`;
 const GMAILQ = "from:(ebay.com OR reverb.com OR craigslist.org OR facebookmail.com)";
 const STEPS = [
-  {k: "ebay", t: "eBay", d: "For shippable items, auctions and parts.", s: [
+  {k: "ebay", t: "eBay", d: "For shippable items, auctions and parts. Reaches the whole US. Fee about 13% of the sale; buyer pays shipping.", s: [
     "Install the eBay app and sign in (or create a free account).",
     "In the app: My eBay → Settings → Notifications. Turn on messages, offers and purchases.",
     "Security: Account settings → Sign in and security → turn on 2-step verification."],
     a: [["Get the eBay app", PLAY("com.ebay.mobile")], ["Open eBay selling", "https://www.ebay.com/sl/prelist/suggest"]]},
-  {k: "reverb", t: "Reverb", d: "For music gear. Skip if you have none.", s: [
+  {k: "reverb", t: "Reverb", d: "For music gear. Buyers pay the most for pedals, amps and guitars. Fee about 8% plus payment fees. Skip if you have no music gear.", s: [
     "Install the Reverb app and sign in.",
     "Set up your shop's payout method in Shop settings so sales can pay you.",
     "Turn on notifications for messages and offers, and two-factor authentication in account settings."],
     a: [["Get the Reverb app", PLAY("com.reverb.app")], ["Open Reverb selling", "https://reverb.com/my/selling/listings/new"]]},
-  {k: "facebook", t: "Facebook Marketplace", d: "Fastest for furniture and local pickup.", s: [
+  {k: "facebook", t: "Facebook Marketplace", d: "Fastest sales, free for local pickup. Best for furniture, big or cheap items. 10 minutes to set up.", s: [
     `Open Marketplace in the Facebook app and set your location to ${A.city || "your town"}.`,
     "Settings → Notifications → Marketplace: turn everything on.",
     "Security: Settings → Accounts Center → Password and security → Two-factor authentication."],
     a: [["Get Facebook", PLAY("com.facebook.katana")], ["Open Marketplace selling", "https://www.facebook.com/marketplace/create/item"]]},
-  {k: "craigslist", t: "Craigslist", d: "Backup for local pickup. No app needed.", s: [
+  {k: "craigslist", t: "Craigslist", d: "Backup for local pickup, free. No app needed.", s: [
     `Open the Craigslist account page in ${BROWSER} and create a free account (email only).`,
     "Sign in and tick \"stay logged in\".",
     IOS ? "Open Craigslist posting in Safari, tap Share → Add to Home Screen for one-tap access." : "Open Craigslist posting, then Chrome ⋮ menu → Add to Home screen for one-tap access."],
@@ -1494,7 +1583,23 @@ Object.keys(AF).forEach(id => $(id).addEventListener("change", async () => {
   await saveSetup(); renderQuick(); toast(items.length ? "Area saved." : "Area saved. Tap Start shooting at the top when you're ready.");
 }));
 fillArea(); renderPeople();
-function allSteps(){ return [...STEPS, ...Object.keys(extras).filter(k => extras[k] && OTHER[k]).map(k => ({k: "x_" + k, t: OTHER[k].n, d: "Suggested for one of your items.", s: [
+// Which selling site to set up first, from where the items in Inventory sell best.
+const SITEK = ["facebook", "ebay", "reverb", "craigslist"];
+function siteCounts(){
+  const c = {facebook: 0, ebay: 0, reverb: 0, craigslist: 0};
+  for (const x of items) { if (["sold", "gone", "donated", "keep"].includes(x.status)) continue; const k = x.site in c ? x.site : (x.tiers?.fair?.sites || [])[0]; if (k in c) c[k]++; }
+  return c;
+}
+function setupOrder(){ const c = siteCounts(); return [...SITEK].sort((a, b) => (c[b] - c[a]) || (SITEK.indexOf(a) - SITEK.indexOf(b))); }
+function startHere(){
+  const c = siteCounts(), o = setupOrder().filter(k => !setup[k]), n = k => STEPS.find(s => s.k === k).t;
+  if (!o.length) return "";
+  const tot = Object.values(c).reduce((a, b) => a + b, 0), f = o[0];
+  const why = tot && c[f] ? `${c[f]} of your ${tot} item${tot === 1 ? "" : "s"} sell best there.` : f === "facebook" ? "It's free, quickest to set up, and sells local items fastest." : "";
+  const next = o.slice(1).filter(k => c[k] || (!tot && k === "ebay")).map(k => `${n(k)}${c[k] ? ` (${c[k]})` : ""}`);
+  return `<b>Set up ${esc(n(f))} first.</b> ${esc(why)}${next.length ? ` Then ${esc(next.join(", then "))}.` : ""}`;
+}
+function allSteps(){ const o = setupOrder(), ST = [...STEPS].sort((a, b) => (o.includes(a.k) ? o.indexOf(a.k) : 9) - (o.includes(b.k) ? o.indexOf(b.k) : 9)); return [...ST, ...Object.keys(extras).filter(k => extras[k] && OTHER[k]).map(k => ({k: "x_" + k, t: OTHER[k].n, d: "Suggested for one of your items.", s: [
   ["officebuyers","ewaste","donate"].includes(k) ? "Open the map, call one or two places and ask what they take and pay." : `Sign up on the official ${OTHER[k].n} site or app. Use a strong, unique password.`,
   ...(["officebuyers","ewaste","donate"].includes(k) ? [] : ["Turn on notifications for messages and offers.", "Turn on 2-step verification in its security settings if offered."])],
   a: [["Open " + OTHER[k].n, OTHER[k].u]], extra: true}))]; }
@@ -1502,7 +1607,7 @@ function renderSetup(){
   const ST = allSteps(), done = ST.filter(s => setup[s.k]).length, left = ST.length - done;
   $("setupCount").textContent = left ? `${done} of ${ST.length} done` : "All set up";
   $("setupBar").style.width = `${Math.round(done / ST.length * 100)}%`;
-  $("setupHint").textContent = left ? `Next: ${ST.find(s => !setup[s.k]).t}` : "You're ready to sell. Head to Shoot.";
+  const sh = startHere(); if (sh) $("setupHint").innerHTML = sh; else $("setupHint").textContent = left ? `Next: ${ST.find(s => !setup[s.k]).t}` : "You're ready to sell. Head to Shoot.";
   $("steps").innerHTML = ST.map((s, i) => `<div class="step${setup[s.k] ? " ok" : ""}"><div class="sh"><button class="check" data-ck="${s.k}" aria-label="${setup[s.k] ? "Mark not done" : "Mark done"}: ${esc(s.t)}">${setup[s.k] ? "✓" : i + 1}</button><div><h3>${esc(s.t)}</h3><p class="why" style="margin-top:2px">${esc(s.d)}</p></div></div>
     ${setup[s.k] ? "" : `<ol>${s.s.map(x => `<li>${esc(x)}</li>`).join("")}</ol>${s.copy ? `<p style="margin:8px 0 0"><code>${esc(s.copy)}</code></p>` : ""}
     <div class="chips">${(s.a || []).map(([l, u]) => `<a class="btn small" href="${u}" target="_blank" rel="noopener">${esc(l)}</a>`).join("")}${s.copy ? `<button class="small" data-cp="${s.k}">Copy search</button>` : ""}<button class="small yel" data-ck="${s.k}">Done</button>${s.extra ? `<button class="small" data-rmx="${s.k.slice(2)}">Remove</button>` : ""}</div>`}</div>`).join("");

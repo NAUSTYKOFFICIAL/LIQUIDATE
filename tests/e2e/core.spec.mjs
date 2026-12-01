@@ -297,3 +297,50 @@ test("insurance: rooms from the camera, AI replacement value, editable details, 
   await expect(page.locator("#insReport")).toHaveCount(0);
   expect(errs).toEqual([]);
 });
+
+test("add more photos to an item later, then refresh the listing with them", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "addph");
+  await writeOne(page, ["p1.jpg"], false);
+  await expect(page.locator("#edPics img")).toHaveCount(1);
+  await page.setInputFiles("#addPh", ["tests/fixtures/p2.jpg", "tests/fixtures/p3.jpg"]);
+  await expect(page.locator("#toast")).toContainText("2 photos added");
+  await expect(page.locator("#edPics img")).toHaveCount(3);
+  const before = (await state()).ai.calls.length;
+  await expect(page.locator("#dNotes")).toHaveAttribute("open", "");   // opened for you
+  await page.click("#rewrite");
+  await expect.poll(async () => (await state()).ai.calls.length).toBe(before + 1);
+  expect((await state()).ai.calls.at(-1).n).toBe(3);   // the new photos went to the AI
+  await page.locator('#edPics [data-rmph]').first().click();
+  await expect(page.locator("#edPics img")).toHaveCount(2);
+  await closeEditor(page); await page.reload(); await expect(page.locator("#gate")).toBeHidden();
+  await go(page, "vPile"); await page.locator("#list .item").first().click();
+  await expect(page.locator("#edPics img")).toHaveCount(2);   // kept after a reload
+  expect(errs).toEqual([]);
+});
+
+test("several items in one photo: list each, keep as a bundle, or both", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "multi");
+  await go(page, "vShoot"); await shoot(page, ["p5.jpg"]);
+  await page.fill("#shotNote", "two pedals");
+  await page.click("#reviewBtn"); await page.click("#write");
+  await expect(page.locator("#editor")).toBeVisible({timeout: 20_000});
+  await expect(page.locator("#multiBox")).toContainText("2 separate items");
+  await page.click('#multiBox [data-split="both"]');
+  await expect(page.locator("#toast")).toContainText("2 separate items added", {timeout: 20_000});
+  await expect(page.locator("#multiBox")).toBeHidden();
+  await closeEditor(page);
+  await expect(page.locator("#list .item")).toHaveCount(3);
+  await expect(page.locator("#list")).toContainText("EHX Big Muff pedal");
+  await expect(page.locator("#list")).toContainText("Expression pedal");
+  // manual split from the editor, "each" removes the original
+  await page.locator("#list .item", {hasText: "Expression pedal"}).click();
+  await page.click("#splitBtn");
+  await page.fill("#splitList", "Pedal body\nTreadle cover");
+  await page.click("#mYes");
+  await expect(page.locator("#toast")).toContainText("2 separate items added", {timeout: 20_000});
+  await expect(page.locator("#list .item")).toHaveCount(4);
+  await expect(page.locator("#list")).not.toContainText("Expression pedal");
+  expect(errs).toEqual([]);
+});

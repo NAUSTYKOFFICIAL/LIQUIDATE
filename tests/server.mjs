@@ -137,11 +137,13 @@ function fakeAi(p, n){
   if (/Split this US mailing address/.test(p)) return {name: "Pat Buyer", a1: "12 Elm St", a2: "", city: "Austin", st: "TX", zip: "78701"};
   const bundle = /BUNDLE/.test(p), local = /LOCAL PICKUP ONLY/.test(p), dead = /ITEM NOTES[^\n]*(doesn't power on|no power)/i.test(p);
   const box = /ORIGINAL BOX: INCLUDED/.test(p), bump = box ? 40 : 0, boxLine = box ? " Comes in the original box." : "";
-  const title = bundle ? "Lot of office supplies" : dead ? "HP LaserJet Pro M404 Printer - For Parts, No Power" : "Fender Blues Junior Tube Guitar Amp";
+  const only = (p.match(/ONLY for this one: "([^"]+)"/) || [])[1], two = !only && /ITEM NOTES[^\n]*two pedals/i.test(p);
+  const title = only ? only : bundle ? "Lot of office supplies" : dead ? "HP LaserJet Pro M404 Printer - For Parts, No Power" : "Fender Blues Junior Tube Guitar Amp";
   const site = local ? "facebook" : dead ? "ebay" : "reverb";
   const rank = local ? [{site: "facebook", price: 300, days: 3, why: "Fast local sale"}, {site: "craigslist", price: 290, days: 6, why: "Backup"}]
     : [{site, price: 380, days: 5, why: "Gear buyers pay more"}, {site: "ebay", price: 400, days: 7, why: "Wide reach"}, {site: "facebook", price: 300, days: 3, why: "Local cash"}, {site: "craigslist", price: 280, days: 8, why: "Backup"}];
   return {
+    items_in_photos: two ? [{label: "EHX Big Muff pedal", price: 70}, {label: "Expression pedal", price: 45}] : [],
     title, brand: dead ? "HP" : "Fender", model: dead ? "M404" : "Blues Junior", serial: "", replacement_value: dead ? 329 : 699, ebay_title: title + " Tested", description: `${title}. Used, works well.${boxLine}\n\nIncludes power cord.${local ? "\n\nPickup in Coppell." : ""}`,
     condition: dead ? "For parts / not working" : "Good", category: dead ? "Printers" : "Music gear", site, also: ["ebay"], why: "Music gear sells best there.",
     price: 380 + bump, low: 320, high: 450, fast: 330, questions: ["Does reverb work?"], search: "Fender Blues Junior", basis: "Recent sold comps $320 to $450.",

@@ -466,7 +466,14 @@ Identify the item as precisely as the photos and notes allow: brand, model, size
 Price: research it from what you know of recent sold prices for this exact model and condition (eBay sold listings, Reverb price guide, local Marketplace prices in ${A.metro || A.city || "their area"}), then set what it should actually sell for within about a week on the chosen site, leaning a little below market for speed. "low" and "high" are the typical sold range.
 If the seller gives ITEM NOTES, they are facts that override the photos. Price for them the way a buyer would: missing parts (e.g. a PC with no hard drive and no GPU, a printer with no toner, a guitar with no case or power supply) lower the price by roughly what the buyer must spend to make it complete, and the description must state them plainly up front.
 If the seller pastes RECENT SOLD LISTINGS, treat them as the main pricing evidence: use sold prices of the same or closest model in a similar condition and configuration, ignore active or unsold listings, outliers and shipping, and adjust for differences from this item.
-Description: plain, honest, scannable, 60-150 words. Short opening line, then key details and condition, then what's included. No emoji, no hype, no ALL CAPS. For local sites end with "Pickup in ${town()}." For ebay or reverb don't mention pickup.
+Description: write it the way a careful private seller writes a used-item listing. Plain, honest, scannable, 70-160 words, no emoji, no hype, no ALL CAPS. In this order:
+1. One-line summary: brand, model, what it is.
+2. Condition, honestly: cosmetic wear you can see in the photos (scratches, scuffs, dents, yellowing, stains, missing knobs or feet) or "light wear consistent with normal use"; never say "mint" unless it looks it.
+3. Working status: "Tested and working" ONLY if the seller's notes say so; "Powers on" if they said only that; otherwise "Untested, sold as-is". Non-working or for-parts items: say plainly what's wrong and "Sold as-is for parts or repair, no returns."
+4. What's included, as a short list, based on the photos and notes (power supply or adapter, cables, remote, manual, original box, accessories). Then "Not included:" for anything a buyer would normally expect that isn't shown or mentioned (e.g. power supply, toner, cables), or say "Only what's pictured."
+5. Key specs a buyer searches for (model number, size, capacity, voltage) when known.
+6. Closing line: for local sites "Pickup in ${town()}. Cash or app payment at pickup."; for ebay or reverb "Packed carefully, ships fast." and no pickup line.
+If the photos show smoke, pets or heavy dust, don't guess; leave it out.
 Also write a version tuned to each platform's own market and conventions, in "versions", for every site that fits (only facebook and craigslist if pickup only):
 - ebay: title up to 80 chars packed with search keywords (brand, model, part or model number, key specs, "For Parts" if applicable, no filler words). Price covers eBay's roughly 13% fees, so usually 10-15% above the local price, before shipping. Description: one-line summary, then condition details, what's included, "Packed carefully, ships fast." No pickup line.
 - reverb: title as Make + Model + year or finish if known. Price in line with Reverb's sold prices (buyers there pay a bit more for gear; fees about 8%). Description for musicians: playability, electronics, mods, wear, case or accessories.
@@ -478,7 +485,7 @@ OTHER PLATFORMS: only if this item would do NOTICEABLY better (more money or muc
 LOGISTICS: estimate how it moves. Judge size from the photos, using any known object for scale (credit card 3.4x2.1 in, letter paper 8.5x11 in, soda can 4.8 in tall, door 80 in tall, standard outlet cover 4.5 in tall). Packed shipping weight in pounds and a sensible box size in inches (LxWxH); the cheapest sensible way to ship it (e.g. "USPS Ground Advantage", "UPS Ground", "eBay label", "Reverb label", "Freight" for over about 70 lb or very large); a typical label cost to ship it about 1,000 miles; a short packing note; fragile and freight flags. For pickup: what vehicle it needs ("Car", "SUV", "Truck or van") and whether it takes 2 people to carry, plus a short pickup note (e.g. "Legs unscrew", "Bring straps").
 LOW VALUE: if the item is worth under about $15 and would sell better grouped with similar cheap things, set "low_value" to "bundle". If it is worth under about $5 or not worth the hassle of listing, set "low_value" to "free". Otherwise "".
 Reply with only JSON of this shape:
-{"title":"string, max 70 chars, brand + model + key spec","brand":"brand or maker, empty if unknown","model":"model name or number, empty if unknown","serial":"serial number ONLY if clearly readable in a photo, else empty","replacement_value":number (what a NEW equivalent costs to buy today in the US, for insurance; for discontinued items use the closest current model),"ebay_title":"string, max 80 chars, keyword-rich","description":"string","condition":"New, sealed|New|Like new|Good|Fair|For parts / not working","category":"short category","site":"ebay|reverb|facebook|craigslist","also":["other good sites, 0-2"],"why":"one sentence on why that site","price":number,"low":number,"high":number,"fast":number,"questions":["0-3 short things to check that would raise the price or prevent returns"],"search":"short search phrase for checking sold prices","basis":"one sentence on how you got the price, e.g. which comps or adjustments","shippable":true or false (false if heavy, bulky, fragile or too cheap to be worth shipping),"ranking":[{"site":"facebook","price":0,"days":3,"why":""}],"other":[{"key":"","why":"","price":0,"gain":""}],"low_value":"" or "bundle" or "free","logistics":{"dims":"item LxWxH inches","lb":0,"box":"18x14x10","carrier":"","ship_cost":0,"pack":"","fragile":false,"freight":false,"vehicle":"Car|SUV|Truck or van","people":1,"pickup_note":""},"auction":{"recommend":false,"why":"one sentence","start":0,"reserve":0,"days":7,"end":"Sunday 7-9 PM Central","expect":0},"versions":{"ebay":{"title":"","price":0,"description":""},"reverb":{...},"facebook":{...},"craigslist":{...}}}`;
+{"items_in_photos":[] or, ONLY if the photos clearly show MORE THAN ONE separate item that could be sold on its own (e.g. two different pedals side by side), one entry each: {"label":"short name, e.g. 'EHX Big Muff pedal'","price":number}; leave it empty for one item with its accessories,"title":"string, max 70 chars, brand + model + key spec","brand":"brand or maker, empty if unknown","model":"model name or number, empty if unknown","serial":"serial number ONLY if clearly readable in a photo, else empty","replacement_value":number (what a NEW equivalent costs to buy today in the US, for insurance; for discontinued items use the closest current model),"ebay_title":"string, max 80 chars, keyword-rich","description":"string","condition":"New, sealed|New|Like new|Good|Fair|For parts / not working","category":"short category","site":"ebay|reverb|facebook|craigslist","also":["other good sites, 0-2"],"why":"one sentence on why that site","price":number,"low":number,"high":number,"fast":number,"questions":["0-3 short things to check that would raise the price or prevent returns"],"search":"short search phrase for checking sold prices","basis":"one sentence on how you got the price, e.g. which comps or adjustments","shippable":true or false (false if heavy, bulky, fragile or too cheap to be worth shipping),"ranking":[{"site":"facebook","price":0,"days":3,"why":""}],"other":[{"key":"","why":"","price":0,"gain":""}],"low_value":"" or "bundle" or "free","logistics":{"dims":"item LxWxH inches","lb":0,"box":"18x14x10","carrier":"","ship_cost":0,"pack":"","fragile":false,"freight":false,"vehicle":"Car|SUV|Truck or van","people":1,"pickup_note":""},"auction":{"recommend":false,"why":"one sentence","start":0,"reserve":0,"days":7,"end":"Sunday 7-9 PM Central","expect":0},"versions":{"ebay":{"title":"","price":0,"description":""},"reverb":{...},"facebook":{...},"craigslist":{...}}}`;
 const ERR = {timeout:"The AI was too slow on this item, so I skipped it for now. Your photos are kept. Tap Write to try again, or try fewer photos.", needs_own_key:"Connect your AI to unlock this. Go to Setup, then Your AI. Your photos are saved.", bad_key:"Your AI key was rejected. Check it in Setup, then Your AI.", not_granted:"This account can't use AI writing. Ask the household owner.", offline:"You're offline. Your photos are saved. Write the listings when you're back online.", ai_not_configured:"AI writing isn't set up on the server yet. The owner needs to add the AI key (see the setup guide).", upstream_error:"The AI service didn't answer. Try again in a minute.", bad_request:"That request was too big. Try fewer photos.", sampling_disabled:"AI writing isn't available on this account.", rate_limited:"You've hit a usage limit. Try again in a bit.", refused:"The AI wouldn't write this one. Try different photos or notes.", invalid_json:"A listing came back garbled. Tap again to retry.", image_rejected:"One of those photos couldn't be read.", session_expired:"You've been signed out. Sign in again from Setup, then retry."};
 const errMsg = e => ERR[e?.code] && (["ai_not_configured", "upstream_error", "bad_key"].includes(e.code) && e.message ? `${ERR[e.code]} Server said: ${String(e.message).slice(0, 160)}` : ERR[e.code]);
 const STOP = ["needs_own_key", "bad_key", "not_granted", "sampling_disabled", "rate_limited", "session_expired", "offline", "ai_not_configured"];
@@ -505,6 +512,7 @@ async function draft(imgs, notes, edited){
   return {
     title: String(r.title).slice(0,120), ebayTitle: String(r.ebay_title || r.title).slice(0,80),
     desc: String(r.description || ""), cond: String(r.condition || "Good"), cat: String(r.category || ""),
+    multi: (Array.isArray(r.items_in_photos) ? r.items_in_photos : []).map(x => ({label: String(x?.label || "").slice(0, 80), price: Math.max(0, Number(x?.price) || 0)})).filter(x => x.label).slice(0, 8),
     ins: {brand: String(r.brand || "").slice(0, 60), model: String(r.model || "").slice(0, 80), serial: String(r.serial || "").slice(0, 60), repl: Math.max(0, Math.round(Number(r.replacement_value) || 0))},
     site, siteAI: site, also: Array.isArray(r.also) ? r.also.filter(s => SITES[s] && s !== site) : [],
     why: String(r.why || ""), price: Number(r.price) || 0, low: Number(r.low) || 0, high: Number(r.high) || 0, fast: Number(r.fast) || 0,
@@ -584,7 +592,7 @@ function openEditor(it){
   const au = it.auction, ac = $("auc"); ac.hidden = !au || it.status === "free";
   if (au) ac.innerHTML = `<b>Auction pick: should beat a fixed price on eBay</b><div>${esc(au.why)}${it.ship === "local" ? " Switch Delivery to Will ship to auction it." : ""}</div>
     <dl><dt>Format</dt><dd>eBay auction, ${esc(au.days)} days</dd><dt>Start bid</dt><dd>${money(au.start)}</dd><dt>Reserve</dt><dd>${au.reserve ? money(au.reserve) : "None"}</dd><dt>End it</dt><dd>${esc(au.end)}</dd>${au.expect ? `<dt>Likely final</dt><dd>${money(au.expect)}</dd>` : ""}</dl>`;
-  renderOthers(); renderNudge(); renderNotes(); titleNote(); renderPosts(); renderSave(); renderReplies(); renderStatus();
+  renderOthers(); renderNudge(); renderNotes(); titleNote(); renderPosts(); renderSave(); renderMulti(); renderReplies(); renderStatus();
 }
 function titleNote(){ const n = $("title").value.length; $("titleNote").textContent = cur?.site === "ebay" ? `${n}/80 characters` : ""; }
 $("priceChips").onclick = e => { const b = e.target.closest("button"); if (b) { $("price").value = b.dataset.p; flush(); renderPosts(); } };
@@ -624,7 +632,8 @@ $("rewrite").onclick = async () => {
       notes.length ? `ITEM NOTES (facts, override photos):\n- ${notes.join("\n- ")}` : "",
       cur.sold ? `RECENT SOLD LISTINGS pasted by the seller:\n${cur.sold.slice(0, 6000)}` : "",
       boxTxt(cur.box), cur.bundleOf ? "This is a BUNDLE (one lot) of several items." : ""].filter(Boolean).join("\n");
-    const f = await draft(imgLimit ? ph.slice(0, imgMax).map(p => p.blob) : [], extra, `Title: ${cur.title}\nCondition: ${cur.cond}${cur.cond === "New, sealed" ? " (factory sealed, price as new)" : ""}\nPrice they set: ${cur.price} (replace it if the notes or sold listings say otherwise)\nDescription: ${cur.desc}`);
+    const pick = ph.length > imgMax ? [ph[0], ...ph.slice(-(imgMax - 1))] : ph;  // first shot plus the newest ones
+    const f = await draft(imgLimit ? pick.map(p => p.blob) : [], extra, `Title: ${cur.title}\nCondition: ${cur.cond}${cur.cond === "New, sealed" ? " (factory sealed, price as new)" : ""}\nPrice they set: ${cur.price} (replace it if the notes or sold listings say otherwise)\nDescription: ${cur.desc}`);
     cur = {...cur, ...f}; fixSite(cur); await save(cur); openEditor(cur);
   } catch (e) { toast(errMsg(e) || "Something went wrong. Tap to try again."); }
   finally { busy(); $("rewrite").disabled = false; }
@@ -787,9 +796,78 @@ $("others").addEventListener("click", async e => {
 function renderSave(){
   if (!cur) return;
   const ph = photosOf(cur);
+  const own = !cur._fam || ROLE === "owner";
+  $("edPics").innerHTML = ph.map(p => `<figure><img alt="" src="${esc(p.u || p.thumb || "")}">${own && ph.length > 1 ? `<button class="small" data-rmph="${esc(p.id)}" aria-label="Remove this photo">✕</button>` : ""}</figure>`).join("") || (cur.thumb ? `<figure><img alt="" src="${esc(cur.thumb)}"></figure>` : "");
   $("savePh").hidden = !ph.length || ["sold","gone"].includes(cur.status);
   $("savePh").textContent = ph.length === 1 ? "Save the photo to my phone" : `Save ${ph.length} photos to my phone`;
 }
+/* ---------- several items in one photo ---------- */
+function renderMulti(){
+  const b = $("multiBox"); if (!b || !cur) return;
+  const m = cur.multi || [], show = m.length > 1 && !cur.multiDone && ["inv", "draft", "keep", "review", "changes"].includes(cur.status);
+  b.hidden = !show; if (!show) return;
+  b.innerHTML = `<b>These photos show ${m.length} separate items:</b> ${esc(m.map(x => x.label).join(", "))}. How do you want to sell them?
+    <div class="chips" style="margin-top:8px"><button class="go small" data-split="each" style="width:auto">List each separately</button><button class="small" data-split="bundle">Keep as one bundle</button><button class="small" data-split="both">Both: bundle and each</button></div>`;
+}
+function splitAsk(){
+  const labels = (cur.multi || []).map(x => x.label).join("\n");
+  ask(`<h2 style="margin-top:0">Split into separate items</h2><p class="why">One item per line. The AI writes a listing for each, using the same photos.</p><textarea id="splitList" style="min-height:110px" placeholder="e.g.\nEHX Big Muff pedal\nExpression pedal">${esc(labels)}</textarea>
+    <label class="chk" style="margin-top:8px"><input type="checkbox" id="splitKeep"> Also keep this one as a bundle of all of them</label><div class="chips"><button id="mNo">Cancel</button><button class="go" id="mYes" style="width:auto">Split</button></div>`,
+    () => {}, );
+  $("mYes").onclick = () => { const L = $("splitList").value.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 8), keep = $("splitKeep").checked; $("modal").hidden = true; if (L.length < 2) { toast("Put at least 2 items, one per line."); return; } splitItem(cur, L.map(label => ({label})), keep ? "both" : "each"); };
+}
+async function splitItem(it, list, mode){
+  if (!sample) { aiOff(); return; }
+  const src = photosOf(it), made = [];
+  for (const [i, x] of list.entries()) {
+    busy(`Writing item ${i + 1} of ${list.length}: ${x.label}…`, {pct: (i + .3) / list.length * 100});
+    try {
+      const notes = [`SEVERAL ITEMS ARE IN THESE PHOTOS. Write the listing ONLY for this one: "${x.label}". Ignore the other items completely, and set "items_in_photos" to [].`, (it.notes || []).length ? `ITEM NOTES (facts, may cover several items): ${it.notes.join(", ")}` : "", condTxt(it.cond !== "Good" ? it.cond : ""), SHIPTXT[it.ship] || ""].filter(Boolean).join("\n");
+      const f = await draft(imgLimit ? src.slice(0, imgMax).map(p => p.blob) : [], notes);
+      const n = {id: newId(), who: it.who || newWho(), status: "inv", posted: {}, created: Date.now(), thumb: it.thumb, notes: [], ...f, multi: [], splitFrom: it.id};
+      n.ship = f.shippable ? "ship" : "local"; fixSite(n); n.ins = {...(n.ins || {}), room: it.ins?.room || ""};
+      photoMem[n.id] = [];
+      for (const p of src) { const c = {...p, id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), itemId: n.id, aid: null}; await putPhoto(c); photoMem[n.id].push(withUrl(c)); }
+      await save(n); made.push(n);
+    } catch (e) { toast(errMsg(e) || `Couldn't write ${x.label}.`); if (STOP.includes(e?.code)) break; }
+  }
+  busy();
+  if (!made.length) return;
+  if (mode === "each") { closeEditor(); await remove(it.id); }
+  else { const b = {...it, multiDone: true, notes: [...new Set([...(it.notes || []), "Bundle of " + made.length + " items"])]}; await save(b); if (cur?.id === it.id) { cur = b; renderMulti(); } }
+  cloudSync?.();
+  setTab("inv"); toast(`${made.length} separate items added to Undecided${mode === "both" ? ", and the bundle is kept" : ""}.`);
+}
+async function addItemPhotos(e){
+  const files = [...e.target.files].slice(0, 20); e.target.value = "";
+  if (!files.length || !cur) return;
+  const it = cur, list = photoMem[it.id] ||= []; let added = 0;
+  for (const [i, f] of files.entries()) {
+    busy(`Adding photos… ${i + 1} of ${files.length}`, {pct: (i + 1) / files.length * 100});
+    try { const {im, u} = await loadImg(f); URL.revokeObjectURL(u);
+      const p = {id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n: 0, itemId: it.id, t: Date.now(), blob: await shrink(im, 1600, "blob", .86), small: await shrink(im, 640, "blob", .7), thumb: shrink(im, 220, "url", .6)};
+      await putPhoto(p); list.push(withUrl(p)); added++; } catch {}
+  }
+  busy();
+  if (!it.thumb && list[0]) { cur = {...cur, thumb: list[0].thumb}; await save(cur); }
+  renderSave();
+  toast(added ? `${added} photo${added === 1 ? "" : "s"} added. Tap Update price and description to refresh the listing with them.` : "Couldn't read that photo.");
+  if (added) { $("dNotes").open = true; $("rewrite").classList.add("pulse"); setTimeout(() => $("rewrite").classList.remove("pulse"), 4000); cloudSync?.(); }
+}
+$("addPh").addEventListener("change", addItemPhotos);
+$("multiBox").addEventListener("click", async e => { const b = e.target.closest("[data-split]"); if (!b || !cur) return; flush();
+  if (b.dataset.split === "bundle") { cur = {...cur, multiDone: true}; await save(cur); renderMulti(); toast("Kept as one bundle."); return; }
+  splitItem(cur, cur.multi, b.dataset.split); });
+$("splitBtn").onclick = () => { flush(); splitAsk(); };
+$("addCam").addEventListener("change", addItemPhotos);
+$("edPics").addEventListener("click", async e => {
+  const b = e.target.closest("[data-rmph]"); if (!b || !cur) return;
+  const list = photoMem[cur.id] || [], p = list.find(x => x.id === b.dataset.rmph); if (!p) return;
+  photoMem[cur.id] = list.filter(x => x !== p); await delPhoto(p.id);
+  if (p.aid) { const pics = (cur.pics || []).filter(c => c.id !== p.aid); cur = {...cur, pics}; await save(cur); assets?.delete(p.aid).catch(() => {}); }
+  if (photoMem[cur.id][0] && cur.thumb !== photoMem[cur.id][0].thumb) { cur = {...cur, thumb: photoMem[cur.id][0].thumb}; await save(cur); }
+  renderSave(); toast("Photo removed.");
+});
 function showPhotosToSave(ph){
   const urls = ph.map(p => URL.createObjectURL(p.blob));
   ask(`<h2 style="margin-top:0">Save photos</h2><p class="why">${IOS ? "Press and hold each photo, then tap Save to Photos." : "Press and hold each photo, then tap Download image."}</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:60vh;overflow:auto">${urls.map((u, i) => `<img src="${u}" alt="Photo ${i + 1}" style="width:100%;border-radius:10px">`).join("")}</div><div class="chips" style="margin-top:10px"><button id="mNo">Done</button><button id="mYes" hidden></button></div>`, () => {});
@@ -1193,7 +1271,7 @@ function render(){
     : `<button class="small" id="bundleOn">Bundle cheap items</button>`;
   $("list").innerHTML = rows.length ? rows.map(x => {
     const where = x.status === "pending" && x.pick?.at ? `Pickup ${fmtWhen(x.pick.at)}${x.pick.name ? " · " + x.pick.name : ""}${x.pick.ok ? " ✓" : " (not confirmed)"}` : x.status === "review" ? (ROLE === "member" ? "Waiting for OK" : "Needs your OK") : x.status === "changes" ? "Sent back: " + (x.reviewNote || "needs changes") : x.status === "sold" ? `Sold ${money(x.soldFor)}` : x.status === "gone" ? "Given away" : x.status === "posted" || x.status === "pending" ? "On " + Object.keys(x.posted||{}).map(k => SITES[k]?.name || k).join(", ") : x.status === "free" ? "Free pile" : x.status === "keep" ? "Keeping" : x.status === "inv" ? `Worth about ${money(x.price) || "?"}${x.low && x.high ? ` (${money(x.low)} to ${money(x.high)})` : ""}${x.ins?.repl ? ` · new ${money(x.ins.repl)}` : ""}` : "Best on " + (SITES[x.site]?.name || "");
-    const tags = [x.auction && x.status === "draft" ? "Auction pick" : "", x.ship === "local" ? "Pickup only" : "", x.ins?.room && !$("roomFilter").value ? x.ins.room : "", x.box ? "Original box" : "", x.bundleOf ? "Bundle" : "", x.status === "draft" && x.low_value === "bundle" ? "Bundle it?" : "", x.status === "draft" && x.low_value === "free" ? "Free pile?" : "", dropInfo(x) ? "Drop price" : ""].filter(Boolean);
+    const tags = [x.auction && x.status === "draft" ? "Auction pick" : "", x.ship === "local" ? "Pickup only" : "", x.ins?.room && !$("roomFilter").value ? x.ins.room : "", (x.multi || []).length > 1 && !x.multiDone ? `${x.multi.length} items in photo` : "", x.box ? "Original box" : "", x.bundleOf ? "Bundle" : "", x.status === "draft" && x.low_value === "bundle" ? "Bundle it?" : "", x.status === "draft" && x.low_value === "free" ? "Free pile?" : "", dropInfo(x) ? "Drop price" : ""].filter(Boolean);
     const img = typeof x.thumb === "string" && x.thumb.startsWith("data:image/") ? `<img alt="" src="${esc(x.thumb)}">` : `<div class="ph"></div>`;
     return `<button class="item${picked.has(x.id) ? " sel" : ""}" data-id="${esc(x.id)}">${img}<div><div class="t">${esc(x.title)}</div>${NAMES().length > 1 && (me === "*" || x.status === "review") ? `<span class="tg">${esc(ownerOf(x))}</span>` : ""}<div class="m">${tags.map(g => `<span class="tg">${esc(g)}</span>`).join("")}${esc(where)}</div>${["draft","posted","pending"].includes(x.status) ? `<span class="glance">${esc(siteOrder(x).map(k => `${{ebay:"eBay",reverb:"Reverb",facebook:"FB",craigslist:"CL"}[k]} ${money(sitePrice(x, k)) || "?"}`).join(" · "))}${x.liveAt ? " · live " + esc(ago(x.liveAt)) : ""}</span>` : ""}${["draft","posted","pending","free","review","changes"].includes(x.status) && x.logi ? `<span class="glance">${esc(logiLine(x))}${x.status !== "free" ? ` · keep ~${esc(money(netFor(x, siteOrder(x)[0] || x.site).keep))}` : ""}</span>` : ""}</div><div class="p">${x.status === "free" || x.status === "gone" ? "Free" : money(x.status === "sold" ? x.soldFor : x.price)}</div>${x.status === "inv" && !bundling ? `<div class="dec"><span role="button" tabindex="0" class="small go" data-dec="sell" data-did="${esc(x.id)}">Sell</span><span role="button" tabindex="0" class="small" data-dec="keep" data-did="${esc(x.id)}">Keep</span><span role="button" tabindex="0" class="small" data-dec="free" data-did="${esc(x.id)}">Donate / free</span></div>` : ""}</button>`;
   }).join("") : `<div class="empty">${{inv: "Nothing in your inventory yet. Go to Shoot and walk the pile.", keep: "Nothing marked to keep.", draft: "Nothing to sell yet. Pick Sell on items in Undecided.", posted: "Nothing listed yet.", pending: "No buyers on the way yet.", sold: "Nothing sold yet. Soon.", review: "Nothing waiting.", free: "Nothing in the free pile. Use Give away free on anything not worth selling."}[filter]}</div>`;

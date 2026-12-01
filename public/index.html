@@ -127,6 +127,8 @@ button[disabled]{opacity:.5}
 .tg{display:inline-block;background:var(--hot);color:var(--hotInk);font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;margin-right:4px}
 .empty{color:var(--mute);padding:28px 18px;text-align:center;border:1.5px dashed var(--line);border-radius:18px}
 .werr{margin-top:10px;padding:12px 14px;border-radius:14px;border:2px solid #e5484d;background:color-mix(in srgb,#e5484d 14%,var(--surface));font-weight:600;line-height:1.4}.werr small{display:block;font-weight:400;color:var(--mute);margin-top:4px;word-break:break-word}
+.edpics{display:flex;gap:8px;overflow-x:auto;margin-top:12px;padding-bottom:4px}.edpics figure{margin:0;position:relative;flex:0 0 auto}.edpics img{width:84px;height:84px;object-fit:cover;border-radius:12px;display:block}.edpics button{position:absolute;top:4px;right:4px;min-height:28px;min-width:28px;padding:0;border-radius:14px;font-size:14px;line-height:1}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--hot) 60%,transparent)}50%{box-shadow:0 0 0 8px transparent}}.pulse{animation:pulse 1s 4}
 .bbar{height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}.bbar i{display:block;height:100%;width:0;background:var(--hot);transition:width .4s}
 .busy{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:25;width:min(92vw,560px);display:flex;align-items:center;gap:12px;padding:14px;background:var(--surface);border:1.5px solid var(--hot);border-radius:14px;box-shadow:0 8px 24px #0003;font-weight:600}
 .dot{width:14px;height:14px;border-radius:50%;background:var(--hot);animation:p 1s ease-in-out infinite}
@@ -364,6 +366,7 @@ input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;co
     <div class="rev" id="revBox" hidden></div>
     <div class="auc" id="auc" hidden></div>
     <div class="nudge" id="nudge" hidden></div>
+    <div class="nudge" id="multiBox" hidden></div>
     <label class="f" for="title">Title</label>
     <input type="text" id="title" maxlength="120">
     <p class="note" id="titleNote"></p>
@@ -376,6 +379,8 @@ input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;co
     <textarea id="desc"></textarea>
     <p class="why" id="why"></p>
 
+    <div class="edpics" id="edPics"></div>
+    <div class="chips" style="margin-top:8px"><label class="btn small yel" style="position:relative">Add photos<input id="addPh" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0"></label><label class="btn small" style="position:relative">Take a photo<input id="addCam" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label><button class="small" id="splitBtn">Split into separate items</button></div>
     <div class="chips" id="phFix" style="margin-top:12px" hidden><button class="small" id="brighten">Brighten and clean up photos</button><button class="small" id="unbright" hidden>Undo cleanup</button></div>
     <button class="yel" id="savePh" style="width:100%;margin-top:14px" hidden></button>
     <h2>Post it</h2>

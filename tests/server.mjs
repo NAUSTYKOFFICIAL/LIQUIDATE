@@ -131,6 +131,7 @@ const api = {
     if (!Object.values(S.members).some(m => m.uid === uid && m.status === "approved")) throw new E(403, "Join or start a household first", "not_granted");
     const n = (S.ai.perUser[uid] = (S.ai.perUser[uid] || 0) + 1);
     if (n > S.aiLimit) throw new E(429, "Daily AI limit reached", "rate_limited");
+    if (S.ai.failMatch && String(b.prompt).includes(S.ai.failMatch) && S.ai.failTimes > 0) { S.ai.failTimes--; throw new E(S.ai.failCode === "timeout" ? 504 : 400, "mock failure", S.ai.failCode || "bad_request"); }
     const imgs = Array.isArray(b.images) ? b.images : [];
     S.ai.calls.push({uid, head: String(b.prompt).slice(0, 120), n: imgs.length, bytes: imgs.reduce((a, i) => a + i.data.length, 0), types: imgs.map(i => i.type), box: /ORIGINAL BOX: INCLUDED|ORIGINAL retail box is included/.test(String(b.prompt)), sealed: /FACTORY SEALED/.test(String(b.prompt)), solo: /PRICE THIS ITEM ON ITS OWN/.test(String(b.prompt)), hints: (String(b.prompt).match(/SELLER HINTS[^\n]*/) || [""])[0], local: /LOCAL PICKUP ONLY/.test(String(b.prompt))});
     if (S.ai.mode) { const m = S.ai.mode; if (!m.endsWith("!")) S.ai.mode = ""; throw new E(m.startsWith("rate") ? 429 : 502, "mock " + m, m.replace("!", "")); }
@@ -193,7 +194,7 @@ http.createServer((req, res) => {
     // test controls
     if (route === "/_reset") { reset(); return send(200, {}); }
     if (route === "/_state") return send(200, {lastRecover: S.lastRecover, users: Object.values(S.users).map(x => ({uid: x.uid, email: x.email})), hh: S.hh, members: S.members, docs: Object.values(S.docs), files: Object.keys(S.files), ai: S.ai});
-    if (route === "/_ai") { S.ai.mode = b.mode || ""; if ("byoOnly" in b) { S.ai.byoOnly = !!b.byoOnly; S.ai.serverEmail = b.serverEmail || ""; } if (b.limit) S.aiLimit = b.limit; if ("delay" in b) S.ai.delay = b.delay; return send(200, {}); }
+    if (route === "/_ai") { S.ai.mode = b.mode || ""; if ("byoOnly" in b) { S.ai.byoOnly = !!b.byoOnly; S.ai.serverEmail = b.serverEmail || ""; } if (b.limit) S.aiLimit = b.limit; if ("delay" in b) S.ai.delay = b.delay; if ("failMatch" in b) { S.ai.failMatch = b.failMatch; S.ai.failCode = b.failCode; S.ai.failTimes = b.failTimes ?? 99; } return send(200, {}); }
     const fn = api[route]; if (!fn) return send(404, {message: "no route"});
     const uid = S.tokens[req.headers["x-mock-token"] || ""];
     if (!route.startsWith("/auth/") && !uid) return send(401, {message: "JWT expired", code: "session_expired"});

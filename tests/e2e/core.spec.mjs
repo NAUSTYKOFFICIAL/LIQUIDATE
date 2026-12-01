@@ -441,3 +441,48 @@ test("damage close-ups, saved replies, white background and weekly auto price dr
   expect(await page.evaluate(id => liqT.item(id).price, id)).toBe(300);
   expect(errs).toEqual([]);
 });
+
+test("AI hints fix a wrong listing, and local only switches to pickup sites", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "hints");
+  await writeOne(page);
+  await page.locator("#hintBox summary").click();
+  await page.fill("#hintIn", "50 slot rack cabinet, no screws incl");
+  await page.click('#hintChips [data-h="local only"]');
+  await expect(page.locator("#hintIn")).toHaveValue("50 slot rack cabinet, no screws incl, local only");
+  await page.click("#hintGo");
+  await expect(page.locator("#toast")).toContainText("local pickup only");
+  const last = (await state()).ai.calls.at(-1);
+  expect(last.hints).toContain("50 slot rack cabinet");
+  expect(last.local).toBe(true);
+  await expect(page.locator("#ship")).toHaveValue("local");
+  expect(["facebook", "craigslist"]).toContain(await page.locator("#site").inputValue());
+  expect(errs).toEqual([]);
+});
+
+test("first-run wizard: pick sites, connect your own free AI key, start shooting", async ({ page }) => {
+  await mock("/_ai", {byoOnly: true});
+  await page.addInitScript(() => { window.__wizOn = true; });
+  const errs = watchErrors(page);
+  await owner(page, "wiz");
+  await expect(page.locator("#wiz")).toBeVisible();
+  await expect(page.locator("#wizBody")).toContainText("Where do you want to sell?");
+  await page.locator('.wsite input[value="ebay"]').uncheck();
+  await page.locator('.wsite input[value="craigslist"]').check();
+  await page.click("#wizNext");
+  await expect(page.locator("#wizBody")).toContainText("Get my free key");
+  await page.fill("#wizKey", "short");
+  await page.click("#wizSave");
+  await expect(page.locator("#wizKeyNote")).toContainText("doesn't look like a full key");
+  await page.fill("#wizKey", "AIzaTESTKEY_abcdefghijklmnop1234");
+  await page.click("#wizSave");
+  await expect(page.locator("#wizBody")).toContainText("You're set");
+  await page.click("#wizDone");
+  await expect(page.locator("#wiz")).toBeHidden();
+  await expect(page.locator("#vShoot")).toBeVisible();
+  await go(page, "vSetup");
+  await expect(page.locator("#steps .step h3", {hasText: "eBay"})).toHaveCount(0);
+  await expect(page.locator("#steps .step h3", {hasText: "Craigslist"})).toHaveCount(1);
+  await expect(page.locator("#aiBox")).toContainText(/your own|Gemini/i);
+  expect(errs).toEqual([]);
+});

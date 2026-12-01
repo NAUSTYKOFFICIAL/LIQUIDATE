@@ -6,14 +6,16 @@ let n = 0;
 export const email = tag => `${tag}-${Date.now().toString(36)}-${n++}@example.com`;
 
 export function watchErrors(page){
-  const errs = [];
+  const errs = []; skipWiz(page);
   page.on("pageerror", e => errs.push(e.message));
   page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|net::ERR/.test(m.text())) errs.push(m.text()); });
   page.on("dialog", d => d.accept());
   return errs;
 }
+// Most tests skip the first-run wizard; the wizard test turns it back on.
+export function skipWiz(page){ if (page._wizSkip) return; page._wizSkip = true; return page.addInitScript(() => { if (!window.__wizOn) try { localStorage.setItem("liq-wiz", "1"); } catch {} }); }
 export async function signUp(page, addr, pw = "password123"){
-  await page.goto("/");
+  await skipWiz(page); await page.goto("/");
   await page.click("#gUp");
   await page.fill("#gEmail", addr); await page.fill("#gPw", pw); await page.click("#gGo");
   await expect(page.locator("#gJoin")).toBeVisible();

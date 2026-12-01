@@ -63,7 +63,7 @@ $("site").innerHTML = Object.entries(SITES).map(([k,s]) => `<option value="${k}"
 function renderQuick(){ $("quick").innerHTML = [["ebay","eBay"],["reverb","Reverb"],["facebook","Facebook"],["craigslist","Craigslist"]].map(([k,l]) => `<a class="btn" href="${SITES[k].url}" target="_blank" rel="noopener">${l}</a>`).join(""); } renderQuick();
 
 let tabPicked = false, busyStop = null;
-function reportErr(e){ const m = String(e?.message || e?.reason?.message || e?.reason || e || "error").slice(0, 300); console.error("Liquidate error:", e);
+function reportErr(e){ const m = String(e?.message || e?.reason?.message || e?.reason || e || "error").slice(0, 300); console.warn("Liquidate error:", e);
   try { const L = JSON.parse(localStorage.getItem("liq-errors") || "[]"); L.unshift({t: Date.now(), m, v: window.LIQ_CONFIG?.version || ""}); localStorage.setItem("liq-errors", JSON.stringify(L.slice(0, 8))); } catch {}
   const el = document.getElementById("toast"); if (el) { el.textContent = "Something went wrong: " + m.slice(0, 140); el.hidden = false; setTimeout(() => el.hidden = true, 9000); } }
 window.addEventListener("error", e => reportErr(e.error || e.message));
@@ -826,14 +826,19 @@ function splitAsk(){
   $("splitAdd").onclick = () => { rows.insertAdjacentHTML("beforeend", rowH()); rows.lastElementChild.querySelector("input").focus(); upd(); };
   const find = async () => {
     if (!sample) { $("splitNote").textContent = "AI is off. Add the items yourself."; if (!rows.children.length) $("splitAdd").click(); return; }
-    const b = $("splitFind"); b.disabled = true; $("splitNote").textContent = "Looking at the photos…";
+    const b = $("splitFind"); b.disabled = true;
+    const t0 = Date.now(), tick = () => { const n = $("splitNote"); if (!n) return clearInterval(tk); const sec = Math.round((Date.now() - t0) / 1000); n.innerHTML = `<span class="dot" style="display:inline-block;vertical-align:middle;margin-right:8px"></span>Looking at the photos… ${sec}s${sec > 15 ? " (can take up to a minute)" : ""}`; };
+    const tk = setInterval(tick, 1000); tick();
     try {
-      const ph = photosOf(it), r = await sample.json(`List every separate item for sale visible in these photos (for example each DVD, game, book, pedal or tool), one entry per physical item. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'"}]}. Up to 20 items.`, {images: imgLimit ? ph.slice(0, imgMax).map(p => p.blob) : undefined, cache: false});
+      const ph = photosOf(it);
+      if (!ph.length) throw {code: "no_photos", message: "This item's photos aren't on this phone yet."};
+      const r = await Promise.race([new Promise((_, rej) => setTimeout(() => rej({code: "timeout"}), 80000)), sample.json(`List every separate item for sale visible in these photos (for example each DVD, game, book, pedal or tool), one entry per physical item. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'"}]}. Up to 20 items.`, {images: imgLimit ? ph.slice(0, imgMax).map(p => p.blob) : undefined, cache: false})]);
+      clearInterval(tk);
       const L = (r?.items || []).map(x => String(x?.label || "").trim()).filter(Boolean).slice(0, 20);
       if (!$("splitRows")) return;
       if (L.length) { setRows(L); $("splitNote").textContent = `Found ${L.length}. Fix any names, untick or remove what you don't want, tick Bundle to pair items.`; }
       else { $("splitNote").textContent = "Couldn't pick out separate items. Add them below."; if (!rows.children.length) $("splitAdd").click(); }
-    } catch (e) { if ($("splitNote")) $("splitNote").textContent = errMsg(e) || "Couldn't check the photos. Add the items below."; }
+    } catch (e) { clearInterval(tk); reportErr(e?.message || e?.code || e); if ($("splitNote")) $("splitNote").textContent = (e?.code === "timeout" ? "The AI took too long. Tap Look at the photos again, or add the items below." : e?.code === "no_photos" ? e.message + " Open Setup and tap Back up photos now on the phone that took them, or add the items below." : (errMsg(e) || "Couldn't check the photos.") + " You can add the items below."); if ($("splitRows") && !$("splitRows").children.length) $("splitAdd").click(); }
     if ($("splitFind")) b.disabled = false;
   };
   $("splitFind").onclick = find;
@@ -863,7 +868,7 @@ async function splitItem(it, list, mode, bundle = []){
       photoMem[n.id] = [];
       for (const p of src) { const c = {...p, id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), itemId: n.id, aid: null}; await putPhoto(c); photoMem[n.id].push(withUrl(c)); }
       await save(n); made.push(n);
-    } catch (e) { toast(errMsg(e) || `Couldn't write ${name}.`); if (STOP.includes(e?.code)) break; }
+    } catch (e) { reportErr(`Split ${name}: ${e?.code || ""} ${e?.message || e}`); toast(errMsg(e) || `Couldn't write ${name}.`); if (STOP.includes(e?.code)) break; }
   }
   busy();
   if (!made.length) return;
@@ -1462,13 +1467,14 @@ function renderAcct(){
   const others = (c.list || []).filter(m => m.status === "approved" && m.id !== c.hh);
   const sync = !syncState.online ? "Offline. Changes are saved on this phone and sync when you're back online." : syncState.pending ? `Syncing ${syncState.pending} change${syncState.pending === 1 ? "" : "s"}…` : "Everything is synced.";
   box.innerHTML = `<h3>Account</h3><p class="note" style="float:right;margin:2px 0 0">v ${esc(String(window.LIQ_CONFIG?.version || "dev").slice(0, 7))}</p><p class="why" style="margin-top:2px">${esc(c.email)}<br>${ROLE === "owner" ? "Owner" : "Member"} of <b>${esc(c.hhName || "household")}</b></p><p class="note" id="syncState" style="margin:4px 0">${esc(sync)}</p>${iosTip}
-    <div class="chips">${inst}${others.map(m => `<button class="small" data-sw="${esc(m.id)}">Switch to ${esc(m.name)}</button>`).join("")}<button class="small" id="acNew">Join or start another household</button>${ROLE === "member" ? `<button class="small" id="acLeave">Leave household</button>` : ""}<button class="small" id="acOut">Sign out</button></div>`;
+    <div class="chips">${inst}${others.map(m => `<button class="small" data-sw="${esc(m.id)}">Switch to ${esc(m.name)}</button>`).join("")}<button class="small" id="acNew">Join or start another household</button>${ROLE === "member" ? `<button class="small" id="acLeave">Leave household</button>` : ""}<button class="small" id="acOut">Sign out</button></div>${(() => { let L = []; try { L = JSON.parse(localStorage.getItem("liq-errors") || "[]"); } catch {} return L.length ? `<details class="more" style="margin-top:8px"><summary>Recent problems (${L.length})</summary><ol style="margin:6px 0 0 18px;padding:0;font-size:13px">${L.map(x => `<li>${esc(new Date(x.t).toLocaleString())} · v${esc(String(x.v).slice(0, 7))}: ${esc(x.m)}</li>`).join("")}</ol><button class="small" id="acClrErr" style="margin-top:6px">Clear</button></details>` : ""; })()}`;
 }
 $("acctBox")?.addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.id === "acInstall" && window.liqInstall) { window.liqInstall.prompt(); try { await window.liqInstall.userChoice; } catch {} window.liqInstall = null; renderAcct(); }
   if (b.id === "acSignIn") PL.signIn?.();
   if (b.id === "acOut") PL.signOut?.();
+  if (b.id === "acClrErr") { localStorage.removeItem("liq-errors"); renderAcct(); }
   if (b.id === "acLeave") PL.leave?.();
   if (b.id === "acNew") PL.newHousehold?.();
   if (b.dataset.sw) PL.switchTo?.(b.dataset.sw);

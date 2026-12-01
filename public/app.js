@@ -512,7 +512,7 @@ async function draft(imgs, notes, edited){
   return {
     title: String(r.title).slice(0,120), ebayTitle: String(r.ebay_title || r.title).slice(0,80),
     desc: String(r.description || ""), cond: String(r.condition || "Good"), cat: String(r.category || ""),
-    multi: (Array.isArray(r.items_in_photos) ? r.items_in_photos : []).map(x => ({label: String(x?.label || "").slice(0, 80), price: Math.max(0, Number(x?.price) || 0)})).filter(x => x.label).slice(0, 8),
+    multi: (Array.isArray(r.items_in_photos) ? r.items_in_photos : []).map(x => ({label: String(x?.label || "").slice(0, 80), price: Math.max(0, Number(x?.price) || 0)})).filter(x => x.label).slice(0, 20),
     ins: {brand: String(r.brand || "").slice(0, 60), model: String(r.model || "").slice(0, 80), serial: String(r.serial || "").slice(0, 60), repl: Math.max(0, Math.round(Number(r.replacement_value) || 0))},
     site, siteAI: site, also: Array.isArray(r.also) ? r.also.filter(s => SITES[s] && s !== site) : [],
     why: String(r.why || ""), price: Number(r.price) || 0, low: Number(r.low) || 0, high: Number(r.high) || 0, fast: Number(r.fast) || 0,
@@ -811,10 +811,21 @@ function renderMulti(){
 }
 function splitAsk(){
   const labels = (cur.multi || []).map(x => x.label).join("\n");
-  ask(`<h2 style="margin-top:0">Split into separate items</h2><p class="why">One item per line. The AI writes a listing for each, using the same photos.</p><textarea id="splitList" style="min-height:110px" placeholder="e.g.\nEHX Big Muff pedal\nExpression pedal">${esc(labels)}</textarea>
+  ask(`<h2 style="margin-top:0">Split into separate items</h2><p class="why">One item per line. The AI writes a listing for each, using the same photos.</p><button class="small yel" id="splitFind" style="margin-bottom:8px">Let AI list the items in the photos</button><textarea id="splitList" style="min-height:140px" placeholder="e.g.\nThe Matrix (DVD)\nInception (DVD)">${esc(labels)}</textarea><p class="note" id="splitNote" style="margin:4px 0 0">Up to 20 items. Each takes about 10 to 40 seconds to write.</p>
     <label class="chk" style="margin-top:8px"><input type="checkbox" id="splitKeep"> Also keep this one as a bundle of all of them</label><div class="chips"><button id="mNo">Cancel</button><button class="go" id="mYes" style="width:auto">Split</button></div>`,
     () => {}, );
-  $("mYes").onclick = () => { const L = $("splitList").value.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 8), keep = $("splitKeep").checked; $("modal").hidden = true; if (L.length < 2) { toast("Put at least 2 items, one per line."); return; } splitItem(cur, L.map(label => ({label})), keep ? "both" : "each"); };
+  $("splitFind").onclick = async () => {
+    if (!sample) { aiOff(); return; }
+    const b = $("splitFind"); b.disabled = true; b.textContent = "Looking at the photos…";
+    try {
+      const ph = photosOf(cur), r = await sample.json(`List every separate item for sale visible in these photos (for example each DVD, game, book or tool), one entry per physical item. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'"}]}. Up to 20 items.`, {images: imgLimit ? ph.slice(0, imgMax).map(p => p.blob) : undefined, cache: false});
+      const L = (r?.items || []).map(x => String(x?.label || "").trim()).filter(Boolean).slice(0, 20);
+      if (L.length) { $("splitList").value = L.join("\n"); $("splitNote").textContent = `Found ${L.length}. Fix any names, delete lines you don't want, then tap Split.`; }
+      else $("splitNote").textContent = "Couldn't pick out separate items. Type them, one per line.";
+    } catch (e) { $("splitNote").textContent = errMsg(e) || "Couldn't check the photos. Type the items instead."; }
+    b.disabled = false; b.textContent = "Let AI list the items in the photos";
+  };
+  $("mYes").onclick = () => { const L = $("splitList").value.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 20), keep = $("splitKeep").checked; $("modal").hidden = true; if (L.length < 2) { toast("Put at least 2 items, one per line."); return; } splitItem(cur, L.map(label => ({label})), keep ? "both" : "each"); };
 }
 async function splitItem(it, list, mode){
   if (!sample) { aiOff(); return; }
@@ -997,7 +1008,7 @@ function renderStatus(){
   const s = cur.status, B = [];
   if (inReview(cur)) { $("statusBtns").innerHTML = `<button class="small" id="del">Delete</button>`; return; }
   if (!["sold","gone"].includes(s)) { if (s !== "free" && payLinks(cur).length) B.push(`<button class="small" id="payQr">Pay QR</button>`); B.push(`<button class="small" id="tagQr">Save tag</button>`); }
-  if (s === "inv" || s === "keep") { B.push(`<button class="go small" data-s="sell" style="width:auto">Sell it</button>`, s === "inv" ? `<button class="small" data-s="keep">Keep it</button>` : `<button class="small" data-s="inv">Undecided</button>`, `<button class="small" data-s="free">Donate / give free</button>`, `<button class="small" id="del">Delete</button>`); $("statusBtns").innerHTML = B.join(""); return; }
+  if (s === "inv" || s === "keep") { B.push(`<button class="go small" data-s="sell" style="width:auto">Sell it</button>`, `<button class="small" id="splitBtn2">Split into separate items</button>`, s === "inv" ? `<button class="small" data-s="keep">Keep it</button>` : `<button class="small" data-s="inv">Undecided</button>`, `<button class="small" data-s="free">Donate / give free</button>`, `<button class="small" id="del">Delete</button>`); $("statusBtns").innerHTML = B.join(""); return; }
   if (s === "draft") B.push(`<button class="small" data-s="inv">Not selling yet</button>`);
   if (s === "draft" || s === "posted") B.push(`<button class="small" data-s="pending">Buyer coming</button>`);
   if (s === "pending") B.push(`<button class="small" data-s="posted">Fell through</button>`);
@@ -1011,6 +1022,7 @@ $("statusBtns").addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return; flush();
   if (b.id === "close") { closeEditor(); return; }
   if (b.id === "payQr") { showPay(cur); return; }
+  if (b.id === "splitBtn2") { splitAsk(); return; }
   if (b.id === "tagQr") { saveTag(cur); return; }
   if (b.id === "del") { ask(`<h2 style="margin-top:0">Delete this item?</h2><p>${esc(cur.title)}</p><div class="chips"><button id="mNo">Keep it</button><button class="go" id="mYes" style="width:auto">Delete</button></div>`, async () => { const id = cur.id; closeEditor(); await remove(id); toast("Deleted."); }); return; }
   const s = b.dataset.s;

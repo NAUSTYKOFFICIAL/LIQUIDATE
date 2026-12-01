@@ -132,6 +132,7 @@ function fakeAi(p, n){
     for (let i = 1; i <= N; i += 2) groups.push({id: "new", label: `Thing ${groups.length + 1}`, photos: i + 1 <= N ? [i, i + 1] : [i]});
     return {groups};
   }
+  if (/List every separate item for sale visible/.test(p)) return {items: [{label: "The Matrix (DVD)"}, {label: "Inception (DVD)"}, {label: "Up (DVD)"}]};
   if (/Estimate shipping and pickup logistics/.test(p)) return {dims: "14x9x16", lb: 21, box: "18x13x20", carrier: "UPS Ground", ship_cost: 34, pack: "Double box", fragile: true, freight: false, vehicle: "Car", people: 1, pickup_note: "Handle on top"};
   if (/Read this product label/.test(p)) return {brand: "Fender", model: "PR 295", serial: "B123456", upc: "", specs: "120V 60Hz 15W", title: "Fender Blues Junior PR 295 Tube Amp"};
   if (/Split this US mailing address/.test(p)) return {name: "Pat Buyer", a1: "12 Elm St", a2: "", city: "Austin", st: "TX", zip: "78701"};

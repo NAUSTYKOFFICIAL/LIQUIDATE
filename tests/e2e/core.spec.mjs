@@ -769,3 +769,35 @@ test("reopening the app with items already there shows no error (startup order)"
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("liq-errors") || "[]").length)).toBe(0);
   expect(errs).toEqual([]);
 });
+
+test("split retries a busy AI so no item is dropped", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "splitsafe");
+  // 1) one write times out once: it's retried and all three are made, original replaced
+  await writeOne(page, ["p3.jpg"], false);
+  await mock("/_ai", {failMatch: 'ONLY for this one: "Up (DVD)"', failCode: "timeout", failTimes: 1});
+  await page.click("#splitBtn2");
+  await expect(page.locator("#splitRows .srow")).toHaveCount(3);
+  await page.click("#mYes");
+  await expect(page.locator("#toast")).toContainText("3 listings added", {timeout: 30_000});
+  await expect(page.locator("#list .item")).toHaveCount(3);
+  // the three split siblings are not flagged as duplicates
+  await expect(page.locator("#dupBar")).toBeHidden();
+  await mock("/_ai", {failMatch: ""});
+  expect(errs).toEqual([]);
+});
+
+test("split with a write that keeps failing keeps the original", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "splitkeep");
+  await writeOne(page, ["p3.jpg"], false);
+  await mock("/_ai", {failMatch: 'ONLY for this one: "Inception (DVD)"', failCode: "bad_request", failTimes: 99});
+  await page.click("#splitBtn2");
+  await expect(page.locator("#splitRows .srow")).toHaveCount(3);
+  await page.click("#mYes");
+  await expect(page.locator("#toast")).toContainText("2 of 3 listings added", {timeout: 30_000});
+  await expect(page.locator("#toast")).toContainText("Inception (DVD)");
+  await expect(page.locator("#list .item")).toHaveCount(3);   // 2 new + the original kept
+  await mock("/_ai", {failMatch: ""});
+  expect(errs.filter(e => !/Split Inception/.test(e))).toEqual([]);
+});

@@ -957,7 +957,7 @@ function splitAsk(){
     try {
       const ph = photosOf(it);
       if (!ph.length) throw {code: "no_photos", message: "This item's photos aren't on this phone yet."};
-      const r = await Promise.race([new Promise((_, rej) => setTimeout(() => rej({code: "timeout"}), 80000)), sample.json(`List every separate item for sale visible in these photos (for example each DVD, game, book, pedal or tool), one entry per physical item. Accessories that belong to an item (power supply, AC adapter, cables, case, remote) are NOT separate items; leave them out. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Photos are numbered 1 to ${Math.min(ph.length, imgMax)} in the order attached. For each item also give where it is, so it can be cropped: "photo" (which photo shows it best) and "box" [ymin, xmin, ymax, xmax] scaled 0 to 1000 around just that item. Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'","photo":1,"box":[0,0,1000,1000]}]}. Up to 20 items.`, {images: imgLimit ? ph.slice(0, imgMax).map(p => p.blob) : undefined, cache: false})]);
+      const r = await Promise.race([new Promise((_, rej) => setTimeout(() => rej({code: "timeout"}), 80000)), sample.json(`List every separate item for sale visible in these photos (for example each DVD, game, book, pedal or tool), one entry per physical item. Count carefully: two similar pedals side by side are TWO items, even if they look alike. Accessories that belong to an item (power supply, AC adapter, cables, case, remote) are NOT separate items; leave them out. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Photos are numbered 1 to ${Math.min(ph.length, imgMax)} in the order attached. For each item also give where it is, so it can be cropped: "photo" (which photo shows it best) and "box" [ymin, xmin, ymax, xmax] scaled 0 to 1000 around just that item. Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'","photo":1,"box":[0,0,1000,1000]}]}. Up to 20 items.`, {images: imgLimit ? ph.slice(0, imgMax).map(p => p.blob) : undefined, cache: false})]);
       clearInterval(tk);
       const items2 = (r?.items || []).map(x => ({label: String(x?.label || "").trim(), photo: Math.max(1, Number(x?.photo) || 1), box: Array.isArray(x?.box) && x.box.length === 4 && x.box.every(n => Number.isFinite(Number(n))) ? x.box.map(Number) : null})).filter(x => x.label).slice(0, 20);
       const L = items2.map(x => x.label);
@@ -1007,16 +1007,28 @@ async function splitItem(it, list, mode, bundle = []){
       const price = `PRICE THIS ITEM ON ITS OWN: research recent sold prices for this exact item (its own make, model or title, and condition). Do NOT divide a price for the whole group.${crop ? " The FIRST photo is a close crop of this item; the others show the whole group." : ""}`;
       const notes = [focus, price, (it.notes || []).length ? `ITEM NOTES (facts, may cover several items): ${it.notes.join(", ")}` : "", condTxt(it.cond !== "Good" ? it.cond : ""), SHIPTXT[it.ship] || ""].filter(Boolean).join("\n");
       const use = crop ? [crop, ...src] : src;
-      const f = await draft(imgLimit ? use.slice(0, imgMax).map(p => p.blob) : [], notes);
+      let f = null;
+      for (let t = 0; t < 3 && !f; t++) {   // busy or slow AI: wait and try again instead of dropping the item
+        try { f = await draft(imgLimit ? use.slice(0, imgMax).map(p => p.blob) : [], notes); }
+        catch (e) { if (t < 2 && ["rate_limited", "timeout", "upstream_error", "invalid_json"].includes(e?.code)) { busy(`The AI is busy. Trying ${name} again in a moment…`, {pct: (i + .5) / jobs.length * 100}); await new Promise(r => setTimeout(r, e?.code === "rate_limited" ? 20000 : 3000)); } else throw e; }
+      }
       const n = {id: newId(), who: it.who || newWho(), status: "inv", posted: {}, created: Date.now(), thumb: crop ? crop.thumb : it.thumb, notes: job.bundle ? ["Bundle: " + job.bundle.map(b => b.label).join(", ")] : [], ...f, multi: [], splitFrom: it.id};
       n.ship = f.shippable ? "ship" : "local"; fixSite(n); n.ins = {...(n.ins || {}), room: it.ins?.room || ""};
       photoMem[n.id] = [];
       for (const p of use) { const c = {...p, id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), itemId: n.id, aid: null}; await putPhoto(c); photoMem[n.id].push(withUrl(c)); }
-      await save(n); made.push(n);
+      await save(n); made.push(n); job.done = true;
     } catch (e) { reportErr(`Split ${name}: ${e?.code || ""} ${e?.message || e}`); toast(errMsg(e) || `Couldn't write ${name}.`); if (STOP.includes(e?.code)) break; }
   }
   busy();
   if (!made.length) return;
+  const left = jobs.filter(j => !j.done && j.x).map(j => j.x);
+  if (left.length || jobs.some(j => !j.done)) {
+    // never lose an item: keep the original, holding the ones still to do, so Split can finish them later
+    const b = {...it, multi: left, multiDone: !left.length};
+    await save(b); if (cur?.id === it.id) { cur = b; openEditor(cur); }
+    setTab("inv"); toast(`${made.length} of ${jobs.length} listings added. ${left.length ? `Couldn't finish ${left.map(x => x.label).join(", ")}, so the original photo is kept. Open it and tap Split again for the rest.` : ""}`);
+    return;
+  }
   if (mode === "each") { closeEditor(); await remove(it.id); }
   else { const b = {...it, multiDone: true, notes: [...new Set([...(it.notes || []), "Lot of everything"])]}; await save(b); if (cur?.id === it.id) { cur = b; renderMulti(); } }
   cloudSync?.();
@@ -1938,6 +1950,7 @@ function dupPairs(list){
   for (const key of cand) {
     const [ia, ib] = key.split("|"), a = by.get(ia), b = by.get(ib); if (!a || !b || hid.has([a.id, b.id].sort().join("|")) || (a.notDup || []).includes(b.id) || (b.notDup || []).includes(a.id)) continue;
     const code = (a.codes || []).some(c => c.value && (b.codes || []).some(d => d.value === c.value)) || (a.ins?.serial && a.ins.serial === b.ins?.serial);
+    if (a.splitFrom && a.splitFrom === b.splitFrom) continue;   // split apart on purpose
     const A2 = T.get(a.id), B2 = T.get(b.id); const inter = [...A2].filter(w => B2.has(w)).length, uni = new Set([...A2, ...B2]).size;
     if (code || (uni && inter / uni >= 0.75 && A2.size >= 2)) { out.push([a, b]); if (out.length >= 10) break; }
   }

@@ -346,10 +346,21 @@ test("split a stack of DVDs: AI gathers the titles first, checkboxes pair some, 
   await expect(page.locator("#splitRows input[type=text]").nth(1)).toHaveValue("Inception (DVD)");
   await page.locator("#splitRows .sb").nth(1).check(); await page.locator("#splitRows .sb").nth(2).check();
   await expect(page.locator("#mYes")).toHaveText("Split: 1 on their own + 1 bundle of 2");
+  await mock("/_ai", {delay: 1500});
   await page.click("#mYes");
+  await expect(page.locator("#busy")).toBeVisible();          // progress shows over the item screen
+  await expect(page.locator("#busyTxt")).toContainText("Writing listing 1 of 2");
+  await mock("/_ai", {delay: 0});
   await expect(page.locator("#toast")).toContainText("2 listings added", {timeout: 20_000});
   await expect(page.locator("#list .item")).toHaveCount(2);     // the original is replaced
   await expect(page.locator("#list")).toContainText("The Matrix (DVD)");
+  // The Matrix got its own cropped photo first, and the AI saw the crop first
+  await page.locator("#list .item", {hasText: "The Matrix (DVD)"}).click();
+  await expect(page.locator("#edPics img")).toHaveCount(2);
+  const sizes = await page.locator("#edPics img").evaluateAll(els => els.map(e => e.naturalWidth / e.naturalHeight));
+  expect(sizes[0]).toBeLessThan(sizes[1]);   // the crop is a narrow slice of the wide group photo
+  expect((await state()).ai.calls.filter(c => c.solo).length).toBe(2);   // each listing priced on its own
+  await closeEditor(page);
   const docs = (await state()).docs.filter(d => d.path === "items").map(d => d.data);
   expect(docs.some(d => (d.notes || []).some(n => /Bundle: Inception \(DVD\), Up \(DVD\)/.test(n)))).toBe(true);
   expect(errs).toEqual([]);

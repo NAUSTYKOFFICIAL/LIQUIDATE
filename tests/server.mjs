@@ -120,7 +120,7 @@ const api = {
     const n = (S.ai.perUser[uid] = (S.ai.perUser[uid] || 0) + 1);
     if (n > S.aiLimit) throw new E(429, "Daily AI limit reached", "rate_limited");
     const imgs = Array.isArray(b.images) ? b.images : [];
-    S.ai.calls.push({uid, head: String(b.prompt).slice(0, 120), n: imgs.length, bytes: imgs.reduce((a, i) => a + i.data.length, 0), types: imgs.map(i => i.type), box: /ORIGINAL BOX: INCLUDED|ORIGINAL retail box is included/.test(String(b.prompt)), sealed: /FACTORY SEALED/.test(String(b.prompt))});
+    S.ai.calls.push({uid, head: String(b.prompt).slice(0, 120), n: imgs.length, bytes: imgs.reduce((a, i) => a + i.data.length, 0), types: imgs.map(i => i.type), box: /ORIGINAL BOX: INCLUDED|ORIGINAL retail box is included/.test(String(b.prompt)), sealed: /FACTORY SEALED/.test(String(b.prompt)), solo: /PRICE THIS ITEM ON ITS OWN/.test(String(b.prompt))});
     if (S.ai.mode) { const m = S.ai.mode; if (!m.endsWith("!")) S.ai.mode = ""; throw new E(m.startsWith("rate") ? 429 : 502, "mock " + m, m.replace("!", "")); }
     return {json: fakeAi(String(b.prompt), imgs.length), model: "mock"};
   }
@@ -132,7 +132,7 @@ function fakeAi(p, n){
     for (let i = 1; i <= N; i += 2) groups.push({id: "new", label: `Thing ${groups.length + 1}`, photos: i + 1 <= N ? [i, i + 1] : [i]});
     return {groups};
   }
-  if (/List every separate item for sale visible/.test(p)) return {items: [{label: "The Matrix (DVD)"}, {label: "Inception (DVD)"}, {label: "Up (DVD)"}]};
+  if (/List every separate item for sale visible/.test(p)) return {items: [{label: "The Matrix (DVD)", photo: 1, box: [100, 50, 900, 330]}, {label: "Inception (DVD)", photo: 1, box: [100, 360, 900, 640]}, {label: "Up (DVD)"}]};
   if (/Estimate shipping and pickup logistics/.test(p)) return {dims: "14x9x16", lb: 21, box: "18x13x20", carrier: "UPS Ground", ship_cost: 34, pack: "Double box", fragile: true, freight: false, vehicle: "Car", people: 1, pickup_note: "Handle on top"};
   if (/Read this product label/.test(p)) return {brand: "Fender", model: "PR 295", serial: "B123456", upc: "", specs: "120V 60Hz 15W", title: "Fender Blues Junior PR 295 Tube Amp"};
   if (/Split this US mailing address/.test(p)) return {name: "Pat Buyer", a1: "12 Elm St", a2: "", city: "Austin", st: "TX", zip: "78701"};

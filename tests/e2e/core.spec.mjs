@@ -344,3 +344,18 @@ test("several items in one photo: list each, keep as a bundle, or both", async (
   await expect(page.locator("#list")).not.toContainText("Expression pedal");
   expect(errs).toEqual([]);
 });
+
+test("split a stack of DVDs: AI fills in the titles, each becomes its own item", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "dvds");
+  await writeOne(page, ["p3.jpg"], false);
+  await page.click("#splitBtn2");
+  await page.click("#splitFind");
+  await expect(page.locator("#splitList")).toHaveValue("The Matrix (DVD)\nInception (DVD)\nUp (DVD)");
+  await expect(page.locator("#splitNote")).toContainText("Found 3");
+  await page.click("#mYes");
+  await expect(page.locator("#toast")).toContainText("3 separate items added", {timeout: 20_000});
+  await expect(page.locator("#list .item")).toHaveCount(3);
+  await expect(page.locator("#list")).toContainText("Inception (DVD)");
+  expect(errs).toEqual([]);
+});

@@ -1113,8 +1113,10 @@ function renderNudge(){
   const posted = cur?.status === "posted";
   n.hidden = !d && !posted;
   if (!d && posted) n.innerHTML = cur.dropNote ? `<b>${esc(cur.dropNote)}.</b> Change the price on each site where it's listed.` : "";
+  if (posted && Date.now() - (cur.wantedAt || cur.listedAt || Date.now()) > 7 * DAY) { n.hidden = false; n.insertAdjacentHTML("beforeend", `<p class="why" style="margin:6px 0 0">Still here after a week? <button class="small" id="wantAgain">Check for wanted posts</button></p>`); }
   if (posted) n.insertAdjacentHTML("beforeend", `<label class="why" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="autoDrop" ${cur.autoDrop === false ? "" : "checked"}> Auto-drop 15% each week it doesn't sell, down to ${cur.tiers?.quick?.price ? money(cur.tiers.quick.price) + " (quick sale)" : "the quick-sale price"}</label>`);
 }
+$("nudge").addEventListener("click", e => { if (e.target.id === "wantAgain") wantedAsk(cur); });
 $("nudge").addEventListener("change", async e => { if (e.target.id !== "autoDrop") return; cur = {...cur, autoDrop: e.target.checked}; await save(cur); toast(e.target.checked ? "Auto price drop is on for this item." : "Auto price drop is off for this item."); });
 $("nudge").addEventListener("click", async e => {
   if (e.target.id === "doDrop") {
@@ -1221,7 +1223,7 @@ async function saveTag(it){
 function renderStatus(){
   const s = cur.status, B = [];
   if (inReview(cur)) { $("statusBtns").innerHTML = `<button class="small" id="del">Delete</button>`; return; }
-  if (!["sold","gone"].includes(s)) { if (s !== "free" && payLinks(cur).length) B.push(`<button class="small" id="payQr">Pay QR</button>`); B.push(`<button class="small" id="tagQr">Save tag</button>`); } B.push(`<button class="small" id="handoff">Open on another device</button>`);
+  if (!["sold","gone"].includes(s)) { if (s !== "free" && payLinks(cur).length) B.push(`<button class="small" id="payQr">Pay QR</button>`); B.push(`<button class="small" id="tagQr">Save tag</button>`); } B.push(`<button class="small" id="handoff">Open on another device</button>`); if (!["sold","gone","keep"].includes(s)) B.push(`<button class="small" id="wanted">Anyone looking?</button>`);
   if (s === "inv" || s === "keep") { B.push(`<button class="go small" data-s="sell" style="width:auto">Sell it</button>`, `<button class="small" id="splitBtn2">Split into separate items</button>`, s === "inv" ? `<button class="small" data-s="keep">Keep it</button>` : `<button class="small" data-s="inv">Undecided</button>`, `<button class="small" data-s="free">Donate / give free</button>`, `<button class="small" id="del">Delete</button>`); $("statusBtns").innerHTML = B.join(""); return; }
   if (s === "draft") B.push(`<button class="small" data-s="inv">Not selling yet</button>`);
   if (s === "draft" || s === "posted") B.push(`<button class="small" data-s="pending">Buyer coming</button>`);
@@ -1239,6 +1241,7 @@ $("statusBtns").addEventListener("click", async e => {
   if (b.id === "splitBtn2") { splitAsk(); return; }
   if (b.id === "tagQr") { saveTag(cur); return; }
   if (b.id === "handoff") { showHandoff(cur); return; }
+  if (b.id === "wanted") { wantedAsk(cur); return; }
   if (b.id === "del") { ask(`<h2 style="margin-top:0">Delete this item?</h2><p>${esc(cur.title)}</p><div class="chips"><button id="mNo">Keep it</button><button class="go" id="mYes" style="width:auto">Delete</button></div>`, async () => { const id = cur.id; closeEditor(); await remove(id); toast("Deleted."); }); return; }
   const s = b.dataset.s;
   if (s === "sell" || s === "keep" || s === "inv") { await decide([cur.id], s); cur = items.find(x => x.id === cur.id) || cur; setTab(cur.status); openEditor(cur); return; }
@@ -2086,4 +2089,33 @@ $("fbBtn").onclick = () => {
     const ok = await copy(body); $("modal").hidden = true; toast(ok ? "Feedback copied. Paste it in a text or email to Robb." : "Couldn't share. Take a screenshot and text it instead.");
   };
 };
+/* ---------- "Anyone looking?": prebuilt searches for wanted / ISO posts near you. Links only, no scraping. ---------- */
+function wantKw(it){ const I = it.ins || {}; const bm = [I.brand || it.brand, I.model || it.model].filter(Boolean).join(" ").trim(); return (bm.split(" ").length >= 2 ? bm : (it.title || "").replace(/\(.*?\)|brand new|factory sealed|w\/.*$/gi, "").split(/\s+/).filter(Boolean).slice(0, 4).join(" ")).trim(); }
+function wantedSources(it){
+  const q = encodeURIComponent(wantKw(it)), city = encodeURIComponent(A.city || ""), cl = (A.cl || "").trim().toLowerCase(), g = s2 => `https://www.google.com/search?q=${encodeURIComponent(s2)}`;
+  const txt = ((it.cat || "") + " " + (it.title || "")).toLowerCase();
+  const music = /music|guitar|bass|amp|pedal|synth|keyboard|drum|audio|mic|speaker|instrument|dj/.test(txt), tech = /computer|laptop|gpu|graphics|cpu|monitor|pc|phone|tablet|console|electronic|printer/.test(txt), hobby = /collect|card|coin|lego|model|vintage|camera|lens/.test(txt);
+  const L = [
+    ["Craigslist wanted", cl ? `https://${cl}.craigslist.org/search/sss?query=${encodeURIComponent("wanted " + wantKw(it))}` : g(`site:craigslist.org wanted ${wantKw(it)} ${A.city || ""}`), "local"],
+    ["Facebook ISO posts", `https://www.facebook.com/search/posts/?q=${encodeURIComponent("ISO " + wantKw(it))}`, "local"],
+    ["Facebook \"looking for\"", `https://www.facebook.com/search/posts/?q=${encodeURIComponent("looking for " + wantKw(it))}`, "local"],
+    ["Nextdoor", `https://nextdoor.com/search/posts/?query=${encodeURIComponent("looking for " + wantKw(it))}`, "local"],
+    ["Buy Nothing groups", `https://www.facebook.com/search/groups/?q=${encodeURIComponent("buy nothing " + (A.city || ""))}`, "local"],
+    ["Reddit [W] posts", `https://www.reddit.com/search/?q=${encodeURIComponent('"[W]" ' + wantKw(it))}&sort=new`, "all"],
+    ...(music ? [["r/Gear4Sale", `https://www.reddit.com/r/Gear4Sale/search/?q=${q}&restrict_sr=1&sort=new`, "music"], ["TalkBass WTB", g(`site:talkbass.com WTB ${wantKw(it)}`), "music"], ["The Gear Page WTB", g(`site:thegearpage.net WTB ${wantKw(it)}`), "music"]] : []),
+    ...(tech ? [["r/hardwareswap", `https://www.reddit.com/r/hardwareswap/search/?q=${q}&restrict_sr=1&sort=new`, "tech"]] : []),
+    ...(hobby ? [["Hobby forums WTB", g(`WTB "${wantKw(it)}" forum`), "hobby"]] : []),
+    ...(/canada|, (on|bc|ab|qc|mb|sk|ns|nb|nl|pe)\b/i.test(A.city || "") ? [["Kijiji wanted", `https://www.kijiji.ca/b-wanted/canada/${q}/k0`, "local"]] : [])
+  ];
+  return L.filter(x => !(it.ship === "local" && x[2] !== "local" && x[2] !== "all"));
+}
+function wantedAsk(it){
+  const S2 = wantedSources(it), kw = wantKw(it);
+  const reply = `Hi! I saw you're looking for ${/^[aeiou]/i.test(kw) ? "an" : "a"} ${kw}. I have one: ${it.title}, ${money(it.price) || "make an offer"}, ${condLabel(it.cond || "Good")}. ${it.ship === "local" ? `Pickup in ${town()}.` : `Pickup in ${town()}, or I can ship.`} Happy to send more photos.`;
+  ask(`<h2 style="margin-top:0">Anyone looking for this?</h2><p class="why">These open searches for "wanted" and "ISO" posts for <b>${esc(kw)}</b>. If someone's looking, send them the reply below.</p>
+    <div class="chips" id="wantRows">${S2.map(([n, u]) => `<a class="btn small" href="${u}" target="_blank" rel="noopener">${esc(n)} ›</a>`).join("")}</div>
+    <p class="note" style="margin-top:8px">${esc(reply)}</p><div class="chips"><button class="small yel" id="wantCopy">Copy reply</button><button id="mNo">Done</button></div>`, null);
+  $("wantCopy").onclick = async () => toast(await copy(reply) ? "Reply copied. Paste it to the person who's looking." : "Couldn't copy.");
+  $("wantRows").onclick = async e => { if (!e.target.closest("a")) return; const x = items.find(y => y.id === it.id) || it; const nx = {...x, wantedAt: Date.now()}; await save(nx); if (cur?.id === nx.id) cur = nx; };
+}
 }

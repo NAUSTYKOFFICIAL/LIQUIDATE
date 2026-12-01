@@ -682,3 +682,19 @@ test("feedback button, pickup check-in and no-show, polite lowball reply", async
   await expect(page.locator("#chkOut")).toContainText("Lowball");
   expect(errs).toEqual([]);
 });
+
+test("Anyone looking? opens wanted-post searches that fit the item, with a reply to send", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "wanted");
+  await writeOne(page);
+  await page.click("#wanted");
+  await expect(page.locator("#modalBody")).toContainText("Anyone looking for this?");
+  await expect(page.locator("#wantRows a", {hasText: "Facebook ISO posts"})).toHaveAttribute("href", /facebook\.com\/search\/posts\/\?q=ISO/);
+  await expect(page.locator("#wantRows a", {hasText: "Craigslist wanted"})).toBeVisible();
+  await expect(page.locator("#wantRows a", {hasText: "r/Gear4Sale"})).toBeVisible();   // music gear gets gear-swap sources
+  await expect(page.locator("#wantRows a", {hasText: "r/hardwareswap"})).toHaveCount(0);
+  await expect(page.locator("#modalBody")).toContainText("I saw you're looking for");
+  await page.click("#wantCopy");
+  await expect(page.locator("#toast")).toContainText(/Reply copied|Couldn't copy/);
+  expect(errs).toEqual([]);
+});

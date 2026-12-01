@@ -9,7 +9,6 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 2 : 0,   // CI runners are slower; a real bug still fails all 3 tries
-  retries: 0,
   reporter: [["list"]],
   use: {baseURL: "http://localhost:4173", trace: "retain-on-failure", permissions: ["clipboard-read", "clipboard-write"]},
   webServer: {command: "node tests/server.mjs 4173", url: "http://localhost:4173/config.js", reuseExistingServer: true},

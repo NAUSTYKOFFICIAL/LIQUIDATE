@@ -309,7 +309,7 @@ async function addFiles(e){
     try {
       const {im, u} = await loadImg(f); URL.revokeObjectURL(u);
       const p = {id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2,6), n, t: Date.now(), blob: await shrink(im, 1600, "blob", .86), small: await shrink(im, 640, "blob", .7), thumb: shrink(im, 220, "url", .6)};
-      await putPhoto(p); tray.push(withUrl(p)); if (!(meta[n] ||= {}).room && curRoom) meta[n].room = curRoom; if (!meta[n].cat) meta[n].cat = curCat;
+      await putPhoto(p); tray.push(withUrl(p)); if (!(meta[n] ||= {}).room && curRoom) meta[n].room = curRoom; if (!meta[n].cat) meta[n].cat = curCat; if (fromCam && sweep()) meta[n].lib = true;
       if (fromCam) { const qa = photoQuality(im); if (qa) badShot = qa; }
       scanCodes(f).then(found => { if (!found.length) return; const m = (meta[n] ||= {}); m.codes = [...(m.codes || [])]; for (const c of found) if (!m.codes.some(x => x.value === c.value)) m.codes.push(c); saveMeta(); if (n === curN) { renderShot(); toast(`Read ${found.map(c => c.kind).join(" and ")}: ${found[0].value.slice(0, 30)}. It'll be used to find the exact product.`); } }).catch(() => {});
     } catch { bad++; }
@@ -319,6 +319,7 @@ async function addFiles(e){
   saveMeta(); renderShot();
   if (bad) toast(`${bad} photo${bad === 1 ? "" : "s"} couldn't be read.`);
   else if (fromCam && badShot) { toast(`That photo looks ${badShot}. Tap Retake last to try again, or keep going.`); $("retake").classList.add("pulse"); setTimeout(() => $("retake").classList.remove("pulse"), 4000); }
+  else if (fromCam && sweep()) toast(`Saved (${trayCount(n)} in this sweep). Keep shooting: 1 to 3 photos of each thing. Tap Review when the room is done.`);
   else if (fromCam) { const g = shotGuide(); toast(g.extra ? `Saved. All shots done for this item. Tap Done with item.` : `Saved. Next: ${g.shot[0]}.`); }
   else toast(`${files.length} photo${files.length === 1 ? "" : "s"} added. Review will sort them into items.`);
 }
@@ -386,6 +387,7 @@ function renderShot(){
   $("gItem").textContent = `Item ${(nums.indexOf(curN) + 1) || nums.length + 1}${m.cond ? " · " + condLabel(m.cond) : ""}`;
   $("gStep").textContent = g.extra ? `${trayCount(curN)} photo${trayCount(curN) === 1 ? "" : "s"}, all shots done` : `Shot ${g.i + 1} of ${g.list.length}`;
   $("gShot").textContent = g.shot[0]; $("gHint").textContent = g.shot[1];
+  if (localStorage.getItem("liq-sweep") === "1") { $("gShot").textContent = "Room sweep"; $("gHint").textContent = "Shoot each thing in the room, 1 to 3 photos each. No need to tap Done between items. Tap Review when you're finished and the AI sorts them."; $("gStep").textContent = `${trayCount(curN)} photo${trayCount(curN) === 1 ? "" : "s"} in this sweep`; }
   $("gDots").innerHTML = g.marks.map(k => `<i class="${k}"></i>`).join("");
   $("shotBig").textContent = g.extra ? "Extra photo" : g.i ? "Take next photo" : "Take photo";
   if ($("shotCat")) $("shotCat").value = m.cat || curCat;
@@ -657,7 +659,8 @@ function openEditor(it){
   const au = it.auction, ac = $("auc"); ac.hidden = !au || it.status === "free";
   if (au) ac.innerHTML = `<b>Auction pick: should beat a fixed price on eBay</b><div>${esc(au.why)}${it.ship === "local" ? " Switch Delivery to Will ship to auction it." : ""}</div>
     <dl><dt>Format</dt><dd>eBay auction, ${esc(au.days)} days</dd><dt>Start bid</dt><dd>${money(au.start)}</dd><dt>Reserve</dt><dd>${au.reserve ? money(au.reserve) : "None"}</dd><dt>End it</dt><dd>${esc(au.end)}</dd>${au.expect ? `<dt>Likely final</dt><dd>${money(au.expect)}</dd>` : ""}</dl>`;
-  renderOthers(); renderNudge(); renderNotes(); setTimeout(renderDupPh, 0); renderSched(); titleNote(); renderPosts(); renderSave(); renderMulti(); renderReplies(); renderStatus();
+  renderOthers(); renderNudge(); renderNotes(); setTimeout(renderDupPh, 0); renderSched();
+  $("clipBtn").hidden = !/music|guitar|bass|amp|pedal|synth|keyboard|drum|audio|speaker|instrument|dj|mixer|mic/i.test((it.cat || "") + " " + (it.title || "")) || ["sold", "gone"].includes(it.status); titleNote(); renderPosts(); renderSave(); renderMulti(); renderReplies(); renderStatus();
 }
 function titleNote(){ const n = $("title").value.length; $("titleNote").textContent = cur?.site === "ebay" ? `${n}/80 characters` : ""; }
 $("tiers").onclick = e => { const b = e.target.closest("button[data-p]"); if (b) { $("price").value = b.dataset.p; flush(); openEditor(cur); toast(`Price set to ${money(Number(b.dataset.p))}.`); } };
@@ -790,6 +793,7 @@ function listingText(it, k){
   if (it.status !== "free" && SITES[k]?.local) body += `\nIt goes to the first person who picks it up with payment. Happy to hold it with a small deposit.`;
   if ((it.ship === "local" || it.status === "free" || SITES[k]?.local) && it.logi && (it.logi.people > 1 || it.logi.vehicle === "Truck or van")) body += `\n${it.logi.vehicle === "Truck or van" ? "Bring a truck or van" : it.logi.vehicle === "SUV" ? "Needs an SUV or bigger" : ""}${it.logi.people > 1 ? (it.logi.vehicle !== "Car" ? " and a helper" : "Bring a helper") : ""}.${it.logi.pnote ? " " + it.logi.pnote.replace(/\.$/, "") + "." : ""}`;
   else if (SITES[k].local) body += k === "craigslist" ? `\n\nPickup in ${town()}. If the ad is up, it's available.` : `\n\nPickup in ${town()}.`;
+  if (it.clip) body += `\nDemo video available. Message me and I'll send it.`;
   if (it.availFrom && new Date(it.availFrom + "T23:59") > new Date()) body += `\nAvailable from ${new Date(it.availFrom + "T12:00").toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"})}.`;
   if (k === "ebay" && title.length > 80) title = it.ebayTitle || title.slice(0, 80);
   return {title, body, price, all: `${title}\n${it.status === "free" ? "Free" : money(price)}\nCondition: ${siteCond(k, it.cond)}${SITECOND[k] && siteCond(k, it.cond) !== it.cond ? ` (pick "${siteCond(k, it.cond)}" in the ${SITES[k]?.name || k} condition menu)` : ""}\n\n${body}`, cond: siteCond(k, it.cond)};
@@ -1126,10 +1130,11 @@ function renderNudge(){
   const posted = cur?.status === "posted";
   n.hidden = !d && !posted;
   if (!d && posted) n.innerHTML = cur.dropNote ? `<b>${esc(cur.dropNote)}.</b> Change the price on each site where it's listed.` : "";
+  if (posted && cur.cond === "For parts / not working" && Date.now() - (cur.listedAt || Date.now()) > 21 * DAY) { n.hidden = false; n.insertAdjacentHTML("beforeend", `<p class="why" style="margin:6px 0 0"><b>Three weeks with no takers.</b> Parts items often go faster free to a tinkerer, or recycle it for free. <button class="small" id="partsFree">Offer it free</button> <a class="btn small" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent("electronics recycling " + (A.city || "near me"))}">Recycling near me ›</a></p>`); }
   if (posted && Date.now() - (cur.wantedAt || cur.listedAt || Date.now()) > 7 * DAY) { n.hidden = false; n.insertAdjacentHTML("beforeend", `<p class="why" style="margin:6px 0 0">Still here after a week? <button class="small" id="wantAgain">Check for wanted posts</button></p>`); }
   if (posted) n.insertAdjacentHTML("beforeend", `<label class="why" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="autoDrop" ${cur.autoDrop === false ? "" : "checked"}> Auto-drop 15% each week it doesn't sell, down to ${cur.tiers?.quick?.price ? money(cur.tiers.quick.price) + " (quick sale)" : "the quick-sale price"}</label>`);
 }
-$("nudge").addEventListener("click", e => { if (e.target.id === "wantAgain") wantedAsk(cur); });
+$("nudge").addEventListener("click", async e => { if (e.target.id === "wantAgain") wantedAsk(cur); if (e.target.id === "partsFree") { cur = {...cur, status: "free", prevShip: cur.ship}; fixSite(cur); await save(cur); openEditor(cur); toast("Moved to the free pile. Post it free for parts. Take down the paid listings."); } });
 $("nudge").addEventListener("change", async e => { if (e.target.id !== "autoDrop") return; cur = {...cur, autoDrop: e.target.checked}; await save(cur); toast(e.target.checked ? "Auto price drop is on for this item." : "Auto price drop is off for this item."); });
 $("nudge").addEventListener("click", async e => {
   if (e.target.id === "doDrop") {
@@ -2184,8 +2189,12 @@ function earnRows(){
 $("earnBtn").onclick = () => {
   const R = earnRows(), sum = f => R.reduce((a, r) => a + r[f], 0), month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
   const mR = R.filter(r => r.when >= month.getTime());
-  ask(`<div id="earn"><h2 style="margin-top:0">Earnings</h2><p><b class="money">${esc(money(sum("net")) || "$0")}</b> kept from ${R.filter(r => r.got).length} sales${R.some(r => !r.got) ? `, plus ${R.filter(r => !r.got).length} given away` : ""}. This month: <b class="money">${esc(money(mR.reduce((a, r) => a + r.net, 0)) || "$0")}</b>.</p>
+  ask(`<div id="earn"><h2 style="margin-top:0">Earnings and dashboard</h2><p><b class="money">${esc(money(sum("net")) || "$0")}</b> kept from ${R.filter(r => r.got).length} sales${R.some(r => !r.got) ? `, plus ${R.filter(r => !r.got).length} given away` : ""}. This month: <b class="money">${esc(money(mR.reduce((a, r) => a + r.net, 0)) || "$0")}</b>.</p>
     ${R.length ? `<table><tr><th>Date</th><th>Item</th><th>Site</th><th class="num">Kept</th></tr>${R.slice(0, 40).map(r => `<tr><td>${esc(day(r.when))}</td><td>${esc(r.x.title.slice(0, 34))}</td><td>${esc(r.site)}</td><td class="num">${r.got ? esc(money(r.net)) : "Free"}</td></tr>`).join("")}</table>` : `<p class="why">Nothing sold yet. Mark items Sold and they show up here.</p>`}
+    ${(() => { const sold = items.filter(x => x.status === "sold" && x.soldAt && x.created), byC = {}; for (const x of sold) { const c = (x.cat || "Other").split(/[,/>]/)[0].trim(); (byC[c] ||= []).push((x.soldAt - x.created) / 864e5); }
+      const stale = items.filter(x => x.status === "posted" && Date.now() - (x.listedAt || x.created || Date.now()) > 21 * 864e5), inStock = items.filter(x => ["inv", "draft", "posted", "pending"].includes(x.status));
+      const rows = Object.entries(byC).sort((a, b) => b[1].length - a[1].length).slice(0, 6).map(([c, d]) => `<tr><td>${esc(c)}</td><td class="num">${d.length}</td><td class="num">${Math.max(1, Math.round(d.reduce((a, v) => a + v, 0) / d.length))} days</td></tr>`).join("");
+      return `<h3 style="margin-top:12px">Dashboard</h3><p>Still to sell: <b>${inStock.length}</b> items worth about <b class="money">${esc(money(inStock.reduce((a, x) => a + (Number(x.price) || 0), 0)) || "$0")}</b>.${stale.length ? ` <b style="color:var(--alert)">${stale.length} stale</b> (listed 3+ weeks): ${esc(stale.slice(0, 3).map(x => x.title.slice(0, 24)).join(", "))}. Try a price drop, Anyone looking?, or offer it free.` : ""}</p>${rows ? `<table><tr><th>Category</th><th class="num">Sold</th><th class="num">Avg time to sell</th></tr>${rows}</table>` : ""}`; })()}
     <p class="note">Fees are estimates (eBay about 13%, Reverb about 8%, local sales none). Keep this for your records; check with a tax pro about what you owe on sales above what you paid.</p>
     <div class="chips"><button class="small yel" id="earnCsv">Download CSV</button><button id="mNo">Done</button></div></div>`, null);
   $("earnCsv").onclick = async () => { const csv = toCsv([["Date", "Item", "Site", "Sold for", "Est. fees", "Kept", "Paid originally"], ...R.map(r => [day(r.when), r.x.title, r.site, r.got, r.fee, r.net, r.x.ins?.paid || ""])]); const res = await saveOrShare(`liquidate-earnings-${day(Date.now())}.csv`, new Blob(["﻿" + csv], {type: "text/csv"})); if (res !== "cancel") toast("Earnings spreadsheet saved."); };
@@ -2233,5 +2242,18 @@ $("shotTalk").onclick = () => {
   r.onresult = e => { said = [...e.results].map(x => x[0].transcript).join(" ").trim(); };
   r.onend = () => { $("shotTalk").textContent = "🎤 Talk: say what this item is"; if (!said) return; const m = (meta[curN] ||= {}); m.note = [m.note, said].filter(Boolean).join(". "); saveMeta(); renderShot(); toast(`Noted for this item: "${said.slice(0, 60)}". The AI will use it.`); };
   try { r.start(); $("shotTalk").textContent = "Listening… tap Take photo when done"; } catch {}
+};
+/* ---------- room sweep toggle ---------- */
+function sweep(){ return localStorage.getItem("liq-sweep") === "1"; }
+function applySweep(){ $("sweepOn").checked = sweep(); renderShot(); }
+$("sweepOn").onchange = () => { localStorage.setItem("liq-sweep", $("sweepOn").checked ? "1" : "0"); applySweep(); toast($("sweepOn").checked ? "Room sweep on. Just keep shooting." : "Room sweep off. Back to the guided shots."); };
+setTimeout(applySweep, 0);
+/* ---------- demo clip: record on the phone, save it to share with the listing ---------- */
+$("clipIn").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f || !cur) return;
+  const name = `demo-${(cur.title || "item").replace(/[^a-z0-9]+/gi, "-").slice(0, 30)}.${(f.name.split(".").pop() || "mp4").slice(0, 4)}`;
+  const res = await saveOrShare(name, f);
+  cur = {...cur, clip: true}; await save(cur); openEditor(cur);
+  toast(res === "cancel" ? "Clip noted. The listing now says a demo video is available." : "Clip saved. Add it to your Facebook or Reverb listing as a video, and the listing now mentions it.");
 };
 }

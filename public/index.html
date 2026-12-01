@@ -340,6 +340,7 @@ a{color:#7cc0ff}
       <button class="small" id="skipShot">Skip this shot</button>
       <button class="yel" id="nextItem">Done with item ›</button>
     </div>
+    <label class="chk" style="flex-basis:100%"><input type="checkbox" id="sweepOn"> <b>Room sweep:</b> shoot everything in a row, the AI sorts photos into items</label>
     <label class="chk" style="flex-basis:100%"><input type="checkbox" id="shotBox"> Original box included for this item</label>
     <div class="roombar" style="flex-basis:100%"><label for="shotRoom">Room</label><input type="text" id="shotRoom" list="roomList" placeholder="e.g. Garage, Office, Kids' room"></div>
     <div class="notebar" style="flex-basis:100%"><input type="text" id="shotNote" placeholder="Note for this item. Tap the mic to talk." aria-label="Note for this item"><button class="small mic" id="micBtn" aria-label="Talk a note" hidden>🎤</button></div>
@@ -381,7 +382,7 @@ a{color:#7cc0ff}
     <button data-f="keep" aria-pressed="false">Keeping</button>
   </div>
   <div class="invbar" id="invBar"></div>
-  <div class="chips" style="margin:6px 0 0"><button class="small" id="repBtn">Weekly report</button><button class="small" id="insBtn">Insurance report</button><button class="small" id="tagsBtn">Print tags</button><button class="small" id="earnBtn">Earnings</button><select id="roomFilter" class="small" aria-label="Filter by room" style="width:auto;min-height:40px"><option value="">All rooms</option></select></div>
+  <div class="chips" style="margin:6px 0 0"><button class="small" id="repBtn">Weekly report</button><button class="small" id="insBtn">Insurance report</button><button class="small" id="tagsBtn">Print tags</button><button class="small" id="earnBtn">Earnings and dashboard</button><select id="roomFilter" class="small" aria-label="Filter by room" style="width:auto;min-height:40px"><option value="">All rooms</option></select></div>
   <datalist id="roomList"></datalist>
   <div class="nudge" id="tdBar" hidden></div>
   <div class="nudge" id="dupBar" hidden></div>
@@ -482,7 +483,7 @@ a{color:#7cc0ff}
 
     <div class="edpics" id="edPics"></div>
     <div class="nudge" id="flawBox" hidden></div>
-    <div class="chips" style="margin-top:8px"><label class="btn small yel" style="position:relative">Add photos<input id="addPh" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0"></label><label class="btn small" style="position:relative">Take a photo<input id="addCam" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label><button class="small" id="splitBtn">Split into separate items</button></div>
+    <div class="chips" style="margin-top:8px"><label class="btn small yel" style="position:relative">Add photos<input id="addPh" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0"></label><label class="btn small" style="position:relative">Take a photo<input id="addCam" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label><button class="small" id="splitBtn">Split into separate items</button><label class="btn small" id="clipBtn" style="position:relative" hidden>🎬 Record a demo clip<input id="clipIn" type="file" accept="video/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label></div>
     <div class="chips" id="phFix" style="margin-top:12px" hidden><button class="small" id="brighten">Brighten and clean up photos</button><button class="small" id="whiteBg">White background on cover photo</button><button class="small" id="unbright" hidden>Undo cleanup</button></div>
     <button class="yel" id="savePh" style="width:100%;margin-top:14px" hidden></button>
     <h2>Post it</h2>

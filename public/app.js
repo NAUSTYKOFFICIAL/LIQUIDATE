@@ -62,7 +62,7 @@ const OTHER = {
 $("site").innerHTML = Object.entries(SITES).map(([k,s]) => `<option value="${k}">${esc(s.name)}</option>`).join("");
 function renderQuick(){ $("quick").innerHTML = [["ebay","eBay"],["reverb","Reverb"],["facebook","Facebook"],["craigslist","Craigslist"]].map(([k,l]) => `<a class="btn" href="${SITES[k].url}" target="_blank" rel="noopener">${l}</a>`).join(""); } renderQuick();
 
-let tabPicked = false, busyStop = null;
+let tabPicked = false, busyStop = null, deepDone = false;
 function reportErr(e){ const m = String(e?.message || e?.reason?.message || e?.reason || e || "error").slice(0, 300); console.warn("LiquiDate error:", e);
   try { const L = JSON.parse(localStorage.getItem("liq-errors") || "[]"); L.unshift({t: Date.now(), m, v: window.LIQ_CONFIG?.version || ""}); localStorage.setItem("liq-errors", JSON.stringify(L.slice(0, 8))); } catch {}
   const el = document.getElementById("toast"); if (el) { el.textContent = "Something went wrong: " + m.slice(0, 140); el.hidden = false; setTimeout(() => el.hidden = true, 9000); } }
@@ -908,7 +908,7 @@ function renderMulti(){
   const m = cur.multi || [], show = m.length > 1 && !cur.multiDone && ["inv", "draft", "keep", "review", "changes"].includes(cur.status);
   b.hidden = !show; if (!show) return;
   b.innerHTML = `<b>These photos show ${m.length} separate items:</b> ${esc(m.map(x => x.label).join(", "))}. How do you want to sell them?
-    <div class="chips" style="margin-top:8px"><button class="go small" data-split="each" style="width:auto">Choose: split or pair…</button><button class="small" data-split="bundle">Keep as one bundle</button><button class="small" data-split="both">Both: bundle and each</button></div>`;
+    <div class="chips" style="margin-top:8px"><button class="go small" data-split="each" style="width:auto">Choose: split or pair…</button><button class="small" data-split="bundle">Keep as one bundle</button><button class="small" data-split="both">Both: bundle and each</button><button class="small" data-split="ignore">Only the ${esc(m[0].label)}, the rest is background</button></div>`;
 }
 function splitAsk(){
   const it = cur, start = (it.multi || []).map(x => x.label);
@@ -1017,6 +1017,7 @@ async function addItemPhotos(e){
 $("addPh").addEventListener("change", addItemPhotos);
 $("multiBox").addEventListener("click", async e => { const b = e.target.closest("[data-split]"); if (!b || !cur) return; flush();
   if (b.dataset.split === "bundle") { cur = {...cur, multiDone: true}; await save(cur); renderMulti(); toast("Kept as one bundle."); return; }
+  if (b.dataset.split === "ignore") { const main = cur.multi[0].label; cur = {...cur, multiDone: true}; await save(cur); renderMulti(); $("hintIn").value = [$("hintIn").value.trim(), `only the ${main} is for sale, other things in the photo are background and not included`].filter(Boolean).join(", "); $("hintGo").click(); return; }
   if (b.dataset.split === "both") { splitItem(cur, cur.multi, "both"); return; }
   splitAsk(); });
 $("splitBtn").onclick = () => { flush(); splitAsk(); };
@@ -1195,7 +1196,7 @@ async function saveTag(it){
 function renderStatus(){
   const s = cur.status, B = [];
   if (inReview(cur)) { $("statusBtns").innerHTML = `<button class="small" id="del">Delete</button>`; return; }
-  if (!["sold","gone"].includes(s)) { if (s !== "free" && payLinks(cur).length) B.push(`<button class="small" id="payQr">Pay QR</button>`); B.push(`<button class="small" id="tagQr">Save tag</button>`); }
+  if (!["sold","gone"].includes(s)) { if (s !== "free" && payLinks(cur).length) B.push(`<button class="small" id="payQr">Pay QR</button>`); B.push(`<button class="small" id="tagQr">Save tag</button>`); } B.push(`<button class="small" id="handoff">Open on another device</button>`);
   if (s === "inv" || s === "keep") { B.push(`<button class="go small" data-s="sell" style="width:auto">Sell it</button>`, `<button class="small" id="splitBtn2">Split into separate items</button>`, s === "inv" ? `<button class="small" data-s="keep">Keep it</button>` : `<button class="small" data-s="inv">Undecided</button>`, `<button class="small" data-s="free">Donate / give free</button>`, `<button class="small" id="del">Delete</button>`); $("statusBtns").innerHTML = B.join(""); return; }
   if (s === "draft") B.push(`<button class="small" data-s="inv">Not selling yet</button>`);
   if (s === "draft" || s === "posted") B.push(`<button class="small" data-s="pending">Buyer coming</button>`);
@@ -1212,6 +1213,7 @@ $("statusBtns").addEventListener("click", async e => {
   if (b.id === "payQr") { showPay(cur); return; }
   if (b.id === "splitBtn2") { splitAsk(); return; }
   if (b.id === "tagQr") { saveTag(cur); return; }
+  if (b.id === "handoff") { showHandoff(cur); return; }
   if (b.id === "del") { ask(`<h2 style="margin-top:0">Delete this item?</h2><p>${esc(cur.title)}</p><div class="chips"><button id="mNo">Keep it</button><button class="go" id="mYes" style="width:auto">Delete</button></div>`, async () => { const id = cur.id; closeEditor(); await remove(id); toast("Deleted."); }); return; }
   const s = b.dataset.s;
   if (s === "sell" || s === "keep" || s === "inv") { await decide([cur.id], s); cur = items.find(x => x.id === cur.id) || cur; setTab(cur.status); openEditor(cur); return; }
@@ -1228,7 +1230,7 @@ function closeEditor(){ cur = null; $("editor").hidden = true; document.body.sty
 function ask(html, yes){
   $("modalBody").innerHTML = html; $("modal").hidden = false;
   $("mNo").onclick = () => $("modal").hidden = true;
-  $("mYes").onclick = () => { $("modal").hidden = true; yes(); };
+  if ($("mYes")) $("mYes").onclick = () => { $("modal").hidden = true; yes?.(); };
 }
 
 
@@ -1409,6 +1411,27 @@ function weekReport(){
 }
 $("roomFilter").onchange = () => render();
 const HAVE = ["inv", "keep", "draft", "review", "changes", "posted", "pending", "free"];
+// Deep link to one item: scan on another device signed in to the same account and it opens there.
+const itemLink = it => `${location.origin}${location.pathname}#item=${encodeURIComponent(it.id)}`;
+function showHandoff(it){
+  ask(`<h2 style="margin-top:0">Open this item on another device</h2>${qrSvg(itemLink(it))}<p class="why">Scan with your other phone or computer. It opens this item there when you're signed in to the same account.</p><div class="chips"><button class="small" id="hoCopy">Copy link</button><button id="mNo">Done</button></div>`, null);
+  $("hoCopy").onclick = async () => toast(await copy(itemLink(it)) ? "Link copied." : "Couldn't copy.");
+}
+function openDeepLink(){
+  if (deepDone) return; const m = location.hash.match(/item=([^&]+)/); if (!m) { deepDone = true; return; }
+  const it = items.find(x => x.id === decodeURIComponent(m[1])); if (!it) return;
+  deepDone = true; history.replaceState(null, "", location.pathname + location.search); openEditor(it);
+}
+// A printable sheet of tags for the items on screen: price, title, and a QR (pay at the exact price, or the item link).
+async function tagSheet(list){
+  const its = list.filter(x => !["sold", "gone"].includes(x.status)); if (!its.length) { toast("No items to tag on this tab."); return; }
+  const el = document.createElement("section"); el.id = "insReport";
+  el.innerHTML = `<div class="bar"><button class="go small" id="insPrint" style="width:auto">Print tags</button><button class="small" id="insClose">Close</button></div><h1>Item tags</h1><p style="font-size:12px;color:#555">Cut them out and tape one to each item. Buyers scan to pay you at the tag price${payLinks({price: 1}).length ? "" : " (add Venmo, Cash App or PayPal in Setup to put a pay code on each tag)"}.</p>
+    <div class="tagsheet">${its.map(x => { const L = x.status !== "free" ? payLinks(x) : []; return `<div class="ptag"><div class="pp">${x.status === "free" ? "FREE" : esc(money(x.price) || "")}</div><div class="pt">${esc((x.title || "").slice(0, 70))}</div>${qrSvg(L.length ? L[0][1] : itemLink(x))}<div class="pc">${L.length ? "Scan to pay with " + esc(L[0][0]) : "Ask me about this one"} · #${esc((x.id || "").slice(-4).toUpperCase())}</div></div>`; }).join("")}</div>`;
+  document.body.append(el);
+  el.querySelector("#insClose").onclick = () => el.remove();
+  el.querySelector("#insPrint").onclick = () => { document.body.classList.add("printing"); setTimeout(() => { window.print(); document.body.classList.remove("printing"); }, 50); };
+}
 async function insuranceReport(){
   const its = items.filter(x => HAVE.includes(x.status));
   if (!its.length) { toast("Nothing in your inventory yet."); return; }
@@ -1434,6 +1457,7 @@ async function insuranceReport(){
   el.querySelector("#insCsv").onclick = () => $("sheetGo").click();
 }
 $("insBtn").onclick = insuranceReport;
+$("tagsBtn").onclick = () => tagSheet(mine().filter(x => x.status === filter || (filter === "draft" && x.status === "posted")));
 $("repBtn").onclick = () => {
   const r = weekReport();
   ask(`<div class="rep"><h2 style="margin-top:0">Your week</h2><table>${r.rows.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join("")}</table>${r.todo.length ? `<h3 style="margin:12px 0 4px">Next up</h3><ul style="margin:0 0 0 18px;padding:0">${r.todo.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}</div><div class="chips" style="margin-top:12px"><button id="mNo">Done</button><button class="yel" id="mYes">Copy report</button></div>`,
@@ -1496,7 +1520,7 @@ $("bundleBar").onclick = e => {
   if (e.target.id === "bundleOff") { bundling = false; picked.clear(); render(); }
 };
 function render(){
-  renderWho(); renderPeople(); if (items.some(x => x.status === "posted")) setTimeout(autoDrops, 0);
+  renderWho(); renderPeople(); if (!deepDone && items.length) setTimeout(openDeepLink, 0); if (items.some(x => x.status === "posted")) setTimeout(autoDrops, 0);
   const pool = mine(), by = (...s) => pool.filter(x => s.includes(x.status));
   const sum = (arr, f) => arr.reduce((a, x) => a + (Number(x[f]) || 0), 0);
   const drops = by("posted").filter(dropInfo).length;

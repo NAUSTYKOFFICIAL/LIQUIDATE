@@ -144,7 +144,7 @@ function fakeAi(p, n){
   const rank = local ? [{site: "facebook", price: 300, days: 3, why: "Fast local sale"}, {site: "craigslist", price: 290, days: 6, why: "Backup"}]
     : [{site, price: 380, days: 5, why: "Gear buyers pay more"}, {site: "ebay", price: 400, days: 7, why: "Wide reach"}, {site: "facebook", price: 300, days: 3, why: "Local cash"}, {site: "craigslist", price: 280, days: 8, why: "Backup"}];
   return {
-    codes: {upc: dead ? "" : "885978123456", model: dead ? "M404n" : "PR 295", serial: "", qr: ""}, included: dead ? [] : ["power cord"],
+    codes: {upc: dead ? "" : "885978123456", model: dead ? "M404n" : "PR 295", serial: "", qr: ""}, included: dead ? [] : ["power cord"], flaws: dead ? [] : ["scratch on top panel"],
     tiers: {quick: {price: 300, days: 3, sites: ["facebook"]}, fair: {price: 380, days: 10, sites: ["reverb", "ebay"]}, patient: {price: 440, days: 30, sites: ["reverb"]}},
     advice: {action: "wait", why: "Reverb buyers pay about $90 more for this amp.", gain: 90},
     items_in_photos: two ? [{label: "EHX Big Muff pedal", price: 70}, {label: "Expression pedal", price: 45}] : [],

@@ -397,3 +397,47 @@ test("pricing tiers, sell-or-wait advice, codes and included accessories show on
   expect(q).toEqual(["too dark", "blurry", ""]);
   expect(errs).toEqual([]);
 });
+
+test("setup says which selling site to set up first, from where the items sell best", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "first");
+  await go(page, "vSetup");
+  await expect(page.locator("#setupHint")).toContainText("Set up Facebook Marketplace first");
+  await writeOne(page); await closeEditor(page);
+  await go(page, "vSetup");
+  await expect(page.locator("#setupHint")).toContainText("Set up Reverb first");
+  await expect(page.locator("#setupHint")).toContainText("1 of your 1 item sell best there");
+  await expect(page.locator("#steps .step h3").first()).toHaveText("Reverb");
+  expect(errs).toEqual([]);
+});
+
+test("damage close-ups, saved replies, white background and weekly auto price drop", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "extras");
+  await writeOne(page);
+  await expect(page.locator("#flawBox")).toContainText("scratch on top panel");
+  await page.setInputFiles("#flawCam", "tests/fixtures/p3.jpg");
+  await expect(page.locator("#flawBox")).toBeHidden();
+  await expect(page.locator("#edPics img")).toHaveCount(3);
+  // saved reply
+  await page.locator("summary", {hasText: "Quick replies to buyers"}).click();
+  await page.click("#addReply");
+  await page.fill("#nrL", "Venmo only"); await page.fill("#nrT", "I take Venmo for the {item}, {price}.");
+  await page.click("#nrSave");
+  await expect(page.locator("#replies .reply").first()).toContainText("Venmo only");
+  await expect(page.locator("#replies .reply").first()).toContainText("$380");
+  // white background on a photo with a plain backdrop
+  const blob = await page.evaluate(async () => { const c = document.createElement("canvas"); c.width = 800; c.height = 600; const x = c.getContext("2d"); x.fillStyle = "#9a8f7c"; x.fillRect(0, 0, 800, 600); x.fillStyle = "#202a60"; x.fillRect(250, 150, 300, 300); const b = await new Promise(r => c.toBlob(r, "image/jpeg", .9)); const r2 = await liqT.whiteBg(b, 400); if (!r2) return null; const d = r2.cv.getContext("2d").getImageData(0, 0, 400, 300).data, px = (X, Y) => [...d.slice((Y * 400 + X) * 4, (Y * 400 + X) * 4 + 3)]; return {corner: px(5, 5), mid: px(200, 150)}; });
+  expect(blob.corner.every(v => v > 240)).toBe(true);
+  expect(blob.mid[2]).toBeGreaterThan(70); expect(blob.mid[0]).toBeLessThan(60);
+  // auto drop: posted 8 days ago, steps toward the quick-sale price
+  const id = await page.evaluate(async () => { const c = liqT.cur(), t = Date.now() - 8 * 864e5; await liqT.save({...c, status: "posted", price: 380, listedAt: t, posted: {reverb: t}}); await liqT.autoDrops(); return c.id; });
+  await expect(page.locator("#toast")).toContainText("Lowered 1 price toward quick sale");
+  expect(await page.evaluate(id => liqT.item(id).price, id)).toBe(320);
+  // next week it stops at the quick-sale price ($300), not below
+  await page.evaluate(async id => { const it = liqT.item(id); await liqT.save({...it, lastDrop: Date.now() - 8 * 864e5}); await liqT.autoDrops(); }, id);
+  expect(await page.evaluate(id => liqT.item(id).price, id)).toBe(300);
+  await page.evaluate(async id => { const it = liqT.item(id); await liqT.save({...it, lastDrop: Date.now() - 8 * 864e5}); await liqT.autoDrops(); }, id);
+  expect(await page.evaluate(id => liqT.item(id).price, id)).toBe(300);
+  expect(errs).toEqual([]);
+});

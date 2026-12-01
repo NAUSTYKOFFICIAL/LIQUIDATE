@@ -25,7 +25,7 @@ test("400 items load and stay smooth", async ({ page }) => {
   const tabMs = Date.now() - t1;
   console.log(`400 items: load ${loadMs} ms, 5 tab switches ${tabMs} ms`);
   expect(loadMs).toBeLessThan(10_000); expect(tabMs).toBeLessThan(5_000);
-  await expect(page.locator("#stats")).toContainText("need a price drop");
+  await expect(page.locator("#toast")).toContainText(/Lowered \d+ prices toward quick sale/);
   await page.click("#repBtn"); await expect(page.locator("#modal .rep")).toContainText("Sold all time"); await page.click("#mNo");
   expect(errs).toEqual([]);
 });

@@ -514,3 +514,28 @@ test("LiquiDate look, more categories, Talk button, and site switches filter Pos
   expect(opts).not.toMatch(/Post to (Reverb|eBay)/);
   expect(errs).toEqual([]);
 });
+
+test("QR: open an item on another device by link, and a printable tag sheet with pay codes", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "qr");
+  await go(page, "vSetup"); await page.fill("#aVenmo", "sam-sells"); await page.locator("#aVenmo").dispatchEvent("change");
+  await writeOne(page);
+  await page.click("#handoff");
+  await expect(page.locator("#modalBody .qr")).toBeVisible();
+  const link = await page.evaluate(() => `${location.origin}${location.pathname}#item=${encodeURIComponent(liqT.cur().id)}`);
+  const title = await page.locator("#title").inputValue();
+  await page.click("#mNo");
+  await closeEditor(page);
+  // same account, deep link opens the item
+  await page.goto(link.replace("#", "?x=1#")); 
+  await expect(page.locator("#editor")).toBeVisible({timeout: 10_000});
+  await expect(page.locator("#title")).toHaveValue(title);
+  await closeEditor(page);
+  await go(page, "vPile");
+  await page.click("#tagsBtn");
+  await expect(page.locator("#insReport .ptag")).toHaveCount(1);
+  await expect(page.locator("#insReport .ptag")).toContainText("Scan to pay with Venmo");
+  await expect(page.locator("#insReport .ptag .pp")).toContainText("$380");
+  await page.click("#insClose");
+  expect(errs).toEqual([]);
+});

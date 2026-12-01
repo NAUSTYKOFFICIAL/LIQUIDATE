@@ -75,6 +75,7 @@ h3{font-size:17px;margin:0}
 .item .dec{grid-column:1/-1;display:flex;gap:6px;margin-top:8px}.item .dec .small{flex:1;display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;border:1.5px solid var(--line);font-weight:700;font-size:15px}.item .dec .go{background:var(--hot);color:#111;border-color:var(--hot)}
 .roombar{display:flex;align-items:center;gap:8px}.roombar label{font-size:13px;color:var(--mute)}.roombar input{flex:1;min-width:0;min-height:44px}
 #insReport{position:fixed;inset:0;z-index:60;background:#fff;color:#111;overflow-y:auto;padding:calc(12px + env(safe-area-inset-top)) 16px 40px}
+#insReport .tagsheet{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}#insReport .ptag{border:2px dashed #999;padding:10px;text-align:center;break-inside:avoid}#insReport .pp{font:italic 800 34px "Exo 2",system-ui;color:#0a7a45}#insReport .pt{font-weight:700;font-size:14px;margin:4px 0}#insReport .ptag .qr{width:70%;max-width:180px}#insReport .pc{font-size:11px;color:#444}
 #insReport h1{font-size:22px;margin:4px 0}#insReport h2{font-size:17px;margin:18px 0 6px;border-bottom:2px solid #111;padding-bottom:4px}
 #insReport table{width:100%;border-collapse:collapse;font-size:12px}#insReport td,#insReport th{border-bottom:1px solid #ddd;padding:6px 4px;vertical-align:top;text-align:left}#insReport img{width:64px;height:64px;object-fit:cover;border-radius:6px;margin:0 3px 3px 0}
 #insReport .num{text-align:right;white-space:nowrap}#insReport .bar{position:sticky;top:0;background:#fff;display:flex;gap:8px;padding:6px 0 10px;z-index:2}
@@ -371,7 +372,7 @@ a{color:#7cc0ff}
     <button data-f="keep" aria-pressed="false">Keeping</button>
   </div>
   <div class="invbar" id="invBar"></div>
-  <div class="chips" style="margin:6px 0 0"><button class="small" id="repBtn">Weekly report</button><button class="small" id="insBtn">Insurance report</button><select id="roomFilter" class="small" aria-label="Filter by room" style="width:auto;min-height:40px"><option value="">All rooms</option></select></div>
+  <div class="chips" style="margin:6px 0 0"><button class="small" id="repBtn">Weekly report</button><button class="small" id="insBtn">Insurance report</button><button class="small" id="tagsBtn">Print tags</button><select id="roomFilter" class="small" aria-label="Filter by room" style="width:auto;min-height:40px"><option value="">All rooms</option></select></div>
   <datalist id="roomList"></datalist>
   <div class="bundlebar" id="bundleBar"></div>
   <div class="list" id="list"></div>

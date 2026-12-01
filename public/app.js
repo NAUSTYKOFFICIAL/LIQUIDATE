@@ -16,7 +16,8 @@ let PEOPLE = [], me = "";
 try { PEOPLE = JSON.parse(localStorage.getItem("liq-people") || "[]"); me = localStorage.getItem("liq-me") || ""; } catch {}
 const NAMES = () => { const m = [...new Set(Object.values(MEM).filter(Boolean))]; return m.length ? [...new Set([...(PEOPLE.length ? PEOPLE : ["Me"]), ...m])] : PEOPLE; };
 const ownerOf = x => x._fam ? (MEM[x._fam] || "Family member") : PEOPLE.includes(x.who) ? x.who : (PEOPLE[0] || (Object.keys(MEM).length ? "Me" : ""));
-const mine = () => ROLE === "member" || NAMES().length < 2 && !PEOPLE.length || me === "*" ? items : items.filter(x => ownerOf(x) === me);
+const goneSoon = new Set();  // items removed with Undo still possible; hidden even if a sync brings them back
+const mine = () => (ROLE === "member" || NAMES().length < 2 && !PEOPLE.length || me === "*" ? items : items.filter(x => ownerOf(x) === me)).filter(x => !goneSoon.has(x.id));
 const inReview = x => x.status === "review" || x.status === "changes";
 const newWho = () => PEOPLE.length ? (me === "*" || !PEOPLE.includes(me) ? PEOPLE[0] : me) : undefined;
 let A = {city: "", metro: "", cl: ""};
@@ -1248,7 +1249,7 @@ $("statusBtns").addEventListener("click", async e => {
   cur = {...cur, status: s, [s + "At"]: Date.now()}; await save(cur);
   if (s === "gone") { toast("Gone. Nice."); closeEditor(); return; }
   openEditor(cur);
-  if (s === "pending") { setTimeout(() => meetAsk(cur), 50); const L = Object.keys(cur.posted || {}); toast(L.length > 1 ? `Marked buyer coming. Mark it pending on ${L.map(k => SITES[k]?.short || SITES[k]?.name).join(" and ")} too, and copy the Pending reply for other buyers.` : "Marked buyer coming. Copy the Pending reply for other buyers."); }
+  if (s === "pending") { const L = Object.keys(cur.posted || {}); toast(L.length > 1 ? `Marked buyer coming. Mark it pending on ${L.map(k => SITES[k]?.short || SITES[k]?.name).join(" and ")} too, and copy the Pending reply for other buyers.` : "Marked buyer coming. Copy the Pending reply for other buyers."); }
 });
 function closeEditor(){ cur = null; $("editor").hidden = true; document.body.style.overflow = ""; render(); }
 function ask(html, yes){
@@ -1366,7 +1367,7 @@ function renderPick(){
   const it = cur, show = it.status === "pending" || (it.status === "free" && it.pick); $("pickBox").hidden = !show; if (!show) return;
   const k = it.pick || {}; $("pkName").value = k.name || ""; $("pkAt").value = k.at || "";
   $("pkSpot").innerHTML = `<option value="home">${bigItem(it) ? "Porch or garage pickup (my address)" : "My pickup address"}</option><option value="public">A public spot</option>`;
-  $("pkSpot").value = k.spot || "home"; $("pkPublic").value = k.place || ""; $("pkPublic").hidden = (k.spot || "home") !== "public";
+  $("pkSpot").value = k.spot || "home"; renderMeet(it); $("pkPublic").value = k.place || ""; $("pkPublic").hidden = (k.spot || "home") !== "public";
   $("pkAfter").hidden = !k.ok; $("pkConfirm").textContent = k.ok ? "Confirmed ✓" : "Buyer confirmed"; $("pkConfirm").disabled = !!k.ok;
   $("pkWhy").textContent = k.ok ? `Confirmed${k.at ? " for " + fmtWhen(k.at) : ""}. Now send the address.` : (k.spot || "home") === "home" && !HOME ? "Add your pickup address in Setup. It's only shared after the buyer confirms." : "Your address is only shared after the buyer confirms a time.";
   if (k.ok && k.at) { const d = new Date(k.at), e = new Date(d.getTime() + 30 * 60000), z = x => x.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -1958,10 +1959,10 @@ $("dupBar").addEventListener("click", async e => {
     const notes = [...new Set([...(keep.notes || []), ...(extra.notes || [])])], merged = {...keep, notes, codes: [...(keep.codes || []), ...(extra.codes || []).filter(c => !(keep.codes || []).some(d => d.value === c.value))]};
     await save(merged);
   }
-  items = items.filter(x => x.id !== extra.id); render();
+  goneSoon.add(extra.id); render();
   undoable(t.dataset.dup === "merge" ? `Merged into "${keep.title.slice(0, 30)}".` : `Deleted the extra "${extra.title.slice(0, 30)}".`,
-    async () => { if (!items.some(x => x.id === extra.id)) items.push(extra); if (copied.length) { photoMem[keep.id] = (photoMem[keep.id] || []).filter(p => !copied.includes(p.id)); for (const id of copied) await delPhoto(id); await save(snapshot.find(x => x.id === keep.id) || keep); } render(); },
-    async () => { items.push(extra); await remove(extra.id); });
+    async () => { goneSoon.delete(extra.id); if (!items.some(x => x.id === extra.id)) items.push(extra); if (copied.length) { photoMem[keep.id] = (photoMem[keep.id] || []).filter(p => !copied.includes(p.id)); for (const id of copied) await delPhoto(id); await save(snapshot.find(x => x.id === keep.id) || keep); } render(); },
+    async () => { await remove(extra.id); goneSoon.delete(extra.id); });
 });
 // Near-identical photos inside one item: a tiny 9x8 brightness fingerprint per photo; matching ones are offered for removal, keeping the sharpest.
 var phHash = {};
@@ -2033,15 +2034,16 @@ function renderSpots(){
 $("spotAdd").onclick = () => { const v = $("spotIn").value.trim().replace(/[<>]/g, ""); if (!v) { toast("Type the place name and address first."); return; } const L = mySpots(); if (L.length >= 3) return; localStorage.setItem("liq-spots", JSON.stringify([...L, v])); $("spotIn").value = ""; renderSpots(); toast("Spot saved. It shows when a buyer is coming."); };
 $("spotList").addEventListener("click", e => { const b = e.target.closest("[data-rmspot]"); if (!b) return; const L = mySpots(); L.splice(+b.dataset.rmspot, 1); localStorage.setItem("liq-spots", JSON.stringify(L)); renderSpots(); });
 renderSpots();
-// When an item goes Pending: where are you meeting?
-function meetAsk(it){
+// When an item goes Pending: where are you meeting? Shown at the top of the pickup box until a spot is picked.
+function renderMeet(it){
+  const el = $("meetBox"); if (!el) return; const k = it.pick || {};
+  if (k.chosen || it.status !== "pending") { el.innerHTML = ""; return; }
   const L = mySpots(), big = bigItem(it);
-  ask(`<h2 style="margin-top:0">Where are you meeting?</h2><p class="why">${big ? "Big items are easiest as porch or garage pickup. Have it out front, keep the door to the house closed, and have someone home with you." : "For small items, a busy public spot is safest. Your home address stays private."}</p>
+  el.innerHTML = `<b>Where are you meeting?</b><p class="why" style="margin:2px 0 6px">${big ? "Big items are easiest as porch or garage pickup. Have it out front, keep the door to the house closed, and have someone home with you." : "For small items, a busy public spot is safest. Your home address stays private."}</p>
     <div class="chips" id="meetRows">${L.map((x, i) => `<button class="small${i === 0 && !big ? " yel" : ""}" data-meet="${i}">★ ${esc(x.slice(0, 40))}</button>`).join("")}<button class="small${big ? " yel" : ""}" data-meet="home">${big ? "Porch or garage pickup" : "My pickup address"}</button><button class="small" data-meet="other">Somewhere else</button></div>
-    ${L.length ? "" : `<p class="note">Tip: save up to 3 safe spots in Setup so they're one tap next time.</p>`}<div class="chips"><button id="mNo">Later</button></div>`, null);
-  $("meetRows").onclick = async e => { const b = e.target.closest("[data-meet]"); if (!b) return; const v = b.dataset.meet;
-    const x = items.find(y => y.id === it.id) || it, pick = {...(x.pick || {}), ...(v === "home" ? {spot: "home"} : v === "other" ? {spot: "public", place: ""} : {spot: "public", place: L[+v]})};
-    const nx = {...x, pick}; await save(nx); if (cur?.id === nx.id) { cur = nx; openEditor(cur); } $("modal").hidden = true;
-    toast(v === "other" ? "Type the meeting spot in the pickup box." : v === "home" ? "Pickup at your address. It's only sent after the buyer confirms a time." : `Meeting at ${L[+v].slice(0, 40)}.`); };
+    ${L.length ? "" : `<p class="note">Tip: save up to 3 safe spots in Setup so they're one tap next time.</p>`}`;
 }
+$("meetBox").addEventListener("click", async e => { const b = e.target.closest("[data-meet]"); if (!b || !cur) return; const v = b.dataset.meet, L = mySpots();
+  savePick({chosen: true, ...(v === "home" ? {spot: "home"} : v === "other" ? {spot: "public", place: ""} : {spot: "public", place: L[+v]})});
+  toast(v === "other" ? "Type the meeting spot below." : v === "home" ? "Pickup at your address. It's only sent after the buyer confirms a time." : `Meeting at ${L[+v].slice(0, 40)}.`); });
 }

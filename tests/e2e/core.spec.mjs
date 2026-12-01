@@ -319,7 +319,7 @@ test("add more photos to an item later, then refresh the listing with them", asy
   expect(errs).toEqual([]);
 });
 
-test("several items in one photo: list each, keep as a bundle, or both", async ({ page }) => {
+test("several items in one photo: split some, pair some, keep the lot", async ({ page }) => {
   const errs = watchErrors(page);
   await owner(page, "multi");
   await go(page, "vShoot"); await shoot(page, ["p5.jpg"]);
@@ -328,34 +328,29 @@ test("several items in one photo: list each, keep as a bundle, or both", async (
   await expect(page.locator("#editor")).toBeVisible({timeout: 20_000});
   await expect(page.locator("#multiBox")).toContainText("2 separate items");
   await page.click('#multiBox [data-split="both"]');
-  await expect(page.locator("#toast")).toContainText("2 separate items added", {timeout: 20_000});
+  await expect(page.locator("#toast")).toContainText("2 listings added", {timeout: 20_000});
   await expect(page.locator("#multiBox")).toBeHidden();
   await closeEditor(page);
   await expect(page.locator("#list .item")).toHaveCount(3);
   await expect(page.locator("#list")).toContainText("EHX Big Muff pedal");
-  await expect(page.locator("#list")).toContainText("Expression pedal");
-  // manual split from the editor, "each" removes the original
-  await page.locator("#list .item", {hasText: "Expression pedal"}).click();
-  await page.click("#splitBtn");
-  await page.fill("#splitList", "Pedal body\nTreadle cover");
-  await page.click("#mYes");
-  await expect(page.locator("#toast")).toContainText("2 separate items added", {timeout: 20_000});
-  await expect(page.locator("#list .item")).toHaveCount(4);
-  await expect(page.locator("#list")).not.toContainText("Expression pedal");
   expect(errs).toEqual([]);
 });
 
-test("split a stack of DVDs: AI fills in the titles, each becomes its own item", async ({ page }) => {
+test("split a stack of DVDs: AI gathers the titles first, checkboxes pair some, the rest go solo", async ({ page }) => {
   const errs = watchErrors(page);
   await owner(page, "dvds");
   await writeOne(page, ["p3.jpg"], false);
-  await page.click("#splitBtn2");
-  await page.click("#splitFind");
-  await expect(page.locator("#splitList")).toHaveValue("The Matrix (DVD)\nInception (DVD)\nUp (DVD)");
+  await page.click("#splitBtn2");                     // no typing: the AI reads the titles right away
+  await expect(page.locator("#splitRows .srow")).toHaveCount(3);
   await expect(page.locator("#splitNote")).toContainText("Found 3");
+  await expect(page.locator("#splitRows input[type=text]").nth(1)).toHaveValue("Inception (DVD)");
+  await page.locator("#splitRows .sb").nth(1).check(); await page.locator("#splitRows .sb").nth(2).check();
+  await expect(page.locator("#mYes")).toHaveText("Split: 1 on their own + 1 bundle of 2");
   await page.click("#mYes");
-  await expect(page.locator("#toast")).toContainText("3 separate items added", {timeout: 20_000});
-  await expect(page.locator("#list .item")).toHaveCount(3);
-  await expect(page.locator("#list")).toContainText("Inception (DVD)");
+  await expect(page.locator("#toast")).toContainText("2 listings added", {timeout: 20_000});
+  await expect(page.locator("#list .item")).toHaveCount(2);     // the original is replaced
+  await expect(page.locator("#list")).toContainText("The Matrix (DVD)");
+  const docs = (await state()).docs.filter(d => d.path === "items").map(d => d.data);
+  expect(docs.some(d => (d.notes || []).some(n => /Bundle: Inception \(DVD\), Up \(DVD\)/.test(n)))).toBe(true);
   expect(errs).toEqual([]);
 });

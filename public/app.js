@@ -807,47 +807,70 @@ function renderMulti(){
   const m = cur.multi || [], show = m.length > 1 && !cur.multiDone && ["inv", "draft", "keep", "review", "changes"].includes(cur.status);
   b.hidden = !show; if (!show) return;
   b.innerHTML = `<b>These photos show ${m.length} separate items:</b> ${esc(m.map(x => x.label).join(", "))}. How do you want to sell them?
-    <div class="chips" style="margin-top:8px"><button class="go small" data-split="each" style="width:auto">List each separately</button><button class="small" data-split="bundle">Keep as one bundle</button><button class="small" data-split="both">Both: bundle and each</button></div>`;
+    <div class="chips" style="margin-top:8px"><button class="go small" data-split="each" style="width:auto">Choose: split or pair…</button><button class="small" data-split="bundle">Keep as one bundle</button><button class="small" data-split="both">Both: bundle and each</button></div>`;
 }
 function splitAsk(){
-  const labels = (cur.multi || []).map(x => x.label).join("\n");
-  ask(`<h2 style="margin-top:0">Split into separate items</h2><p class="why">One item per line. The AI writes a listing for each, using the same photos.</p><button class="small yel" id="splitFind" style="margin-bottom:8px">Let AI list the items in the photos</button><textarea id="splitList" style="min-height:140px" placeholder="e.g.\nThe Matrix (DVD)\nInception (DVD)">${esc(labels)}</textarea><p class="note" id="splitNote" style="margin:4px 0 0">Up to 20 items. Each takes about 10 to 40 seconds to write.</p>
-    <label class="chk" style="margin-top:8px"><input type="checkbox" id="splitKeep"> Also keep this one as a bundle of all of them</label><div class="chips"><button id="mNo">Cancel</button><button class="go" id="mYes" style="width:auto">Split</button></div>`,
-    () => {}, );
-  $("splitFind").onclick = async () => {
-    if (!sample) { aiOff(); return; }
-    const b = $("splitFind"); b.disabled = true; b.textContent = "Looking at the photos…";
+  const it = cur, start = (it.multi || []).map(x => x.label);
+  ask(`<h2 style="margin-top:0">Split into separate items</h2>
+    <p class="why" id="splitNote">Looking at the photos…</p>
+    <div id="splitRows" class="srows"></div>
+    <div class="chips" style="margin:6px 0"><button class="small" id="splitAdd">+ Add a line</button><button class="small" id="splitFind">Look at the photos again</button></div>
+    <p class="note" style="margin:0">Unticked items get their own listing. Tick <b>Bundle</b> on 2 or more to sell those together as one lot.</p>
+    <label class="chk" style="margin-top:8px"><input type="checkbox" id="splitKeep"> Also keep the original as one lot of everything</label>
+    <div class="chips"><button id="mNo">Cancel</button><button class="go" id="mYes" style="width:auto">Split</button></div>`, () => {});
+  const rowH = (label = "", bundle = false) => `<div class="srow"><input type="text" value="${esc(label)}" aria-label="Item name" placeholder="Item name"><label class="chk"><input type="checkbox" class="sb"${bundle ? " checked" : ""}> Bundle</label><button class="small" data-rm aria-label="Remove this line">✕</button></div>`;
+  const rows = $("splitRows"), setRows = L => { rows.innerHTML = L.map(l => rowH(l)).join(""); upd(); };
+  const upd = () => { const n = rows.querySelectorAll(".srow").length, b = rows.querySelectorAll(".sb:checked").length; $("mYes").textContent = !n ? "Split" : b >= 2 ? `Split: ${n - b} on their own + 1 bundle of ${b}` : `Split into ${n} listings`; };
+  rows.addEventListener("click", e => { if (e.target.closest("[data-rm]")) { e.target.closest(".srow").remove(); upd(); } });
+  rows.addEventListener("change", upd);
+  $("splitAdd").onclick = () => { rows.insertAdjacentHTML("beforeend", rowH()); rows.lastElementChild.querySelector("input").focus(); upd(); };
+  const find = async () => {
+    if (!sample) { $("splitNote").textContent = "AI is off. Add the items yourself."; if (!rows.children.length) $("splitAdd").click(); return; }
+    const b = $("splitFind"); b.disabled = true; $("splitNote").textContent = "Looking at the photos…";
     try {
-      const ph = photosOf(cur), r = await sample.json(`List every separate item for sale visible in these photos (for example each DVD, game, book or tool), one entry per physical item. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'"}]}. Up to 20 items.`, {images: imgLimit ? ph.slice(0, imgMax).map(p => p.blob) : undefined, cache: false});
+      const ph = photosOf(it), r = await sample.json(`List every separate item for sale visible in these photos (for example each DVD, game, book, pedal or tool), one entry per physical item. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'"}]}. Up to 20 items.`, {images: imgLimit ? ph.slice(0, imgMax).map(p => p.blob) : undefined, cache: false});
       const L = (r?.items || []).map(x => String(x?.label || "").trim()).filter(Boolean).slice(0, 20);
-      if (L.length) { $("splitList").value = L.join("\n"); $("splitNote").textContent = `Found ${L.length}. Fix any names, delete lines you don't want, then tap Split.`; }
-      else $("splitNote").textContent = "Couldn't pick out separate items. Type them, one per line.";
-    } catch (e) { $("splitNote").textContent = errMsg(e) || "Couldn't check the photos. Type the items instead."; }
-    b.disabled = false; b.textContent = "Let AI list the items in the photos";
+      if (!$("splitRows")) return;
+      if (L.length) { setRows(L); $("splitNote").textContent = `Found ${L.length}. Fix any names, untick or remove what you don't want, tick Bundle to pair items.`; }
+      else { $("splitNote").textContent = "Couldn't pick out separate items. Add them below."; if (!rows.children.length) $("splitAdd").click(); }
+    } catch (e) { if ($("splitNote")) $("splitNote").textContent = errMsg(e) || "Couldn't check the photos. Add the items below."; }
+    if ($("splitFind")) b.disabled = false;
   };
-  $("mYes").onclick = () => { const L = $("splitList").value.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 20), keep = $("splitKeep").checked; $("modal").hidden = true; if (L.length < 2) { toast("Put at least 2 items, one per line."); return; } splitItem(cur, L.map(label => ({label})), keep ? "both" : "each"); };
+  $("splitFind").onclick = find;
+  if (start.length > 1) { setRows(start); $("splitNote").textContent = `The AI spotted ${start.length} items. Fix names, tick Bundle to pair items.`; } else find();
+  $("mYes").onclick = () => {
+    const R = [...rows.querySelectorAll(".srow")].map(r => ({label: r.querySelector("input[type=text]").value.trim(), bundle: r.querySelector(".sb").checked})).filter(x => x.label).slice(0, 20);
+    let own = R.filter(x => !x.bundle), bun = R.filter(x => x.bundle);
+    if (bun.length === 1) { own = [...own, ...bun]; bun = []; }
+    if (own.length + (bun.length ? 1 : 0) < 2 && !$("splitKeep").checked) { toast("Split needs at least 2 listings. Add a line or tick Bundle on fewer items."); return; }
+    const keep = $("splitKeep").checked; $("modal").hidden = true;
+    splitItem(it, own, keep ? "both" : "each", bun);
+  };
 }
-async function splitItem(it, list, mode){
+async function splitItem(it, list, mode, bundle = []){
   if (!sample) { aiOff(); return; }
-  const src = photosOf(it), made = [];
-  for (const [i, x] of list.entries()) {
-    busy(`Writing item ${i + 1} of ${list.length}: ${x.label}…`, {pct: (i + .3) / list.length * 100});
+  const src = photosOf(it), made = [], jobs = [...list.map(x => ({x})), ...(bundle.length > 1 ? [{bundle}] : [])];
+  for (const [i, job] of jobs.entries()) {
+    const name = job.bundle ? `bundle of ${job.bundle.length}` : job.x.label;
+    busy(`Writing listing ${i + 1} of ${jobs.length}: ${name}…`, {pct: (i + .3) / jobs.length * 100});
     try {
-      const notes = [`SEVERAL ITEMS ARE IN THESE PHOTOS. Write the listing ONLY for this one: "${x.label}". Ignore the other items completely, and set "items_in_photos" to [].`, (it.notes || []).length ? `ITEM NOTES (facts, may cover several items): ${it.notes.join(", ")}` : "", condTxt(it.cond !== "Good" ? it.cond : ""), SHIPTXT[it.ship] || ""].filter(Boolean).join("\n");
+      const focus = job.bundle ? `SEVERAL ITEMS ARE IN THESE PHOTOS. Write ONE listing that sells ONLY these together as a single lot: ${job.bundle.map(b => `"${b.label}"`).join(", ")}. List each one in the description. Ignore any other items in the photos, and set "items_in_photos" to [].`
+        : `SEVERAL ITEMS ARE IN THESE PHOTOS. Write the listing ONLY for this one: "${job.x.label}". Ignore the other items completely, and set "items_in_photos" to [].`;
+      const notes = [focus, (it.notes || []).length ? `ITEM NOTES (facts, may cover several items): ${it.notes.join(", ")}` : "", condTxt(it.cond !== "Good" ? it.cond : ""), SHIPTXT[it.ship] || ""].filter(Boolean).join("\n");
       const f = await draft(imgLimit ? src.slice(0, imgMax).map(p => p.blob) : [], notes);
-      const n = {id: newId(), who: it.who || newWho(), status: "inv", posted: {}, created: Date.now(), thumb: it.thumb, notes: [], ...f, multi: [], splitFrom: it.id};
+      const n = {id: newId(), who: it.who || newWho(), status: "inv", posted: {}, created: Date.now(), thumb: it.thumb, notes: job.bundle ? ["Bundle: " + job.bundle.map(b => b.label).join(", ")] : [], ...f, multi: [], splitFrom: it.id};
       n.ship = f.shippable ? "ship" : "local"; fixSite(n); n.ins = {...(n.ins || {}), room: it.ins?.room || ""};
       photoMem[n.id] = [];
       for (const p of src) { const c = {...p, id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), itemId: n.id, aid: null}; await putPhoto(c); photoMem[n.id].push(withUrl(c)); }
       await save(n); made.push(n);
-    } catch (e) { toast(errMsg(e) || `Couldn't write ${x.label}.`); if (STOP.includes(e?.code)) break; }
+    } catch (e) { toast(errMsg(e) || `Couldn't write ${name}.`); if (STOP.includes(e?.code)) break; }
   }
   busy();
   if (!made.length) return;
   if (mode === "each") { closeEditor(); await remove(it.id); }
-  else { const b = {...it, multiDone: true, notes: [...new Set([...(it.notes || []), "Bundle of " + made.length + " items"])]}; await save(b); if (cur?.id === it.id) { cur = b; renderMulti(); } }
+  else { const b = {...it, multiDone: true, notes: [...new Set([...(it.notes || []), "Lot of everything"])]}; await save(b); if (cur?.id === it.id) { cur = b; renderMulti(); } }
   cloudSync?.();
-  setTab("inv"); toast(`${made.length} separate items added to Undecided${mode === "both" ? ", and the bundle is kept" : ""}.`);
+  setTab("inv"); toast(`${made.length} listing${made.length === 1 ? "" : "s"} added to Undecided${mode === "both" ? ", and the original lot is kept" : ""}.`);
 }
 async function addItemPhotos(e){
   const files = [...e.target.files].slice(0, 20); e.target.value = "";
@@ -868,7 +891,8 @@ async function addItemPhotos(e){
 $("addPh").addEventListener("change", addItemPhotos);
 $("multiBox").addEventListener("click", async e => { const b = e.target.closest("[data-split]"); if (!b || !cur) return; flush();
   if (b.dataset.split === "bundle") { cur = {...cur, multiDone: true}; await save(cur); renderMulti(); toast("Kept as one bundle."); return; }
-  splitItem(cur, cur.multi, b.dataset.split); });
+  if (b.dataset.split === "both") { splitItem(cur, cur.multi, "both"); return; }
+  splitAsk(); });
 $("splitBtn").onclick = () => { flush(); splitAsk(); };
 $("addCam").addEventListener("change", addItemPhotos);
 $("edPics").addEventListener("click", async e => {

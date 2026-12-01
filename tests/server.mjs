@@ -138,7 +138,7 @@ function fakeAi(p, n){
   if (/Split this US mailing address/.test(p)) return {name: "Pat Buyer", a1: "12 Elm St", a2: "", city: "Austin", st: "TX", zip: "78701"};
   const bundle = /BUNDLE/.test(p), local = /LOCAL PICKUP ONLY/.test(p), dead = /ITEM NOTES[^\n]*(doesn't power on|no power)/i.test(p);
   const box = /ORIGINAL BOX: INCLUDED/.test(p), bump = box ? 40 : 0, boxLine = box ? " Comes in the original box." : "";
-  const only = (p.match(/ONLY for this one: "([^"]+)"/) || [])[1], two = !only && /ITEM NOTES[^\n]*two pedals/i.test(p);
+  const only = (p.match(/ONLY for this one: "([^"]+)"/) || [])[1] || (/ONLY these together as a single lot/.test(p) ? "DVD lot" : ""), two = !only && /ITEM NOTES[^\n]*two pedals/i.test(p);
   const title = only ? only : bundle ? "Lot of office supplies" : dead ? "HP LaserJet Pro M404 Printer - For Parts, No Power" : "Fender Blues Junior Tube Guitar Amp";
   const site = local ? "facebook" : dead ? "ebay" : "reverb";
   const rank = local ? [{site: "facebook", price: 300, days: 3, why: "Fast local sale"}, {site: "craigslist", price: 290, days: 6, why: "Backup"}]

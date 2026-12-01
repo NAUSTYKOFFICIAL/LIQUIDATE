@@ -277,7 +277,6 @@ input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;co
     <label class="btn" id="libBtn"><input id="file" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0">From library</label>
     <button class="go" id="reviewBtn" style="min-height:48px;font-size:16px" disabled>Review</button>
   </div>
-  <div class="busy" id="busy" hidden><div class="dot"></div><div style="flex:1;min-width:0"><div id="busyTxt">Working…</div><div class="bbar" id="busyBar" hidden><i></i></div></div><button class="small" id="busyStop" hidden>Stop</button></div>
   <p class="note" id="aiNote" hidden></p>
 
   <section id="review" hidden>
@@ -355,6 +354,7 @@ input[type=email],input[type=password]{width:100%;font:inherit;font-size:16px;co
 </section>
 </main>
 
+<div class="busy" id="busy" hidden><div class="dot"></div><div style="flex:1;min-width:0"><div id="busyTxt">Working…</div><div class="bbar" id="busyBar" hidden><i></i></div></div><button class="small" id="busyStop" hidden>Stop</button></div>
 <nav class="nav" aria-label="Main menu">
   <button data-v="vShoot" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Shoot<span class="badge" id="bShoot" hidden></span></button>
   <button data-v="vPile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Inventory<span class="badge" id="bPile" hidden></span></button>

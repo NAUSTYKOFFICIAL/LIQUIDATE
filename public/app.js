@@ -818,7 +818,7 @@ function splitAsk(){
     <p class="note" style="margin:0">Unticked items get their own listing. Tick <b>Bundle</b> on 2 or more to sell those together as one lot.</p>
     <label class="chk" style="margin-top:8px"><input type="checkbox" id="splitKeep"> Also keep the original as one lot of everything</label>
     <div class="chips"><button id="mNo">Cancel</button><button class="go" id="mYes" style="width:auto">Split</button></div>`, () => {});
-  const rowH = (label = "", bundle = false) => `<div class="srow"><input type="text" value="${esc(label)}" aria-label="Item name" placeholder="Item name"><label class="chk"><input type="checkbox" class="sb"${bundle ? " checked" : ""}> Bundle</label><button class="small" data-rm aria-label="Remove this line">✕</button></div>`;
+  const rowH = (x = "", bundle = false) => { const label = typeof x === "string" ? x : x.label, loc = typeof x === "object" && x.box ? ` data-loc="${esc(JSON.stringify({photo: x.photo, box: x.box}))}"` : ""; return `<div class="srow"${loc}><input type="text" value="${esc(label)}" aria-label="Item name" placeholder="Item name"><label class="chk"><input type="checkbox" class="sb"${bundle ? " checked" : ""}> Bundle</label><button class="small" data-rm aria-label="Remove this line">✕</button></div>`; };
   const rows = $("splitRows"), setRows = L => { rows.innerHTML = L.map(l => rowH(l)).join(""); upd(); };
   const upd = () => { const n = rows.querySelectorAll(".srow").length, b = rows.querySelectorAll(".sb:checked").length; $("mYes").textContent = !n ? "Split" : b >= 2 ? `Split: ${n - b} on their own + 1 bundle of ${b}` : `Split into ${n} listings`; };
   rows.addEventListener("click", e => { if (e.target.closest("[data-rm]")) { e.target.closest(".srow").remove(); upd(); } });
@@ -832,25 +832,41 @@ function splitAsk(){
     try {
       const ph = photosOf(it);
       if (!ph.length) throw {code: "no_photos", message: "This item's photos aren't on this phone yet."};
-      const r = await Promise.race([new Promise((_, rej) => setTimeout(() => rej({code: "timeout"}), 80000)), sample.json(`List every separate item for sale visible in these photos (for example each DVD, game, book, pedal or tool), one entry per physical item. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'"}]}. Up to 20 items.`, {images: imgLimit ? ph.slice(0, imgMax).map(p => p.blob) : undefined, cache: false})]);
+      const r = await Promise.race([new Promise((_, rej) => setTimeout(() => rej({code: "timeout"}), 80000)), sample.json(`List every separate item for sale visible in these photos (for example each DVD, game, book, pedal or tool), one entry per physical item. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Photos are numbered 1 to ${Math.min(ph.length, imgMax)} in the order attached. For each item also give where it is, so it can be cropped: "photo" (which photo shows it best) and "box" [ymin, xmin, ymax, xmax] scaled 0 to 1000 around just that item. Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'","photo":1,"box":[0,0,1000,1000]}]}. Up to 20 items.`, {images: imgLimit ? ph.slice(0, imgMax).map(p => p.blob) : undefined, cache: false})]);
       clearInterval(tk);
-      const L = (r?.items || []).map(x => String(x?.label || "").trim()).filter(Boolean).slice(0, 20);
+      const items2 = (r?.items || []).map(x => ({label: String(x?.label || "").trim(), photo: Math.max(1, Number(x?.photo) || 1), box: Array.isArray(x?.box) && x.box.length === 4 && x.box.every(n => Number.isFinite(Number(n))) ? x.box.map(Number) : null})).filter(x => x.label).slice(0, 20);
+      const L = items2.map(x => x.label);
       if (!$("splitRows")) return;
-      if (L.length) { setRows(L); $("splitNote").textContent = `Found ${L.length}. Fix any names, untick or remove what you don't want, tick Bundle to pair items.`; }
+      if (L.length) { setRows(items2); $("splitNote").textContent = `Found ${L.length}. Fix any names, untick or remove what you don't want, tick Bundle to pair items.`; }
       else { $("splitNote").textContent = "Couldn't pick out separate items. Add them below."; if (!rows.children.length) $("splitAdd").click(); }
     } catch (e) { clearInterval(tk); reportErr(e?.message || e?.code || e); if ($("splitNote")) $("splitNote").textContent = (e?.code === "timeout" ? "The AI took too long. Tap Look at the photos again, or add the items below." : e?.code === "no_photos" ? e.message + " Open Setup and tap Back up photos now on the phone that took them, or add the items below." : (errMsg(e) || "Couldn't check the photos.") + " You can add the items below."); if ($("splitRows") && !$("splitRows").children.length) $("splitAdd").click(); }
     if ($("splitFind")) b.disabled = false;
   };
   $("splitFind").onclick = find;
-  if (start.length > 1) { setRows(start); $("splitNote").textContent = `The AI spotted ${start.length} items. Fix names, tick Bundle to pair items.`; } else find();
+  if (start.length > 1) setRows(start);
+  find();   // always look again, to get where each item sits in the photo for cropping
   $("mYes").onclick = () => {
-    const R = [...rows.querySelectorAll(".srow")].map(r => ({label: r.querySelector("input[type=text]").value.trim(), bundle: r.querySelector(".sb").checked})).filter(x => x.label).slice(0, 20);
+    const R = [...rows.querySelectorAll(".srow")].map(r => { let loc = null; try { loc = r.dataset.loc ? JSON.parse(r.dataset.loc) : null; } catch {} return {label: r.querySelector("input[type=text]").value.trim(), bundle: r.querySelector(".sb").checked, ...(loc || {})}; }).filter(x => x.label).slice(0, 20);
     let own = R.filter(x => !x.bundle), bun = R.filter(x => x.bundle);
     if (bun.length === 1) { own = [...own, ...bun]; bun = []; }
     if (own.length + (bun.length ? 1 : 0) < 2 && !$("splitKeep").checked) { toast("Split needs at least 2 listings. Add a line or tick Bundle on fewer items."); return; }
     const keep = $("splitKeep").checked; $("modal").hidden = true;
     splitItem(it, own, keep ? "both" : "each", bun);
   };
+}
+async function cropPhoto(p, box){
+  const {im, u} = await loadImg(p.blob); URL.revokeObjectURL(u);
+  const W = im.naturalWidth, H = im.naturalHeight;
+  let [y0, x0, y1, x1] = box.map(n => Math.max(0, Math.min(1000, n)) / 1000);
+  if (y1 <= y0 || x1 <= x0) return null;
+  const padY = (y1 - y0) * .08, padX = (x1 - x0) * .08;
+  y0 = Math.max(0, y0 - padY); x0 = Math.max(0, x0 - padX); y1 = Math.min(1, y1 + padY); x1 = Math.min(1, x1 + padX);
+  const sw = Math.round((x1 - x0) * W), sh = Math.round((y1 - y0) * H); if (sw < 40 || sh < 40) return null;
+  const c = document.createElement("canvas"); c.width = sw; c.height = sh; c.getContext("2d").drawImage(im, Math.round(x0 * W), Math.round(y0 * H), sw, sh, 0, 0, sw, sh);
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .88));
+  const t = document.createElement("canvas"), sc = Math.min(1, 220 / Math.max(sw, sh)); t.width = Math.round(sw * sc); t.height = Math.round(sh * sc); t.getContext("2d").drawImage(c, 0, 0, t.width, t.height);
+  const sm = document.createElement("canvas"), s2 = Math.min(1, 640 / Math.max(sw, sh)); sm.width = Math.round(sw * s2); sm.height = Math.round(sh * s2); sm.getContext("2d").drawImage(c, 0, 0, sm.width, sm.height);
+  return {id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n: 0, t: Date.now(), blob, small: await new Promise(r => sm.toBlob(r, "image/jpeg", .7)), thumb: t.toDataURL("image/jpeg", .6), crop: true};
 }
 async function splitItem(it, list, mode, bundle = []){
   if (!sample) { aiOff(); return; }
@@ -861,12 +877,16 @@ async function splitItem(it, list, mode, bundle = []){
     try {
       const focus = job.bundle ? `SEVERAL ITEMS ARE IN THESE PHOTOS. Write ONE listing that sells ONLY these together as a single lot: ${job.bundle.map(b => `"${b.label}"`).join(", ")}. List each one in the description. Ignore any other items in the photos, and set "items_in_photos" to [].`
         : `SEVERAL ITEMS ARE IN THESE PHOTOS. Write the listing ONLY for this one: "${job.x.label}". Ignore the other items completely, and set "items_in_photos" to [].`;
-      const notes = [focus, (it.notes || []).length ? `ITEM NOTES (facts, may cover several items): ${it.notes.join(", ")}` : "", condTxt(it.cond !== "Good" ? it.cond : ""), SHIPTXT[it.ship] || ""].filter(Boolean).join("\n");
-      const f = await draft(imgLimit ? src.slice(0, imgMax).map(p => p.blob) : [], notes);
-      const n = {id: newId(), who: it.who || newWho(), status: "inv", posted: {}, created: Date.now(), thumb: it.thumb, notes: job.bundle ? ["Bundle: " + job.bundle.map(b => b.label).join(", ")] : [], ...f, multi: [], splitFrom: it.id};
+      let crop = null;
+      if (job.x?.box && src[(job.x.photo || 1) - 1]) { try { crop = await cropPhoto(src[(job.x.photo || 1) - 1], job.x.box); } catch {} }
+      const price = `PRICE THIS ITEM ON ITS OWN: research recent sold prices for this exact item (its own make, model or title, and condition). Do NOT divide a price for the whole group.${crop ? " The FIRST photo is a close crop of this item; the others show the whole group." : ""}`;
+      const notes = [focus, price, (it.notes || []).length ? `ITEM NOTES (facts, may cover several items): ${it.notes.join(", ")}` : "", condTxt(it.cond !== "Good" ? it.cond : ""), SHIPTXT[it.ship] || ""].filter(Boolean).join("\n");
+      const use = crop ? [crop, ...src] : src;
+      const f = await draft(imgLimit ? use.slice(0, imgMax).map(p => p.blob) : [], notes);
+      const n = {id: newId(), who: it.who || newWho(), status: "inv", posted: {}, created: Date.now(), thumb: crop ? crop.thumb : it.thumb, notes: job.bundle ? ["Bundle: " + job.bundle.map(b => b.label).join(", ")] : [], ...f, multi: [], splitFrom: it.id};
       n.ship = f.shippable ? "ship" : "local"; fixSite(n); n.ins = {...(n.ins || {}), room: it.ins?.room || ""};
       photoMem[n.id] = [];
-      for (const p of src) { const c = {...p, id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), itemId: n.id, aid: null}; await putPhoto(c); photoMem[n.id].push(withUrl(c)); }
+      for (const p of use) { const c = {...p, id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), itemId: n.id, aid: null}; await putPhoto(c); photoMem[n.id].push(withUrl(c)); }
       await save(n); made.push(n);
     } catch (e) { reportErr(`Split ${name}: ${e?.code || ""} ${e?.message || e}`); toast(errMsg(e) || `Couldn't write ${name}.`); if (STOP.includes(e?.code)) break; }
   }

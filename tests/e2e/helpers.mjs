@@ -8,7 +8,7 @@ export const email = tag => `${tag}-${Date.now().toString(36)}-${n++}@example.co
 export function watchErrors(page){
   const errs = []; skipWiz(page);
   page.on("pageerror", e => errs.push(e.message));
-  page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|net::ERR/.test(m.text())) errs.push(m.text()); });
+  page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|net::ERR/.test(m.text())) errs.push(m.text()); if (m.type() === "warning" && /^LiquiDate error/.test(m.text())) errs.push(m.text()); });
   page.on("dialog", d => d.accept());
   return errs;
 }

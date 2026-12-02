@@ -13,7 +13,7 @@ export function watchErrors(page){
   return errs;
 }
 // Most tests skip the first-run wizard; the wizard test turns it back on.
-export function skipWiz(page){ if (page._wizSkip) return; page._wizSkip = true; return page.addInitScript(() => { if (!window.__wizOn) try { localStorage.setItem("liq-wiz", "1"); } catch {} }); }
+export function skipWiz(page){ if (page._wizSkip) return; page._wizSkip = true; return page.addInitScript(() => { if (!window.__wizOn) try { localStorage.setItem("liq-wiz", "1"); } catch {} if (!window.__simple) try { localStorage.setItem("liq-expand", "1"); } catch {} }); }
 export async function signUp(page, addr, pw = "password123"){
   await skipWiz(page); await page.goto("/");
   await page.click("#gUp");

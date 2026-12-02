@@ -143,6 +143,7 @@ button[disabled]{opacity:.5}
 .fbk{margin-left:auto;min-height:36px;font-size:13px;padding:0 10px}
 html.easy{font-size:19px}html.easy body{font-size:19px}html.easy button,html.easy a.btn,html.easy label.btn{min-height:56px;font-size:18px}html.easy .small{font-size:17px;min-height:50px}html.easy .nav button{font-size:14px;min-height:64px}html.easy .gshot{font-size:30px}html.easy .ghint{font-size:17px}
 #earn table{width:100%;border-collapse:collapse;font-size:14px}#earn td,#earn th{padding:4px;border-bottom:1px solid #3a414b;text-align:left}#earn .num{text-align:right}
+details.fold{margin:0 0 8px;border:1px solid var(--line);background:var(--panel)}details.fold>summary{padding:14px 14px;cursor:pointer;list-style:none;display:flex;gap:8px;align-items:center;justify-content:space-between;min-height:48px}details.fold>summary::after{content:"▾";color:var(--blue);font-size:18px}details.fold[open]>summary::after{content:"▴"}details.fold>summary::-webkit-details-marker{display:none}details.fold>*:not(summary){margin-left:8px;margin-right:8px}details.fold[open]{padding-bottom:6px}
 .undobar{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:70;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;background:#262b33;border:1px solid var(--blue);box-shadow:0 8px 24px rgba(0,0,0,.5)}.undobar[hidden]{display:none}
 .sws{display:grid;gap:6px;margin-top:8px}.sw{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;background:#15191e;border:1px solid #3a414b}.sw span{display:flex;flex-direction:column}.sw small{color:var(--mute)}
 .sw input{appearance:none;-webkit-appearance:none;width:48px;height:28px;border-radius:14px;background:#3a414b;position:relative;flex:none;cursor:pointer;transition:background .2s}.sw input::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--chrome);transition:left .2s}.sw input:checked{background:var(--blue)}.sw input:checked::after{left:23px}
@@ -340,13 +341,15 @@ a{color:#7cc0ff}
       <button class="small" id="skipShot">Skip this shot</button>
       <button class="yel" id="nextItem">Done with item ›</button>
     </div>
+    <div class="notebar" style="flex-basis:100%"><input type="text" id="shotNote" placeholder="Note for this item. Tap the mic to talk." aria-label="Note for this item"><button class="small mic" id="micBtn" aria-label="Talk a note" hidden>🎤</button></div>
+  </div>
+  <details class="fold" id="fShoot" style="margin-top:8px"><summary><b>More options</b> <span class="why">room sweep, box, room, size</span></summary>
     <label class="chk" style="flex-basis:100%"><input type="checkbox" id="sweepOn"> <b>Room sweep:</b> shoot everything in a row, the AI sorts photos into items</label>
     <label class="chk" style="flex-basis:100%"><input type="checkbox" id="shotBox"> Original box included for this item</label>
     <div class="roombar" style="flex-basis:100%"><label for="shotRoom">Room</label><input type="text" id="shotRoom" list="roomList" placeholder="e.g. Garage, Office, Kids' room"></div>
-    <div class="notebar" style="flex-basis:100%"><input type="text" id="shotNote" placeholder="Note for this item. Tap the mic to talk." aria-label="Note for this item"><button class="small mic" id="micBtn" aria-label="Talk a note" hidden>🎤</button></div>
-  </div>
   <div class="refbar"><label for="refObj">For accurate box size, include in one shot per item:</label>
     <select id="refObj"><option value="">Nothing (AI guesses size)</option><option value="card">A credit card</option><option value="paper">A sheet of printer paper</option><option value="bill">A dollar bill</option><option value="can">A soda can</option><option value="phone">My phone</option></select></div>
+  </details>
   <div class="row" style="margin-top:10px">
     <label class="btn" id="libBtn"><input id="file" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0">From library</label>
     <button class="go" id="reviewBtn" style="min-height:48px;font-size:16px" disabled>Review</button>
@@ -382,7 +385,9 @@ a{color:#7cc0ff}
     <button data-f="keep" aria-pressed="false">Keeping</button>
   </div>
   <div class="invbar" id="invBar"></div>
+  <details class="fold" id="fInv" style="margin-top:6px"><summary><b>Reports and tools</b> <span class="why">earnings, taxes, tags, insurance</span></summary>
   <div class="chips" style="margin:6px 0 0"><button class="small" id="repBtn">Weekly report</button><button class="small" id="insBtn">Insurance report</button><button class="small" id="tagsBtn">Print tags</button><button class="small" id="earnBtn">Earnings and dashboard</button><button class="small" id="taxBtn">Tax summary</button><button class="small" id="garageBtn">Garage sale stickers</button><select id="roomFilter" class="small" aria-label="Filter by room" style="width:auto;min-height:40px"><option value="">All rooms</option></select></div>
+  </details>
   <datalist id="roomList"></datalist>
   <div class="nudge" id="tdBar" hidden></div>
   <div class="nudge" id="dupBar" hidden></div>
@@ -398,11 +403,37 @@ a{color:#7cc0ff}
   <button class="go" id="goShoot" style="margin:0 0 12px">Start shooting ›</button>
   <div class="card" style="margin-bottom:10px" id="acctBox"></div>
   <div class="card" style="margin-bottom:10px" id="aiBox" hidden></div>
+  <button class="small" id="wizOpen" style="margin-bottom:8px">Quick setup: my sites and AI</button>
+  <div class="card" style="margin-bottom:10px"><h3>Where you sell</h3><p class="why" style="margin-top:2px">Only the sites that are on show in Post to and in the setup steps.</p><div id="siteSw" class="sws"></div></div>
+  <details class="fold" id="fSteps"><summary><b>Selling accounts</b> <span class="why" id="foldSteps"></span></summary>
+  <div class="card"><b id="setupCount">0 of 0 done</b><div class="prog"><i id="setupBar" style="width:0"></i></div><span class="why" id="setupHint"></span></div>
+  <div class="steps" id="steps"></div>
+  <h2>Sell pages</h2>
+  <div class="qrow" id="quick"></div>
+  </details>
+  <details class="fold" id="fArea"><summary><b>Area and getting paid</b></summary>
   <div class="card" style="margin-bottom:10px"><h3>Your area</h3><p class="why" style="margin-top:2px">Used for pickup lines, local prices and nearby donation spots.</p>
     <label class="f" for="aCity">Town for pickup</label><input type="text" id="aCity" placeholder="e.g. Coppell, TX">
     <label class="f" for="aMetro">Metro area</label><input type="text" id="aMetro" placeholder="e.g. Dallas-Fort Worth">
     <label class="f" for="aCl">Craigslist area code (optional)</label><input type="text" id="aCl" placeholder="e.g. dal for Dallas. Leave blank to pick on Craigslist.">
   </div>
+  <div class="card" style="margin-bottom:10px"><h3>Get paid at pickup</h3><p class="why" style="margin-top:2px">Optional. Adds a pay QR to each item so buyers scan and pay the exact price.</p>
+    <label class="f" for="aVenmo">Venmo username</label><input type="text" id="aVenmo" placeholder="e.g. Jane-Doe-12" autocomplete="off">
+    <label class="f" for="aCash">Cash App $cashtag</label><input type="text" id="aCash" placeholder="e.g. janedoe" autocomplete="off">
+    <label class="f" for="aPp">PayPal.me name</label><input type="text" id="aPp" placeholder="e.g. janedoe" autocomplete="off">
+  </div>
+  </details>
+  <details class="fold" id="fPick"><summary><b>Pickups and safety</b></summary>
+  <div class="card" style="margin-bottom:10px"><h3>Safe meeting spots</h3><p class="why" style="margin-top:2px">Save up to 3 public places to meet buyers. Kept on this phone only. Police stations often have a marked safe exchange zone with cameras.</p>
+    <div class="chips" id="spotFind"></div>
+    <div id="spotList"></div>
+    <div style="display:flex;gap:6px;margin-top:6px"><input type="text" id="spotIn" placeholder="e.g. Police station lobby, 100 Main St" maxlength="100" style="flex:1"><button class="small yel" id="spotAdd">Save</button></div>
+  </div>
+  <div class="card" style="margin-bottom:10px"><h3>Pickup address</h3><p class="why" style="margin-top:2px">Kept on this phone only. Sent to a buyer only after they confirm a pickup time.</p>
+    <input type="text" id="homeAddr" placeholder="Street address, or leave blank" autocomplete="street-address">
+  </div>
+  </details>
+  <details class="fold" id="fData"><summary><b>Backups and data</b></summary>
   <div class="card" style="margin-bottom:10px"><h3>Backups</h3><p class="why" style="margin-top:2px">So nothing is lost if this phone is wiped, lost or swapped.</p>
     <p class="note" id="cloudNote" style="margin:6px 0">Checking photo backup…</p>
     <div class="chips"><button class="small" id="cloudGo" hidden>Back up photos now</button><button class="small" id="sheetGo">Download inventory spreadsheet</button></div>
@@ -413,22 +444,8 @@ a{color:#7cc0ff}
     <div class="chips"><button class="small yel" id="bkSave">Save a backup</button><label class="btn small" style="position:relative">Restore from a backup<input id="bkLoad" type="file" accept=".json,application/json" style="position:absolute;width:1px;height:1px;opacity:0"></label></div>
     <p class="note" id="bkNote"></p>
   </div>
-  <div class="card" style="margin-bottom:10px"><h3>Easy mode</h3><p class="why" style="margin-top:2px">Bigger text and buttons, and a Talk button on the camera screen so you can say what each item is.</p>
-    <label class="sw"><span><b>Easy mode</b><small>Big text, voice-first shooting</small></span><input type="checkbox" role="switch" id="easyOn"></label>
-  </div>
-  <div class="card" style="margin-bottom:10px"><h3>Safe meeting spots</h3><p class="why" style="margin-top:2px">Save up to 3 public places to meet buyers. Kept on this phone only. Police stations often have a marked safe exchange zone with cameras.</p>
-    <div class="chips" id="spotFind"></div>
-    <div id="spotList"></div>
-    <div style="display:flex;gap:6px;margin-top:6px"><input type="text" id="spotIn" placeholder="e.g. Police station lobby, 100 Main St" maxlength="100" style="flex:1"><button class="small yel" id="spotAdd">Save</button></div>
-  </div>
-  <div class="card" style="margin-bottom:10px"><h3>Pickup address</h3><p class="why" style="margin-top:2px">Kept on this phone only. Sent to a buyer only after they confirm a pickup time.</p>
-    <input type="text" id="homeAddr" placeholder="Street address, or leave blank" autocomplete="street-address">
-  </div>
-  <div class="card" style="margin-bottom:10px"><h3>Get paid at pickup</h3><p class="why" style="margin-top:2px">Optional. Adds a pay QR to each item so buyers scan and pay the exact price.</p>
-    <label class="f" for="aVenmo">Venmo username</label><input type="text" id="aVenmo" placeholder="e.g. Jane-Doe-12" autocomplete="off">
-    <label class="f" for="aCash">Cash App $cashtag</label><input type="text" id="aCash" placeholder="e.g. janedoe" autocomplete="off">
-    <label class="f" for="aPp">PayPal.me name</label><input type="text" id="aPp" placeholder="e.g. janedoe" autocomplete="off">
-  </div>
+  </details>
+  <details class="fold" id="fFam"><summary><b>Family and people</b></summary>
   <div class="card" style="margin-bottom:10px" id="famCard"><h3>Family</h3><p class="why" style="margin-top:2px" id="famWhy">Family makes their own account and asks to join with your code. You approve them, then approve their items before they post.</p>
     <div id="meNameWrap" hidden><label class="f" for="meName">Your name</label><input type="text" id="meName" maxlength="20" placeholder="So the owner knows whose items these are"></div>
     <div id="hhBox"></div>
@@ -437,12 +454,13 @@ a{color:#7cc0ff}
     <div class="ppl" id="ppl"></div>
     <div class="row"><input type="text" id="pName" placeholder="Add a name, e.g. Sam" maxlength="20"><button class="small" id="pAdd">Add</button></div>
   </div>
-  <button class="small" id="wizOpen" style="margin-bottom:8px">Quick setup: my sites and AI</button>
-  <div class="card" style="margin-bottom:10px"><h3>Where you sell</h3><p class="why" style="margin-top:2px">Only the sites that are on show in Post to and in the setup steps.</p><div id="siteSw" class="sws"></div></div>
-  <div class="card"><b id="setupCount">0 of 0 done</b><div class="prog"><i id="setupBar" style="width:0"></i></div><span class="why" id="setupHint"></span></div>
-  <div class="steps" id="steps"></div>
-  <h2>Sell pages</h2>
-  <div class="qrow" id="quick"></div>
+  </details>
+  <details class="fold" id="fDisp"><summary><b>Display</b></summary>
+  <div class="card" style="margin-bottom:10px"><h3>Easy mode</h3><p class="why" style="margin-top:2px">Bigger text and buttons, and a Talk button on the camera screen so you can say what each item is.</p>
+    <label class="sw"><span><b>Easy mode</b><small>Big text, voice-first shooting</small></span><input type="checkbox" role="switch" id="easyOn"></label>
+    <label class="sw"><span><b>Show all options</b><small>Open every folded section</small></span><input type="checkbox" role="switch" id="expandOn"></label>
+  </div>
+  </details>
 </section>
 </main>
 
@@ -485,13 +503,17 @@ a{color:#7cc0ff}
     <div class="edpics" id="edPics"></div>
     <div class="nudge" id="flawBox" hidden></div>
     <div class="chips" style="margin-top:8px"><label class="btn small yel" style="position:relative">Add photos<input id="addPh" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0"></label><label class="btn small" style="position:relative">Take a photo<input id="addCam" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label><button class="small" id="splitBtn">Split into separate items</button><label class="btn small" id="clipBtn" style="position:relative" hidden>🎬 Record a demo clip<input id="clipIn" type="file" accept="video/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label></div>
+    <details class="fold" id="fPhoto" style="margin-top:8px"><summary><b>Photo tools</b> <span class="why">brighten, white background</span></summary>
     <div class="chips" id="phFix" style="margin-top:12px" hidden><button class="small" id="brighten">Brighten and clean up photos</button><button class="small" id="whiteBg">White background on cover photo</button><button class="small" id="unbright" hidden>Undo cleanup</button></div>
+    </details>
     <button class="yel" id="savePh" style="width:100%;margin-top:14px" hidden></button>
     <h2>Post it</h2>
+    <details class="fold" id="fSched"><summary><b>Post later…</b> <span class="why" id="schedSum"></span></summary>
     <div class="nudge" id="schedBox"><b>Post on…</b> <span class="why" id="schedNow"></span>
       <div class="chips" id="schedChips" style="margin-top:6px"><button class="small" data-sched="tonight">Tonight 7 PM</button><button class="small" data-sched="fri">Friday evening</button><button class="small" data-sched="sat">Saturday morning</button><input type="datetime-local" id="schedAt" aria-label="Custom post time" style="max-width:220px"><button class="small" data-sched="clear" id="schedClear" hidden>Post now instead</button></div>
       <label class="f" for="availFrom" style="margin-top:6px">Available from (optional)</label><input type="date" id="availFrom">
     </div>
+    </details>
     <div class="posts" id="posts"></div>
     <div id="others" hidden></div>
 

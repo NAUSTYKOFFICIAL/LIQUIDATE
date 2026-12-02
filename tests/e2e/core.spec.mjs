@@ -872,3 +872,26 @@ test("seasonal timing, offer coach counter, repost a stale listing, garage sale 
   await expect(page.locator("#earn")).toContainText("1 items, $100");
   expect(errs).toEqual([]);
 });
+
+test("simple by default: extra options are folded away until opened", async ({ page }) => {
+  await page.addInitScript(() => { window.__simple = true; });
+  const errs = watchErrors(page);
+  await owner(page, "simple");
+  await go(page, "vShoot");
+  await expect(page.locator("#sweepOn")).toBeHidden();
+  await page.locator("#fShoot summary").click();
+  await expect(page.locator("#sweepOn")).toBeVisible();
+  await writeOne(page, ["p1.jpg", "p2.jpg"], false);
+  await expect(page.locator('#statusBtns [data-s="sell"]')).toBeVisible();
+  await expect(page.locator("#wanted")).toBeHidden();
+  await expect(page.locator("#brighten")).toBeHidden();
+  const visibleButtons = await page.locator("#editor button:visible").count();
+  await page.locator("#moreAct summary").click();
+  await expect(page.locator("#splitBtn2")).toBeVisible();
+  await closeEditor(page);
+  await go(page, "vSetup");
+  await expect(page.locator("#bkSave")).toBeHidden();
+  await expect(page.locator("#fSteps summary")).toContainText("Selling accounts");
+  expect(visibleButtons).toBeLessThan(30);
+  expect(errs).toEqual([]);
+});

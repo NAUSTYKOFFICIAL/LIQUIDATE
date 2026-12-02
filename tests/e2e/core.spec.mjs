@@ -834,3 +834,41 @@ test("room sweep: shoot without Done between items, the AI sorts them at Review;
   await expect(page.locator("#earn")).toContainText("Still to sell");
   expect(errs).toEqual([]);
 });
+
+test("seasonal timing, offer coach counter, repost a stale listing, garage sale stickers, tax summary", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "five");
+  await writeOne(page);
+  await expect(page.locator("#seasonLine")).toBeVisible();          // an amp: holiday season
+  await expect(page.locator("#seasonLine")).toContainText("holidays");
+  // offer coach
+  await page.locator("summary", {hasText: "Quick replies to buyers"}).click();
+  await page.fill("#buyerMsg", "would you take $150?"); await page.click("#chkMsg");
+  await expect(page.locator("#chkOut .coach")).toContainText("Coach: counter at");
+  await page.fill("#buyerMsg", "can you do $350?"); await page.click("#chkMsg");
+  await expect(page.locator("#chkOut .coach")).toContainText("counter at $365");
+  await expect(page.locator("#chkCounter")).toBeVisible();
+  // stale listing -> repost
+  const id = await page.evaluate(async () => { const c = liqT.cur(), t = Date.now() - 20 * 864e5; await liqT.save({...c, status: "posted", listedAt: t, posted: {facebook: t}, autoDrop: false}); return c.id; });
+  await closeEditor(page); await go(page, "vPile");
+  await page.evaluate(id => liqT.open(id), id);
+  await expect(page.locator("#repostBtn")).toBeVisible();
+  await page.click("#repostBtn");
+  await expect(page.locator("#toast")).toContainText("Fresh title");
+  expect((await state()).ai.calls.at(-1).head.length).toBeGreaterThan(0);
+  expect(await page.evaluate(id => liqT.item(id).reposts, id)).toBe(1);
+  expect(await page.evaluate(id => Object.keys(liqT.item(id).posted || {}).length, id)).toBe(0);
+  // sold one for the tax summary
+  await closeEditor(page);
+  await page.evaluate(async id => { const it = liqT.item(id); await liqT.save({...it, status: "sold", soldFor: 400, soldAt: Date.now(), ins: {...(it.ins || {}), paid: 300}}); }, id);
+  await writeOne(page); await closeEditor(page);
+  await go(page, "vPile");
+  await page.click("#garageBtn");
+  await expect(page.locator("#insReport h1")).toHaveText("Garage sale stickers");
+  await expect(page.locator("#insReport .ptag .pp").first()).toContainText("$300");   // quick-sale price
+  await page.click("#insClose");
+  await page.click("#taxBtn");
+  await expect(page.locator("#earn")).toContainText("Tax summary");
+  await expect(page.locator("#earn")).toContainText("1 items, $100");
+  expect(errs).toEqual([]);
+});

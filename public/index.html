@@ -382,7 +382,7 @@ a{color:#7cc0ff}
     <button data-f="keep" aria-pressed="false">Keeping</button>
   </div>
   <div class="invbar" id="invBar"></div>
-  <div class="chips" style="margin:6px 0 0"><button class="small" id="repBtn">Weekly report</button><button class="small" id="insBtn">Insurance report</button><button class="small" id="tagsBtn">Print tags</button><button class="small" id="earnBtn">Earnings and dashboard</button><select id="roomFilter" class="small" aria-label="Filter by room" style="width:auto;min-height:40px"><option value="">All rooms</option></select></div>
+  <div class="chips" style="margin:6px 0 0"><button class="small" id="repBtn">Weekly report</button><button class="small" id="insBtn">Insurance report</button><button class="small" id="tagsBtn">Print tags</button><button class="small" id="earnBtn">Earnings and dashboard</button><button class="small" id="taxBtn">Tax summary</button><button class="small" id="garageBtn">Garage sale stickers</button><select id="roomFilter" class="small" aria-label="Filter by room" style="width:auto;min-height:40px"><option value="">All rooms</option></select></div>
   <datalist id="roomList"></datalist>
   <div class="nudge" id="tdBar" hidden></div>
   <div class="nudge" id="dupBar" hidden></div>
@@ -465,6 +465,7 @@ a{color:#7cc0ff}
     <input type="text" id="title" maxlength="120">
     <p class="note" id="titleNote"></p>
     <div class="chips" id="codesLine" hidden></div>
+    <p class="why" id="seasonLine" hidden></p>
     <details class="hintbox" id="hintBox"><summary>AI got it wrong? Help the AI</summary>
       <p class="why" style="margin:6px 0 0">Type or say what it is and anything the photos don't show.</p>
       <div style="display:flex;gap:6px;margin-top:8px;align-items:center"><input type="text" id="hintIn" style="flex:1;margin:0" maxlength="300" placeholder="e.g. 50 slot rack cabinet, no screws incl"><button class="yel" id="hintMic" aria-label="Talk: say notes about this item" style="min-width:76px"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Talk</button></div>

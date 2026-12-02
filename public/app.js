@@ -1240,17 +1240,20 @@ async function saveTag(it){
   const u = URL.createObjectURL(blob); ask(`<h2 style="margin-top:0">Item tag</h2><img src="${u}" alt="Tag" style="width:100%;border-radius:12px"><p class="why">Long-press the tag to save or share it.</p><div class="chips"><button id="mNo">Done</button><button id="mYes" hidden></button></div>`, () => {});
 }
 function renderStatus(){
-  const s = cur.status, B = [];
+  const s = cur.status, B = [], M = [];   // B: the main actions, M: tucked under More
   if (inReview(cur)) { $("statusBtns").innerHTML = `<button class="small" id="del">Delete</button>`; return; }
-  if (!["sold","gone"].includes(s)) { if (s !== "free" && payLinks(cur).length) B.push(`<button class="small" id="payQr">Pay QR</button>`); B.push(`<button class="small" id="tagQr">Save tag</button>`); } B.push(`<button class="small" id="handoff">Open on another device</button>`); if (!["sold","gone","keep"].includes(s)) B.push(`<button class="small" id="wanted">Anyone looking?</button>`);
-  if (s === "inv" || s === "keep") { B.push(`<button class="go small" data-s="sell" style="width:auto">Sell it</button>`, `<button class="small" id="splitBtn2">Split into separate items</button>`, s === "inv" ? `<button class="small" data-s="keep">Keep it</button>` : `<button class="small" data-s="inv">Undecided</button>`, `<button class="small" data-s="free">Donate / give free</button>`, `<button class="small" id="del">Delete</button>`); $("statusBtns").innerHTML = B.join(""); return; }
-  if (s === "draft") B.push(`<button class="small" data-s="inv">Not selling yet</button>`);
+  if (s === "inv" || s === "keep") { B.push(`<button class="go small" data-s="sell" style="width:auto">Sell it</button>`, s === "inv" ? `<button class="small" data-s="keep">Keep it</button>` : `<button class="small" data-s="inv">Undecided</button>`, `<button class="small" data-s="free">Donate / give free</button>`); M.push(`<button class="small" id="splitBtn2">Split into separate items</button>`); }
   if (s === "draft" || s === "posted") B.push(`<button class="small" data-s="pending">Buyer coming</button>`);
   if (s === "pending") B.push(`<button class="small" data-s="posted">Fell through</button>`);
-  if (!["sold","gone","free"].includes(s)) B.push(`<button class="yel small" data-s="sold">Sold</button>`);
-  if (!["sold","gone","free"].includes(s)) B.push(`<button class="small" data-s="free">Give away free</button>`);
+  if (!["sold","gone","free","inv","keep"].includes(s)) B.push(`<button class="yel small" data-s="sold">Sold</button>`);
   if (s === "free") B.push(`<button class="yel small" data-s="gone">It's gone</button>`, `<button class="small" data-s="draft">Back to selling</button>`);
-  B.push(`<button class="small" id="del">Delete</button>`);
+  if (s === "draft") M.push(`<button class="small" data-s="inv">Not selling yet</button>`);
+  if (["sold"].includes(s) === false && ["inv","keep"].includes(s)) M.push(`<button class="yel small" data-s="sold">Sold</button>`);
+  if (!["sold","gone","free","inv","keep"].includes(s)) M.push(`<button class="small" data-s="free">Give away free</button>`);
+  if (!["sold","gone","keep"].includes(s)) M.push(`<button class="small" id="wanted">Anyone looking?</button>`);
+  if (!["sold","gone"].includes(s)) { if (s !== "free" && payLinks(cur).length) M.push(`<button class="small" id="payQr">Pay QR</button>`); M.push(`<button class="small" id="tagQr">Save tag</button>`); }
+  M.push(`<button class="small" id="handoff">Open on another device</button>`, `<button class="small" id="del">Delete</button>`);
+  B.push(`<details class="fold more-act" id="moreAct"${foldOpen() ? " open" : ""}><summary><b>More</b></summary><div class="chips">${M.join("")}</div></details>`);
   $("statusBtns").innerHTML = B.join("");
 }
 $("statusBtns").addEventListener("click", async e => {
@@ -1316,7 +1319,7 @@ async function enhanceBlob(blob, max){
   g.putImageData(d, 0, 0);
   return {blob: await new Promise(r => cv.toBlob(r, "image/jpeg", 0.9)), cv};
 }
-function renderPhFix(){ const ph = photosOf(cur); $("phFix").hidden = !ph.length || ["sold","gone"].includes(cur.status); $("unbright").hidden = !ph.some(p => p.orig); }
+function renderPhFix(){ const ph = photosOf(cur); $("phFix").hidden = !ph.length || ["sold","gone"].includes(cur.status); $("fPhoto").hidden = $("phFix").hidden; $("unbright").hidden = !ph.some(p => p.orig); }
 $("brighten").onclick = async () => {
   const ph = photosOf(cur); if (!ph.length) return; const b = $("brighten"); b.disabled = true;
   try {
@@ -1739,6 +1742,7 @@ function renderSetup(){
   renderSiteSw();
   const ST = allSteps(), done = ST.filter(s => setup[s.k]).length, left = ST.length - done;
   $("setupCount").textContent = left ? `${done} of ${ST.length} done` : "All set up";
+  if ($("foldSteps")) $("foldSteps").textContent = left ? `${done} of ${ST.length} done` : "All set up";
   $("setupBar").style.width = `${Math.round(done / ST.length * 100)}%`;
   const sh = startHere(); if (sh) $("setupHint").innerHTML = sh; else $("setupHint").textContent = left ? `Next: ${ST.find(s => !setup[s.k]).t}` : "You're ready to sell. Head to Shoot.";
   $("steps").innerHTML = ST.map((s, i) => `<div class="step${setup[s.k] ? " ok" : ""}"><div class="sh"><button class="check" data-ck="${s.k}" aria-label="${setup[s.k] ? "Mark not done" : "Mark done"}: ${esc(s.t)}">${setup[s.k] ? "✓" : i + 1}</button><div><h3>${esc(s.t)}</h3><p class="why" style="margin-top:2px">${esc(s.d)}</p></div></div>
@@ -2152,7 +2156,7 @@ function presetAt(k){ const d = new Date(); if (k === "tonight") { d.setHours(19
 const localDT = d => { const p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 function renderSched(){
   const it = cur, box = $("schedBox"); if (!box || !it) return;
-  box.hidden = it.status !== "draft"; $("availFrom").value = it.availFrom || "";
+  box.hidden = it.status !== "draft"; $("fSched").hidden = box.hidden; $("schedSum").textContent = it.postAt ? fmtWhen(it.postAt) : ""; $("availFrom").value = it.availFrom || "";
   $("schedAt").value = it.postAt ? localDT(new Date(it.postAt)) : "";
   $("schedClear").hidden = !it.postAt;
   $("schedNow").textContent = it.postAt ? `Scheduled for ${fmtWhen(it.postAt)}. I'll remind you then and have it ready to copy.` : "Evenings and weekend mornings get the most buyers.";
@@ -2323,4 +2327,10 @@ function showTax(year = new Date().getFullYear()){
   $("modalBody").querySelectorAll("[data-ty]").forEach(b => b.onclick = () => showTax(+b.dataset.ty));
   $("taxCsv").onclick = async () => { const csv = toCsv([["Date", "Item", "Site", "Sold for", "Est. fees", "Kept", "Paid", "Bought", "Sold above paid"], ...t.R.map(r => [day(r.when), r.x.title, r.site, r.got, r.fee, r.net, r.x.ins?.paid || "", r.x.ins?.bought || "", (Number(r.x.ins?.paid) && r.got > Number(r.x.ins.paid)) ? (r.got - Number(r.x.ins.paid)).toFixed(2) : ""])]); const res = await saveOrShare(`liquidate-tax-${year}.csv`, new Blob(["﻿" + csv], {type: "text/csv"})); if (res !== "cancel") toast("Tax summary saved."); };
 }
+/* ---------- folded sections: closed by default, "Show all options" opens them all ---------- */
+function foldOpen(){ return localStorage.getItem("liq-expand") === "1"; }
+function applyFolds(){ const on = foldOpen(); if ($("expandOn")) $("expandOn").checked = on; for (const d of document.querySelectorAll("details.fold, details.more")) if (on) d.open = true; }
+$("expandOn").onchange = () => { localStorage.setItem("liq-expand", $("expandOn").checked ? "1" : "0"); applyFolds(); if (!$("expandOn").checked) for (const d of document.querySelectorAll("details.fold")) if (d.id !== "fDisp") d.open = false; toast($("expandOn").checked ? "Every section opens by default." : "Back to the simple view."); };
+applyFolds();
+new MutationObserver(() => { if (foldOpen()) for (const d of document.querySelectorAll("details.fold:not([open]), details.more:not([open])")) d.open = true; }).observe(document.body, {childList: true, subtree: true});
 }

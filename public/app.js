@@ -70,6 +70,7 @@ function reportErr(e){ const m = String(e?.message || e?.reason?.message || e?.r
 window.addEventListener("error", e => reportErr(e.error || e.message));
 window.addEventListener("unhandledrejection", e => reportErr(e.reason));
 let items = [], filter = "inv", cur = null, photoMem = {}, sample = null, store = null, imgMax = 4, imgLimit = 0, dl = null, lastSite = null;
+let setup = {}, extras = {};   // declared early: an item opened from a link at startup reads them
 let tray = [], meta = {}, curN = 1, groups = [], bundling = false, picked = new Set();
 
 /* ---------- photo storage on this phone (IndexedDB) ---------- */
@@ -129,6 +130,7 @@ async function remove(id){
   const x = [...(Object.values(famItems).flat())].find(v => v.id === id);
   const tgt = x && ROLE === "owner" && dbRef ? dbRef.collection("fam/" + x._fam + "/items") : store;
   if (tgt) { try { await tgt.doc(id).delete(); } catch {} } else local.put(items);
+  const left = local.all(); if (left.some(x => x.id === id)) local.put(left.filter(x => x.id !== id));   // a leftover offline copy must not bring it back
 }
 items = local.all(); render();
 function mergeAll(){
@@ -597,7 +599,7 @@ async function writeAll(){
     busy(lbl(), {pct: (i + .15) / todo.length * 100, stop: () => { stopWrite = true; }}); clearInterval(window._wt); window._wt = setInterval(() => { if (!$("busy").hidden && !stopWrite) { $("busyTxt").textContent = lbl(); $("busyBar").firstChild.style.width = Math.min(98, (i + Math.min(.9, .15 + (Date.now() - t0) / 40000)) / todo.length * 100) + "%"; } }, 1000);
     try {
       const notes = [(g.codes || []).length ? `CODES READ FROM THE PHOTOS by the phone (exact, trust these over guesses): ${g.codes.map(c => `${c.kind} ${c.value}`).join("; ")}. Use a UPC or model number to identify the exact product, edition and specs, and price it from sold listings of that exact product. If a QR code is a product or manufacturer link, use what it tells you.` : "", g.cat && g.cat !== "general" ? `Category: ${SHOTCATS[g.cat]?.n}.${SHOTCATS[g.cat]?.ask ? ` For this kind of item, buyers want: ${SHOTCATS[g.cat].ask}. Mention what you can see, and put what you can't confirm in "questions".` : ""}` : "", g.label ? `Rough guess at what it is (may be wrong): ${g.label}` : "", g.note ? `ITEM NOTES (facts, override photos): ${g.note}` : "", g.box ? BOXTXT : "", condTxt(g.cond), SHIPTXT[g.ship] || "", all ? `Seller's notes for every item: ${all}` : ""].filter(Boolean).join("\n");
-      const f = await draft(imgLimit ? g.ph.slice(0, imgMax).map(p => p.blob) : [], notes);
+      const f = await draft(imgLimit ? aiPick(g.ph).map(p => p.blob) : [], notes);
       const it = {id: newId(), who: newWho(), status: "inv", posted: {}, created: Date.now(), thumb: g.ph[0]?.thumb || "", hint: all, notes: (g.note || "").split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), ...f};
       it.ship = g.ship || (f.shippable ? "ship" : "local"); fixSite(it);
       if (g.cond) it.cond = g.cond;
@@ -624,6 +626,9 @@ async function writeAll(){
 
 /* ---------- editor ---------- */
 function photosOf(it){ return photoMem[it.id] || []; }
+// Which photos the AI gets (it takes at most imgMax): the ones that must be seen, then the first shot, then the newest.
+// The newest matter: a group photo added later with Add photos sits at the end and must not be left out.
+function aiPick(ph, must = []){ const out = []; for (const p of [...must, ph[0], ...ph.slice(1).reverse()]) if (p && !out.includes(p) && out.length < imgMax) out.push(p); return out.sort((a, b) => (must.includes(b) - must.includes(a)) || (ph.indexOf(a) - ph.indexOf(b))); }
 function openEditor(it){
   cur = it; lastSite = null; const ed = $("editor"); const fresh = ed.hidden; ed.hidden = false; if (fresh) ed.scrollTop = 0; document.body.style.overflow = "hidden";
   $("edHead").textContent = {inv: "Undecided", keep: "Keeping", review: ROLE === "member" ? "Waiting for OK" : "Review", changes: "Sent back", sold: "Sold", posted: "Listed", pending: "Buyer coming", free: "Free pile", gone: "Given away"}[it.status] || "Ready to post";
@@ -715,7 +720,7 @@ $("hintGo").onclick = async () => {
   cur = {...cur, hints: h, ...(local ? {ship: "local"} : {}), ...(parts ? {cond: "For parts / not working"} : sealed ? {cond: "New, sealed", box: true} : {})}; await save(cur);
   busy("Fixing the listing with your hints…"); $("hintGo").disabled = true;
   try {
-    const ph = photosOf(cur), pick = ph.length > imgMax ? [ph[0], ...ph.slice(-(imgMax - 1))] : ph;
+    const ph = photosOf(cur), pick = aiPick(ph);
     const extra = [`SELLER HINTS (typed or spoken by the seller; spoken notes can be loose, so pull out the facts: what it is, what\'s included or missing, flaws, whether it works, delivery. The seller is correcting you. These are facts and override the photos and your earlier guess. Re-identify the item from them, then rebuild the title, every description, the category, condition, price tiers and best sites to match): ${h}`,
       SHIPTXT[cur.ship] || "", condTxt(cur.cond), (cur.notes || []).filter(Boolean).length ? `ITEM NOTES:\n- ${cur.notes.filter(Boolean).join("\n- ")}` : "", boxTxt(cur.box)].filter(Boolean).join("\n");
     const f = await draft(imgLimit ? pick.map(p => p.blob) : [], extra, `Earlier guess (may be wrong): ${cur.title}`);
@@ -733,7 +738,7 @@ $("rewrite").onclick = async () => {
       notes.length ? `ITEM NOTES (facts, override photos):\n- ${notes.join("\n- ")}` : "",
       cur.sold ? `RECENT SOLD LISTINGS pasted by the seller:\n${cur.sold.slice(0, 6000)}` : "",
       boxTxt(cur.box), cur.bundleOf ? "This is a BUNDLE (one lot) of several items." : ""].filter(Boolean).join("\n");
-    const pick = ph.length > imgMax ? [ph[0], ...ph.slice(-(imgMax - 1))] : ph;  // first shot plus the newest ones
+    const pick = aiPick(ph);  // first shot plus the newest ones
     const f = await draft(imgLimit ? pick.map(p => p.blob) : [], extra, `Title: ${cur.title}\nCondition: ${cur.cond}${cur.cond === "New, sealed" ? " (factory sealed, price as new)" : ""}\nPrice they set: ${cur.price} (replace it if the notes or sold listings say otherwise)\nDescription: ${cur.desc}`);
     cur = {...cur, ...f}; fixSite(cur); await save(cur); openEditor(cur);
   } catch (e) { toast(errMsg(e) || "Something went wrong. Tap to try again."); }
@@ -826,16 +831,15 @@ Object.keys(LF).forEach(id => $(id).addEventListener("change", () => {
 }));
 $("payer").addEventListener("change", () => { if (!cur) return; flush(); cur = {...cur, payer: $("payer").value}; save(cur); renderLogi(); });
 async function sizeLogi(extra){
-  if (!sample || !cur) { toast("AI isn't available in this view."); return; } flush(); const b = $("logiAI"); b.disabled = true; b.textContent = "Estimating…"; busyLogi = true;
+  if (!sample || !cur) { toast("AI isn't available in this view."); return; } flush(); const b = $("logiAI"); b.disabled = true; b.textContent = "Estimating…";
   try {
     const imgs = [...(extra ? [extra] : []), ...photosOf(cur).map(p => p.small).filter(Boolean)].slice(0, Math.min(imgMax || 4, 4));
     const dims = (cur.logi?.dims || "").trim();
     const r = await sample.json(`Estimate shipping and pickup logistics for this used item being sold from ${A.city || "the US"}.\nItem: ${cur.title}\nCategory: ${cur.cat || ""}\nDetails: ${(cur.desc || "").slice(0, 600)}\nNotes: ${(cur.notes || []).join(", ")}\n${cur.box ? "The ORIGINAL retail box is included: if it's sturdy, ship the item in it inside a slightly larger outer box (about 1-2 inches bigger each side), and count its weight.\n" : ""}${dims ? `MEASURED item size (trust this over the photos): ${dims} inches.\n` : imgs.length && refTxt() ? refTxt() + "\n" : imgs.length ? "Judge the size from the photos. Use any known object for scale: credit card 3.4x2.1 in, letter paper 8.5x11 in, soda can 4.8 in tall, standard door 80 in tall, outlet cover 4.5 in tall. If there's no reference, use typical sizes for this exact model.\n" : ""}Pick a box about 2 inches bigger than the item on every side (more if fragile), and estimate the packed weight. Price a typical label for about 1,000 miles with the cheapest sensible service.\nReply with only JSON: {"dims":"item LxWxH inches","lb":packed weight in pounds,"box":"LxWxH inches","carrier":"cheapest sensible way to ship, e.g. USPS Ground Advantage, UPS Ground, eBay label, Freight","ship_cost":typical label cost in USD to ship about 1000 miles,"pack":"short packing note","fragile":true/false,"freight":true/false,"vehicle":"Car|SUV|Truck or van","people":1 or 2,"pickup_note":"short note"}`, {images: imgs.length ? imgs : undefined, cache: false});
     const L = parseLogi(r); if (L) { if (dims) L.dims = dims; cur = {...cur, logi: L}; await save(cur); renderLogi(); renderPosts(); toast(dims ? "Box and shipping figured from your measurement." : "Size and shipping estimated from the photos. A tape measure and scale make it exact."); }
   } catch { toast("Couldn't estimate right now. Fill it in by hand."); }
-  busyLogi = false; b.disabled = false; b.textContent = "Estimate size and shipping with AI";
+  b.disabled = false; b.textContent = "Estimate size and shipping with AI";
 }
-let busyLogi = false;
 $("logiAI").onclick = () => sizeLogi();
 function syncRef(){ $("refObj").value = REF; $("refHint").textContent = `Put ${REF && REFS[REF] ? REFS[REF].replace(/ \(.*\)/, "") : "a credit card or a sheet of printer paper"} right next to the item, at the same distance from the camera, and shoot from the front.`; }
 $("refObj").addEventListener("change", () => { REF = $("refObj").value; try { localStorage.setItem("liq-ref", REF); } catch {} syncRef(); toast(REF ? `Got it. I'll use the ${REFS[REF].replace(/^an? |^a 12 oz | \(.*\)/g, "")} for scale.` : "OK, no size reference."); });
@@ -959,11 +963,11 @@ function splitAsk(){
     const t0 = Date.now(), tick = () => { const n = $("splitNote"); if (!n) return clearInterval(tk); const sec = Math.round((Date.now() - t0) / 1000); n.innerHTML = `<span class="dot" style="display:inline-block;vertical-align:middle;margin-right:8px"></span>Looking at the photos… ${sec}s${sec > 15 ? " (can take up to a minute)" : ""}`; };
     const tk = setInterval(tick, 1000); tick();
     try {
-      const ph = photosOf(it);
+      const all = photosOf(it), ph = aiPick(all);
       if (!ph.length) throw {code: "no_photos", message: "This item's photos aren't on this phone yet."};
-      const r = await Promise.race([new Promise((_, rej) => setTimeout(() => rej({code: "timeout"}), 80000)), sample.json(`List every separate item for sale visible in these photos (for example each DVD, game, book, pedal or tool), one entry per physical item. Count carefully: two similar pedals side by side are TWO items, even if they look alike. Accessories that belong to an item (power supply, AC adapter, cables, case, remote) are NOT separate items; leave them out. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Photos are numbered 1 to ${Math.min(ph.length, imgMax)} in the order attached. For each item also give where it is, so it can be cropped: "photo" (which photo shows it best) and "box" [ymin, xmin, ymax, xmax] scaled 0 to 1000 around just that item. Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'","photo":1,"box":[0,0,1000,1000]}]}. Up to 20 items.`, {images: imgLimit ? ph.slice(0, imgMax).map(p => p.blob) : undefined, cache: false})]);
+      const r = await Promise.race([new Promise((_, rej) => setTimeout(() => rej({code: "timeout"}), 80000)), sample.json(`List every separate item for sale visible in these photos (for example each DVD, game, book, pedal or tool), one entry per physical item. Count carefully: two similar pedals side by side are TWO items, even if they look alike. Accessories that belong to an item (power supply, AC adapter, cables, case, remote) are NOT separate items; leave them out. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Photos are numbered 1 to ${Math.min(ph.length, imgMax)} in the order attached. For each item also give where it is, so it can be cropped: "photo" (which photo shows it best) and "box" [ymin, xmin, ymax, xmax] scaled 0 to 1000 around just that item. Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'","photo":1,"box":[0,0,1000,1000]}]}. Up to 20 items.`, {images: imgLimit ? ph.map(p => p.blob) : undefined, cache: false})]);
       clearInterval(tk);
-      const items2 = (r?.items || []).map(x => ({label: String(x?.label || "").trim(), photo: Math.max(1, Number(x?.photo) || 1), box: Array.isArray(x?.box) && x.box.length === 4 && x.box.every(n => Number.isFinite(Number(n))) ? x.box.map(Number) : null})).filter(x => x.label).slice(0, 20);
+      const items2 = (r?.items || []).map(x => ({label: String(x?.label || "").trim(), photo: all.indexOf(ph[Math.min(ph.length, Math.max(1, Number(x?.photo) || 1)) - 1]) + 1 || 1, box: Array.isArray(x?.box) && x.box.length === 4 && x.box.every(n => Number.isFinite(Number(n))) ? x.box.map(Number) : null})).filter(x => x.label).slice(0, 20);
       const L = items2.map(x => x.label);
       if (!$("splitRows")) return;
       if (L.length) { setRows(items2); $("splitNote").textContent = `Found ${L.length}. Fix any names, untick or remove what you don't want, tick Bundle to pair items.`; }
@@ -1010,16 +1014,16 @@ async function splitItem(it, list, mode, bundle = []){
       if (job.x?.box && src[(job.x.photo || 1) - 1]) { try { crop = await cropPhoto(src[(job.x.photo || 1) - 1], job.x.box); } catch {} }
       const price = `PRICE THIS ITEM ON ITS OWN: research recent sold prices for this exact item (its own make, model or title, and condition). Do NOT divide a price for the whole group.${crop ? " The FIRST photo is a close crop of this item; the others show the whole group." : ""}`;
       const notes = [focus, price, (it.notes || []).length ? `ITEM NOTES (facts, may cover several items): ${it.notes.join(", ")}` : "", condTxt(it.cond !== "Good" ? it.cond : ""), SHIPTXT[it.ship] || ""].filter(Boolean).join("\n");
-      const use = crop ? [crop, ...src] : src;
+      const shows = job.x?.photo ? src[job.x.photo - 1] : null, use = crop ? [crop, ...aiPick(src, shows ? [shows] : []).slice(0, imgMax - 1)] : aiPick(src, shows ? [shows] : []);
       let f = null;
       for (let t = 0; t < 3 && !f; t++) {   // busy or slow AI: wait and try again instead of dropping the item
-        try { f = await draft(imgLimit ? use.slice(0, imgMax).map(p => p.blob) : [], notes); }
+        try { f = await draft(imgLimit ? use.map(p => p.blob) : [], notes); }
         catch (e) { if (t < 2 && ["rate_limited", "timeout", "upstream_error", "invalid_json"].includes(e?.code)) { busy(`The AI is busy. Trying ${name} again in a moment…`, {pct: (i + .5) / jobs.length * 100}); await new Promise(r => setTimeout(r, e?.code === "rate_limited" ? 20000 : 3000)); } else throw e; }
       }
       const n = {id: newId(), who: it.who || newWho(), status: "inv", posted: {}, created: Date.now(), thumb: crop ? crop.thumb : it.thumb, notes: job.bundle ? ["Bundle: " + job.bundle.map(b => b.label).join(", ")] : [], ...f, multi: [], splitFrom: it.id};
       n.ship = f.shippable ? "ship" : "local"; fixSite(n); n.ins = {...(n.ins || {}), room: it.ins?.room || ""};
       photoMem[n.id] = [];
-      for (const p of use) { const c = {...p, id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), itemId: n.id, aid: null}; await putPhoto(c); photoMem[n.id].push(withUrl(c)); }
+      for (const p of crop ? [crop, ...src] : src) { const c = {...p, id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), itemId: n.id, aid: null}; await putPhoto(c); photoMem[n.id].push(withUrl(c)); }
       await save(n); made.push(n); job.done = true;
     } catch (e) { reportErr(`Split ${name}: ${e?.code || ""} ${e?.message || e}`); toast(errMsg(e) || `Couldn't write ${name}.`); if (STOP.includes(e?.code)) break; }
   }
@@ -1330,7 +1334,7 @@ $("brighten").onclick = async () => {
       if (!p.orig) { p.orig = p.blob; p.origSmall = p.small; p.origThumb = p.thumb; }
       p.blob = big.blob; p.small = sm.blob; p.thumb = tc.toDataURL("image/jpeg", 0.7); p.aid = null;
       if (p.url) { try { URL.revokeObjectURL(p.url); } catch {} p.url = URL.createObjectURL(p.blob); }
-      await putPhotoX(p);
+      await putPhoto(p);
     }
     cur = {...cur, thumb: ph[0].thumb}; await save(cur); openEditor(cur); toast("Photos brightened. Undo if you liked them better before.");
   } catch { toast("Couldn't clean up these photos."); }
@@ -1338,10 +1342,9 @@ $("brighten").onclick = async () => {
 };
 $("unbright").onclick = async () => {
   const ph = photosOf(cur);
-  for (const p of ph) if (p.orig) { p.blob = p.orig; p.small = p.origSmall || p.small; p.thumb = p.origThumb || p.thumb; delete p.orig; delete p.origSmall; delete p.origThumb; p.aid = null; if (p.url) { try { URL.revokeObjectURL(p.url); } catch {} p.url = URL.createObjectURL(p.blob); } await putPhotoX(p); }
+  for (const p of ph) if (p.orig) { p.blob = p.orig; p.small = p.origSmall || p.small; p.thumb = p.origThumb || p.thumb; delete p.orig; delete p.origSmall; delete p.origThumb; p.aid = null; if (p.url) { try { URL.revokeObjectURL(p.url); } catch {} p.url = URL.createObjectURL(p.blob); } await putPhoto(p); }
   cur = {...cur, thumb: ph[0]?.thumb || cur.thumb}; await save(cur); openEditor(cur); toast("Back to the original photos.");
 };
-const putPhotoX = p => putPhoto(p);
 // White background for the cover photo: flood-fills the plain backdrop from the edges and turns it white.
 // Works best when the item was shot on a plain sheet, wall or floor that contrasts with it.
 async function whiteBg(blob, max){
@@ -1377,7 +1380,7 @@ $("whiteBg").onclick = async () => {
       if (!p.orig) { p.orig = p.blob; p.origSmall = p.small; p.origThumb = p.thumb; }
       p.blob = big.blob; p.small = (sm || big).blob; p.thumb = tc.toDataURL("image/jpeg", 0.7); p.aid = null;
       if (p.url) { try { URL.revokeObjectURL(p.url); } catch {} p.url = URL.createObjectURL(p.blob); }
-      await putPhotoX(p); cur = {...cur, thumb: p.thumb}; await save(cur); openEditor(cur); toast("Cover photo now has a white background. Tap Undo cleanup if it cut into the item.");
+      await putPhoto(p); cur = {...cur, thumb: p.thumb}; await save(cur); openEditor(cur); toast("Cover photo now has a white background. Tap Undo cleanup if it cut into the item.");
     }
   } catch { toast("Couldn't change this photo."); }
   b.disabled = false; b.textContent = "White background on cover photo";
@@ -1663,7 +1666,6 @@ const STEPS = [
     "Meet at a police station safe-exchange spot for pricier items, and only share your address once a pickup time is set."],
     a: [["Google 2-step verification", "https://myaccount.google.com/signinoptions/two-step-verification"]]}
 ];
-let setup = {}, extras = {};
 try { extras = JSON.parse(localStorage.getItem("liq-extras") || "{}"); } catch {}
 try { setup = JSON.parse(localStorage.getItem("liq-setup") || "{}"); } catch {}
 let setupDoc = null;
@@ -2124,7 +2126,7 @@ $("fbBtn").onclick = () => {
 /* ---------- "Anyone looking?": prebuilt searches for wanted / ISO posts near you. Links only, no scraping. ---------- */
 function wantKw(it){ const I = it.ins || {}; const bm = [I.brand || it.brand, I.model || it.model].filter(Boolean).join(" ").trim(); return (bm.split(" ").length >= 2 ? bm : (it.title || "").replace(/\(.*?\)|brand new|factory sealed|w\/.*$/gi, "").split(/\s+/).filter(Boolean).slice(0, 4).join(" ")).trim(); }
 function wantedSources(it){
-  const q = encodeURIComponent(wantKw(it)), city = encodeURIComponent(A.city || ""), cl = (A.cl || "").trim().toLowerCase(), g = s2 => `https://www.google.com/search?q=${encodeURIComponent(s2)}`;
+  const q = encodeURIComponent(wantKw(it)), cl = (A.cl || "").trim().toLowerCase(), g = s2 => `https://www.google.com/search?q=${encodeURIComponent(s2)}`;
   const txt = ((it.cat || "") + " " + (it.title || "")).toLowerCase();
   const music = /music|guitar|bass|amp|pedal|synth|keyboard|drum|audio|mic|speaker|instrument|dj/.test(txt), tech = /computer|laptop|gpu|graphics|cpu|monitor|pc|phone|tablet|console|electronic|printer/.test(txt), hobby = /collect|card|coin|lego|model|vintage|camera|lens/.test(txt);
   const L = [

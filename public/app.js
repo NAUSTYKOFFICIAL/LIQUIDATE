@@ -659,7 +659,7 @@ function openEditor(it){
   const au = it.auction, ac = $("auc"); ac.hidden = !au || it.status === "free";
   if (au) ac.innerHTML = `<b>Auction pick: should beat a fixed price on eBay</b><div>${esc(au.why)}${it.ship === "local" ? " Switch Delivery to Will ship to auction it." : ""}</div>
     <dl><dt>Format</dt><dd>eBay auction, ${esc(au.days)} days</dd><dt>Start bid</dt><dd>${money(au.start)}</dd><dt>Reserve</dt><dd>${au.reserve ? money(au.reserve) : "None"}</dd><dt>End it</dt><dd>${esc(au.end)}</dd>${au.expect ? `<dt>Likely final</dt><dd>${money(au.expect)}</dd>` : ""}</dl>`;
-  renderOthers(); renderNudge(); renderNotes(); setTimeout(renderDupPh, 0); renderSched();
+  renderOthers(); renderNudge(); renderNotes(); setTimeout(renderDupPh, 0); renderSched(); renderSeason();
   $("clipBtn").hidden = !/music|guitar|bass|amp|pedal|synth|keyboard|drum|audio|speaker|instrument|dj|mixer|mic/i.test((it.cat || "") + " " + (it.title || "")) || ["sold", "gone"].includes(it.status); titleNote(); renderPosts(); renderSave(); renderMulti(); renderReplies(); renderStatus();
 }
 function titleNote(){ const n = $("title").value.length; $("titleNote").textContent = cur?.site === "ebay" ? `${n}/80 characters` : ""; }
@@ -1131,10 +1131,11 @@ function renderNudge(){
   n.hidden = !d && !posted;
   if (!d && posted) n.innerHTML = cur.dropNote ? `<b>${esc(cur.dropNote)}.</b> Change the price on each site where it's listed.` : "";
   if (posted && cur.cond === "For parts / not working" && Date.now() - (cur.listedAt || Date.now()) > 21 * DAY) { n.hidden = false; n.insertAdjacentHTML("beforeend", `<p class="why" style="margin:6px 0 0"><b>Three weeks with no takers.</b> Parts items often go faster free to a tinkerer, or recycle it for free. <button class="small" id="partsFree">Offer it free</button> <a class="btn small" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent("electronics recycling " + (A.city || "near me"))}">Recycling near me ›</a></p>`); }
+  if (posted && Date.now() - (cur.listedAt || Date.now()) > 14 * DAY) { n.hidden = false; n.insertAdjacentHTML("beforeend", `<p class="why" style="margin:6px 0 0">Listed ${Math.floor((Date.now() - cur.listedAt) / DAY)} days. A fresh listing ranks like new. <button class="small yel" id="repostBtn">Repost with a fresh title</button></p>`); }
   if (posted && Date.now() - (cur.wantedAt || cur.listedAt || Date.now()) > 7 * DAY) { n.hidden = false; n.insertAdjacentHTML("beforeend", `<p class="why" style="margin:6px 0 0">Still here after a week? <button class="small" id="wantAgain">Check for wanted posts</button></p>`); }
   if (posted) n.insertAdjacentHTML("beforeend", `<label class="why" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="autoDrop" ${cur.autoDrop === false ? "" : "checked"}> Auto-drop 15% each week it doesn't sell, down to ${cur.tiers?.quick?.price ? money(cur.tiers.quick.price) + " (quick sale)" : "the quick-sale price"}</label>`);
 }
-$("nudge").addEventListener("click", async e => { if (e.target.id === "wantAgain") wantedAsk(cur); if (e.target.id === "partsFree") { cur = {...cur, status: "free", prevShip: cur.ship}; fixSite(cur); await save(cur); openEditor(cur); toast("Moved to the free pile. Post it free for parts. Take down the paid listings."); } });
+$("nudge").addEventListener("click", async e => { if (e.target.id === "wantAgain") wantedAsk(cur); if (e.target.id === "repostBtn") repost(); if (e.target.id === "partsFree") { cur = {...cur, status: "free", prevShip: cur.ship}; fixSite(cur); await save(cur); openEditor(cur); toast("Moved to the free pile. Post it free for parts. Take down the paid listings."); } });
 $("nudge").addEventListener("change", async e => { if (e.target.id !== "autoDrop") return; cur = {...cur, autoDrop: e.target.checked}; await save(cur); toast(e.target.checked ? "Auto price drop is on for this item." : "Auto price drop is off for this item."); });
 $("nudge").addEventListener("click", async e => {
   if (e.target.id === "doDrop") {
@@ -1362,7 +1363,7 @@ async function whiteBg(blob, max){
   return {blob: await new Promise(r => cv.toBlob(r, "image/jpeg", 0.9)), cv};
 }
 // Hooks the tests use to reach code inside this block.
-window.liqT = {count: () => items.length, whiteBg, autoDrops: async () => { autoDropAt = 0; await autoDrops(); }, cur: () => cur, item: id => items.find(x => x.id === id), save: async it => { await save(it); if (cur?.id === it.id) cur = it; }};
+window.liqT = {count: () => items.length, open: id => openEditor(items.find(x => x.id === id)), whiteBg, autoDrops: async () => { autoDropAt = 0; await autoDrops(); }, cur: () => cur, item: id => items.find(x => x.id === id), save: async it => { await save(it); if (cur?.id === it.id) cur = it; }};
 $("whiteBg").onclick = async () => {
   const p = photosOf(cur)[0]; if (!p) return; const b = $("whiteBg"); b.disabled = true; b.textContent = "Making the background white…";
   try {
@@ -1429,13 +1430,18 @@ $("chkMsg").onclick = () => {
   const hits = FLAGS.filter(([re]) => re.test(t)).map(([, m]) => m);
   const nums = [...t.matchAll(/\$\s?(\d{1,6}(?:\.\d{2})?)|\b(\d{1,6})\s?(?:dollars|bucks|cash)\b|\b(?:do|take|offer|give you|pay)\s+\$?(\d{1,6})\b/gi)].map(m => Number(m[1] || m[2] || m[3])).filter(n => n > 0 && n < 1e6);
   const offer = nums.length ? Math.min(...nums) : 0, fl = floorOf(cur), p = Number(cur.price) || 0;
-  let cls = "ok", head = "Looks normal.", reply = "";
+  let cls = "ok", head = "Looks normal.", reply = "", reply2 = "";
   const scam = hits.filter(h => !/^Just/.test(h));
+  // offer coach: counter halfway between their offer and your price, never under your floor or quick-sale price
+  const q = Number(cur.tiers?.quick?.price) || 0, r5 = v => Math.round(v / 5) * 5 || Math.round(v), counter = Math.min(p, Math.max(fl, q, r5((offer + p) / 2)));
+  let coach = "";
   if (scam.length) { cls = "bad"; head = "Likely scam. Don't reply with personal info, codes or links."; reply = "Sorry, cash or in-app payment at pickup only."; }
-  else if (offer && offer < fl) { cls = "warn"; head = `Lowball: ${money(offer)} is under your floor of ${money(fl)}.`; reply = `Thanks so much for the offer! I can't go quite that low, but I could do ${money(fl)} if that works for you.`; }
-  else if (offer && offer < p) { head = `Fair offer: ${money(offer)} is at or above your floor (${money(fl)}).`; reply = `Deal at ${money(offer)}. ${cur.ship === "local" || cur.status === "free" ? "When can you pick it up?" : "Send the offer through the listing and I'll accept."}`; }
+  else if (offer && offer < fl) { cls = "warn"; head = `Lowball: ${money(offer)} is under your floor of ${money(fl)}.`; reply = `Thanks so much for the offer! I can't go quite that low, but I could do ${money(counter)} if that works for you.`; coach = `Coach: counter at ${money(counter)}${q ? ` (quick-sale price ${money(q)})` : ""}. It meets them partway without underselling.`; }
+  else if (offer && offer < p) { head = `Fair offer: ${money(offer)} is at or above your floor (${money(fl)}).`; const ask2 = r5((offer + p) / 2); coach = ask2 > offer && ask2 < p ? `Coach: take it if you want it gone, or counter at ${money(ask2)}. Buyers usually meet in the middle.${cur.tiers?.patient?.days ? ` Waiting for full price may take ~${cur.tiers.patient.days} days.` : ""}` : ""; reply = `Deal at ${money(offer)}. ${cur.ship === "local" || cur.status === "free" ? "When can you pick it up?" : "Send the offer through the listing and I'll accept."}`; if (coach) reply2 = `Thanks for the offer! Could you do ${money(ask2)}? If so, it's yours.`; }
   else if (hits.length) { cls = "warn"; head = hits[0]; reply = `Yes, it's available.${cur.ship === "local" ? " When can you pick it up?" : ""}`; }
   out.innerHTML = `<div class="scan ${cls}"><b>${esc(head)}</b>${scam.length > 1 || (scam.length && hits.length > 1) ? `<ul style="margin:6px 0 0 18px;padding:0">${hits.map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : scam.length ? `<div>${esc(scam[0])}</div>` : ""}${reply ? `<div class="chips" style="margin-top:8px"><button class="small" id="chkCopy">Copy reply</button></div>` : ""}</div>`;
+  if (coach) out.insertAdjacentHTML("beforeend", `<p class="why coach" style="margin:6px 0 0">${esc(coach)}</p><p class="note" style="margin:2px 0 0">${esc(reply2 || reply)}</p>${reply2 ? `<button class="small" id="chkCounter">Copy counteroffer</button>` : ""}`);
+  if ($("chkCounter")) $("chkCounter").onclick = async () => toast(await copy(reply2) ? "Counteroffer copied." : "Couldn't copy.");
   if (reply) $("chkCopy").onclick = async () => toast(await copy(reply) ? "Reply copied." : "Couldn't copy.");
 };
 
@@ -1505,6 +1511,8 @@ async function insuranceReport(){
   el.querySelector("#insCsv").onclick = () => $("sheetGo").click();
 }
 $("insBtn").onclick = insuranceReport;
+$("garageBtn").onclick = () => garageSale();
+$("taxBtn").onclick = () => showTax();
 $("tagsBtn").onclick = () => tagSheet(mine().filter(x => x.status === filter || (filter === "draft" && x.status === "posted")));
 $("repBtn").onclick = () => {
   const r = weekReport();
@@ -2256,4 +2264,63 @@ $("clipIn").onchange = async e => {
   cur = {...cur, clip: true}; await save(cur); openEditor(cur);
   toast(res === "cancel" ? "Clip noted. The listing now says a demo video is available." : "Clip saved. Add it to your Facebook or Reverb listing as a video, and the listing now mentions it.");
 };
+/* ---------- seasonal timing: some things sell faster and higher at certain times of year ---------- */
+var SEASON = [
+  [/desk|office chair|backpack|calculator|laptop|dorm|mini fridge|bookshelf/, [7, 8], "back-to-school (July to August)"],
+  [/guitar|amp|pedal|keyboard|synth|drum|console|game|lego|toy|camera|headphone|speaker|tablet|kids/, [10, 11], "the holidays (November to December)"],
+  [/treadmill|exercise|bike trainer|dumbbell|weights|rowing|elliptical|fitness/, [0, 1], "New Year (January to February)"],
+  [/patio|grill|lawn|mower|bike|bicycle|kayak|canoe|camping|tent|pool|garden|outdoor furniture/, [2, 3, 4], "spring (March to May)"],
+  [/snow|ski|snowboard|heater|space heater|winter coat|snowblower/, [9, 10], "fall (October to November)"],
+  [/air conditioner|ac unit|fan|cooler|paddle|swim/, [4, 5], "early summer (May to June)"]];
+function seasonFor(it){
+  const t = ((it.cat || "") + " " + (it.title || "")).toLowerCase(), m = new Date().getMonth();
+  for (const [re, months, label] of SEASON) if (re.test(t)) {
+    if (months.includes(m)) return {now: true, label};
+    const ahead = Math.min(...months.map(x => (x - m + 12) % 12));
+    return {now: false, label, months: ahead};
+  }
+  return null;
+}
+function renderSeason(){
+  const el = $("seasonLine"); if (!el || !cur) return; const s2 = ["sold", "gone", "keep"].includes(cur.status) ? null : seasonFor(cur);
+  el.hidden = !s2; if (!s2) return;
+  el.innerHTML = s2.now ? `📈 <b>Good timing:</b> this kind of item sells best around ${esc(s2.label)}. List it now at the Fair or Patient price.` : s2.months <= 3 ? `🗓 <b>Peak season is ${s2.months === 1 ? "next month" : `about ${s2.months} months away`}:</b> ${esc(s2.label)}. If you're not in a hurry, schedule it with Post on… or hold for the Patient price.` : `🗓 This kind of item sells best around ${esc(s2.label)}. If you want it gone now, use the Quick sale price.`;
+}
+/* ---------- one-tap repost: fresh title and description for a stale listing, then repost ---------- */
+async function repost(){
+  if (!sample) { aiOff(); return; }
+  flush(); busy("Writing a fresh version of the listing…");
+  try {
+    const ph = photosOf(cur), pick = ph.length > imgMax ? [ph[ph.length - 1], ...ph.slice(0, imgMax - 1)] : ph.slice().reverse();
+    const f = await draft(imgLimit ? pick.map(p => p.blob) : [], `RELIST: this listing has been up for weeks without selling. Write a FRESH title (different wording and keyword order from: "${cur.title}") and a fresh description, same facts and condition, honest as before. Lead with the newest photo. Keep the price at ${cur.price} unless the notes say otherwise.`, `Old title: ${cur.title}\\nOld description: ${(cur.desc || "").slice(0, 800)}`);
+    const reorder = ph.length > 1 ? [ph[ph.length - 1], ...ph.slice(0, -1)] : ph; photoMem[cur.id] = reorder;
+    cur = {...cur, title: f.title || cur.title, desc: f.desc || cur.desc, ebayTitle: f.ebayTitle || cur.ebayTitle, v: f.v || cur.v, price: cur.price, listedAt: Date.now(), reposts: (cur.reposts || 0) + 1, thumb: reorder[0]?.thumb || cur.thumb, posted: Object.fromEntries(Object.keys(cur.posted || {}).map(k => [k, 0]))};
+    cur.posted = {}; await save(cur); openEditor(cur);
+    toast("Fresh title and description ready, newest photo first. Delete the old listing on each site, then tap a site below to post the new one.");
+  } catch (e) { toast(errMsg(e) || "Couldn't write a fresh version. Try again."); }
+  busy();
+}
+/* ---------- garage sale mode: stickers for everything left, at quick-sale prices, with a pay QR ---------- */
+function garageSale(){
+  const left = mine().filter(x => ["inv", "draft", "posted", "free"].includes(x.status)); if (!left.length) { toast("Nothing left to sell."); return; }
+  const gp = x => x.status === "free" ? 0 : Math.max(1, Math.round((Number(x.tiers?.quick?.price) || Number(x.price) * 0.7 || 1) / (x.price >= 20 ? 5 : 1)) * (x.price >= 20 ? 5 : 1));
+  tagSheet(left.map(x => ({...x, price: gp(x)})));
+  setTimeout(() => { const h = document.querySelector("#insReport h1"); if (h) h.textContent = "Garage sale stickers"; }, 0);
+}
+/* ---------- tax summary: a year of sales against what you paid ---------- */
+function taxSummary(year){
+  const R = earnRows().filter(r => r.got && new Date(r.when).getFullYear() === year);
+  const paid = r => Number(r.x.ins?.paid) || 0, tot = f => R.reduce((a, r) => a + f(r), 0);
+  const gain = R.filter(r => paid(r) && r.got > paid(r)), noPaid = R.filter(r => !paid(r)).length;
+  return {R, year, sales: tot(r => r.got), fees: tot(r => r.fee), net: tot(r => r.net), paid: tot(paid), gain: gain.reduce((a, r) => a + (r.got - paid(r)), 0), gainN: gain.length, noPaid};
+}
+function showTax(year = new Date().getFullYear()){
+  const t = taxSummary(year), years = [...new Set(earnRows().map(r => new Date(r.when).getFullYear()))].sort((a, b) => b - a);
+  ask(`<div id="earn"><h2 style="margin-top:0">Tax summary ${year}</h2>${years.length > 1 ? `<div class="chips">${years.map(y => `<button class="small${y === year ? " yel" : ""}" data-ty="${y}">${y}</button>`).join("")}</div>` : ""}
+    <table><tr><td>Sales</td><td class="num">${t.R.length}</td></tr><tr><td>Total sold for</td><td class="num">${esc(money(t.sales) || "$0")}</td></tr><tr><td>Estimated fees</td><td class="num">${esc(money(t.fees) || "$0")}</td></tr><tr><td>What you originally paid (where entered)</td><td class="num">${esc(money(t.paid) || "$0")}</td></tr><tr><td><b>Sold for more than you paid</b></td><td class="num"><b>${t.gainN} items, ${esc(money(t.gain) || "$0")}</b></td></tr></table>
+    <p class="note">Most used personal items sell for less than you paid, which usually isn't taxable income. Items sold for more than you paid can be. ${t.noPaid ? `${t.noPaid} sale${t.noPaid === 1 ? " has" : "s have"} no "paid" amount; add it in each item's insurance details for a fuller picture. ` : ""}This is a summary for your records, not tax advice; check with a tax pro.</p>
+    <div class="chips"><button class="small yel" id="taxCsv">Download CSV</button><button id="mNo">Done</button></div></div>`, null);
+  $("modalBody").querySelectorAll("[data-ty]").forEach(b => b.onclick = () => showTax(+b.dataset.ty));
+  $("taxCsv").onclick = async () => { const csv = toCsv([["Date", "Item", "Site", "Sold for", "Est. fees", "Kept", "Paid", "Bought", "Sold above paid"], ...t.R.map(r => [day(r.when), r.x.title, r.site, r.got, r.fee, r.net, r.x.ins?.paid || "", r.x.ins?.bought || "", (Number(r.x.ins?.paid) && r.got > Number(r.x.ins.paid)) ? (r.got - Number(r.x.ins.paid)).toFixed(2) : ""])]); const res = await saveOrShare(`liquidate-tax-${year}.csv`, new Blob(["﻿" + csv], {type: "text/csv"})); if (res !== "cancel") toast("Tax summary saved."); };
+}
 }

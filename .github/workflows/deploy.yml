@@ -16,7 +16,10 @@ jobs:
       - run: node --test tests/ai.test.mjs
       - run: sudo apt-get install -y postgresql >/dev/null && bash tests/sql/run.sh
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test
+      - name: Core phone flows (shoot, split, list, sell) must pass
+        run: npx playwright test tests/e2e/flows.spec.mjs --trace off
+      - name: All other tests
+        run: npx playwright test --trace off
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: screens, path: test-results/, retention-days: 7 }

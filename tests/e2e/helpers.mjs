@@ -28,7 +28,14 @@ export async function owner(page, tag = "owner"){
   const e = email(tag); await signUp(page, e); await createHousehold(page); return e;
 }
 export async function go(page, view){ await page.click(`nav button[data-v="${view}"]`); await expect(page.locator("#" + view)).toBeVisible(); }
-export async function shoot(page, files){ for (const f of files) { await page.setInputFiles("#cam", `tests/fixtures/${f}`); await expect(page.locator("#toast")).toContainText("Saved"); } }
+// Waits for each photo to be counted, not just for a "Saved" toast (the last photo's toast can still be showing).
+export async function shoot(page, files){
+  for (const f of files) {
+    const n = await page.evaluate(() => parseInt(document.getElementById("shotCount").textContent) || 0);
+    await page.setInputFiles("#cam", `tests/fixtures/${f}`);
+    await expect(page.locator("#shotCount")).toContainText(`${n + 1} photo`);
+  }
+}
 export async function writeOne(page, files = ["p1.jpg", "p2.jpg"], sell = true){
   await go(page, "vShoot"); await shoot(page, files);
   await page.click("#reviewBtn"); await page.click("#write");

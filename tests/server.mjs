@@ -133,18 +133,30 @@ const api = {
     if (n > S.aiLimit) throw new E(429, "Daily AI limit reached", "rate_limited");
     if (S.ai.failMatch && String(b.prompt).includes(S.ai.failMatch) && S.ai.failTimes > 0) { S.ai.failTimes--; throw new E(S.ai.failCode === "timeout" ? 504 : 400, "mock failure", S.ai.failCode || "bad_request"); }
     const imgs = Array.isArray(b.images) ? b.images : [];
-    S.ai.calls.push({uid, head: String(b.prompt).slice(0, 120), n: imgs.length, bytes: imgs.reduce((a, i) => a + i.data.length, 0), types: imgs.map(i => i.type), box: /ORIGINAL BOX: INCLUDED|ORIGINAL retail box is included/.test(String(b.prompt)), sealed: /FACTORY SEALED/.test(String(b.prompt)), solo: /PRICE THIS ITEM ON ITS OWN/.test(String(b.prompt)), hints: (String(b.prompt).match(/SELLER HINTS[^\n]*/) || [""])[0], local: /LOCAL PICKUP ONLY/.test(String(b.prompt))});
+    const wide = imgs.map(i => { const d = jpegSize(i.data); return d ? d.w / d.h > 2 : false; });   // the "group photo" fixture (pedals.jpg) is the only wide one
+    S.ai.calls.push({uid, wide: wide.indexOf(true) + 1, head: String(b.prompt).slice(0, 120), n: imgs.length, bytes: imgs.reduce((a, i) => a + i.data.length, 0), types: imgs.map(i => i.type), box: /ORIGINAL BOX: INCLUDED|ORIGINAL retail box is included/.test(String(b.prompt)), sealed: /FACTORY SEALED/.test(String(b.prompt)), solo: /PRICE THIS ITEM ON ITS OWN/.test(String(b.prompt)), hints: (String(b.prompt).match(/SELLER HINTS[^\n]*/) || [""])[0], local: /LOCAL PICKUP ONLY/.test(String(b.prompt))});
     if (S.ai.mode) { const m = S.ai.mode; if (!m.endsWith("!")) S.ai.mode = ""; throw new E(m.startsWith("rate") ? 429 : 502, "mock " + m, m.replace("!", "")); }
-    return {json: fakeAi(String(b.prompt), imgs.length), model: "mock"};
+    return {json: fakeAi(String(b.prompt), imgs.length, wide.indexOf(true) + 1), model: "mock"};
   }
 };
 
-function fakeAi(p, n){
+// Width and height from a base64 JPEG's SOF marker, so the mock AI can tell which photo it was sent.
+function jpegSize(b64){
+  try { const b = Buffer.from(String(b64), "base64"); let i = 2;
+    while (i < b.length) { if (b[i] !== 0xFF) return null; const m = b[i + 1], len = b.readUInt16BE(i + 2);
+      if (m >= 0xC0 && m <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(m)) return {h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7)};
+      i += 2 + len; } } catch {}
+  return null;
+}
+function fakeAi(p, n, wide = 0){
   if (/Group the photos by physical item/.test(p)) {
     const N = Number(/These (\d+) photos/.exec(p)?.[1] || n), groups = [];
     for (let i = 1; i <= N; i += 2) groups.push({id: "new", label: `Thing ${groups.length + 1}`, photos: i + 1 <= N ? [i, i + 1] : [i]});
     return {groups};
   }
+  // Like the real AI, the two pedals are only found if the group photo was actually sent.
+  if (/List every separate item for sale visible/.test(p) && wide) return {items: [{label: "Boss DS-1 Distortion pedal", photo: wide, box: [200, 100, 850, 400]}, {label: "Blue chorus pedal", photo: wide, box: [200, 600, 850, 900]}]};
+  if (/List every separate item for sale visible/.test(p) && S.ai.scene === "pedals") return {items: [{label: "Boss DS-1 Distortion pedal", photo: 1, box: [0, 0, 1000, 1000]}]};
   if (/List every separate item for sale visible/.test(p)) return {items: [{label: "The Matrix (DVD)", photo: 1, box: [100, 50, 900, 330]}, {label: "Inception (DVD)", photo: 1, box: [100, 360, 900, 640]}, {label: "Up (DVD)"}]};
   if (/Estimate shipping and pickup logistics/.test(p)) return {dims: "14x9x16", lb: 21, box: "18x13x20", carrier: "UPS Ground", ship_cost: 34, pack: "Double box", fragile: true, freight: false, vehicle: "Car", people: 1, pickup_note: "Handle on top"};
   if (/Read this product label/.test(p)) return {brand: "Fender", model: "PR 295", serial: "B123456", upc: "", specs: "120V 60Hz 15W", title: "Fender Blues Junior PR 295 Tube Amp"};
@@ -194,7 +206,7 @@ http.createServer((req, res) => {
     // test controls
     if (route === "/_reset") { reset(); return send(200, {}); }
     if (route === "/_state") return send(200, {lastRecover: S.lastRecover, users: Object.values(S.users).map(x => ({uid: x.uid, email: x.email})), hh: S.hh, members: S.members, docs: Object.values(S.docs), files: Object.keys(S.files), ai: S.ai});
-    if (route === "/_ai") { S.ai.mode = b.mode || ""; if ("byoOnly" in b) { S.ai.byoOnly = !!b.byoOnly; S.ai.serverEmail = b.serverEmail || ""; } if (b.limit) S.aiLimit = b.limit; if ("delay" in b) S.ai.delay = b.delay; if ("failMatch" in b) { S.ai.failMatch = b.failMatch; S.ai.failCode = b.failCode; S.ai.failTimes = b.failTimes ?? 99; } return send(200, {}); }
+    if (route === "/_ai") { S.ai.mode = b.mode || ""; if ("byoOnly" in b) { S.ai.byoOnly = !!b.byoOnly; S.ai.serverEmail = b.serverEmail || ""; } if (b.limit) S.aiLimit = b.limit; if ("delay" in b) S.ai.delay = b.delay; if ("scene" in b) S.ai.scene = b.scene; if ("failMatch" in b) { S.ai.failMatch = b.failMatch; S.ai.failCode = b.failCode; S.ai.failTimes = b.failTimes ?? 99; } return send(200, {}); }
     const fn = api[route]; if (!fn) return send(404, {message: "no route"});
     const uid = S.tokens[req.headers["x-mock-token"] || ""];
     if (!route.startsWith("/auth/") && !uid) return send(401, {message: "JWT expired", code: "session_expired"});

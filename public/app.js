@@ -322,7 +322,7 @@ async function addFiles(e){
   if (bad) toast(`${bad} photo${bad === 1 ? "" : "s"} couldn't be read.`);
   else if (fromCam && badShot) { toast(`That photo looks ${badShot}. Tap Retake last to try again, or keep going.`); $("retake").classList.add("pulse"); setTimeout(() => $("retake").classList.remove("pulse"), 4000); }
   else if (fromCam && sweep()) toast(`Saved (${trayCount(n)} in this sweep). Keep shooting: 1 to 3 photos of each thing. Tap Review when the room is done.`);
-  else if (fromCam) { const g = shotGuide(); const k = (itemNums().indexOf(n) + 1) || itemNums().length; toast(g.extra ? `Saved. Item ${k} is ready. Tap Done with item for the next thing.` : `Saved. Item ${k} is ready for inventory. Tap Done with item, or add a ${g.shot[0].toLowerCase()} shot (optional).`); }
+  else if (fromCam) { const g = shotGuide(); const k = (itemNums().indexOf(n) + 1) || itemNums().length; toast(g.extra ? `Saved. Tap Done with item for the next thing.` : `Saved. Done with item, or add a ${g.shot[0].toLowerCase()} shot.`); }
   else toast(`${files.length} photo${files.length === 1 ? "" : "s"} added. Review will sort them into items.`);
 }
 // Quick photo check on a 160px copy: average brightness, and edge sharpness (variance of a Laplacian).
@@ -383,7 +383,7 @@ function shotGuide(n = curN){
   let i = 0, t = took; const marks = list.map((_, k) => skip.includes(k) ? "sk" : "");
   for (; i < list.length; i++) { if (skip.includes(i)) continue; if (t > 0) { marks[i] = "ok"; t--; } else break; }
   if (i < list.length) marks[i] = "now";
-  return {i, list, marks, extra: i >= list.length, shot: i < list.length ? list[i] : ["All set for this item", "Tap Done with item for the next thing. Back, side and size shots get asked for when you post."]};
+  return {i, list, marks, extra: i >= list.length, shot: i < list.length ? list[i] : ["All set for this item", "Tap Done with item for the next one."]};
 }
 function renderShot(){
   const nums = itemNums(), has = tray.length > 0;
@@ -392,10 +392,10 @@ function renderShot(){
   $("gItem").textContent = `Item ${(nums.indexOf(curN) + 1) || nums.length + 1}${m.cond ? " · " + condLabel(m.cond) : ""}`;
   const took = trayCount(curN);
   $("gStep").textContent = took ? "✓ Ready for inventory" : "1 photo is enough";
-  $("gShot").textContent = g.shot[0]; $("gHint").textContent = !took ? g.shot[1] : g.extra ? g.shot[1] : `Optional: ${g.shot[1] ? g.shot[1] + " " : ""}Or tap Done with item. Back and side angles can wait until you post.`;
+  $("gShot").textContent = g.shot[0]; $("gHint").textContent = !took ? g.shot[1] : g.extra ? g.shot[1] : "Optional. Or tap Done with item.";
   if (localStorage.getItem("liq-sweep") === "1") { $("gShot").textContent = "Room sweep"; $("gHint").textContent = "Shoot each thing in the room, 1 to 3 photos each. No need to tap Done between items. Tap Review when you're finished and the AI sorts them."; $("gStep").textContent = `${trayCount(curN)} photo${trayCount(curN) === 1 ? "" : "s"} in this sweep`; }
   $("gDots").innerHTML = g.marks.map(k => `<i class="${k}"></i>`).join("");
-  $("shotBig").textContent = took ? "Add another photo (optional)" : "Take photo";
+  $("shotBig").textContent = took ? "Add photo" : "Take photo";
   if ($("shotCat")) $("shotCat").value = m.cat || curCat;
   const cd = m.codes || [], q = m.q || [];
   if ($("shotCodes")) { $("shotCodes").hidden = !cd.length && !q.length; $("shotCodes").innerHTML = cd.map(c => `<span class="tg ok">${esc(c.kind)}: ${esc(c.value.slice(0, 40))}</span>`).join("") + q.map(t => `<span class="tg warn">${esc(t)}</span>`).join(""); }
@@ -406,7 +406,10 @@ function renderShot(){
   $("shotCount").textContent = `${tray.length} photo${tray.length === 1 ? "" : "s"} saved, ${nums.length} item${nums.length === 1 ? "" : "s"}`;
   $("reviewBtn").disabled = !has; syncShotNote();
   $("reviewBtn").textContent = has ? `Review ${nums.length} item${nums.length === 1 ? "" : "s"}` : "Review";
-  $("shotSub").textContent = has ? "Photos save on this phone even if you close the app. Tap Done with item between things." : "One photo per item is enough to start. Tap Done with item between things. Extra angles get asked for when you post.";
+  $("shotSub").textContent = has ? "" : "One photo per item is enough.";
+  // show the item you're on: its photos, newest first
+  const mine = tray.filter(p => p.n === curN).sort((a, b) => b.t - a.t);
+  $("curPics").innerHTML = mine.map(p => `<img alt="" src="${esc(p.thumb && String(p.thumb).startsWith("data:") ? p.thumb : p.u)}">`).join("");
 }
 $("cam").addEventListener("change", addFiles);
 let curRoom = localStorage.getItem("liq-room") || "";

@@ -324,6 +324,19 @@ button,a.btn,label.btn{background:#2f353e;border-color:#3a414b;color:var(--ink)}
 .werr{border-color:var(--alert)}
 a{color:#7cc0ff}
 .wdots i.on{background:var(--blue)}
+
+/* ===== Declutter: option lists are one row you swipe sideways; short one-line buttons; see the item you're on ===== */
+.chips,.condrow{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+.chips::-webkit-scrollbar,.condrow::-webkit-scrollbar{display:none}
+.chips>*,.condrow>*{flex:none;white-space:nowrap}
+.chips>.note{white-space:normal;flex:1 0 160px}
+.chips>input,.chips>select{width:auto}
+.condrow{margin:0 0 8px}.condrow .clab{position:sticky;left:0;z-index:1;background:var(--bg);padding-right:6px}
+.tag{min-height:150px;padding-top:24px;padding-bottom:22px}.tag span:empty{display:none}
+.shotbar{gap:8px}.shotinfo{padding:8px 10px;display:flex;align-items:center;gap:10px;min-width:0}.shottxt{min-width:0}.shottxt b{display:block;font-size:16px}.shottxt span{font-size:13px;color:var(--mute)}
+.curpics{display:flex;gap:4px;flex:none;max-width:60%;overflow-x:auto;scrollbar-width:none}.curpics:empty{display:none}.curpics img{width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:none}
+button.small,a.btn.small,label.btn.small,.row>button,.row>.btn,.post .btn,.post button,.chips button,.chips .btn{white-space:nowrap}
+.shotbtns{flex-wrap:nowrap}.shotbar .shotbtns button{min-height:52px;font-size:16px;padding:0 12px;white-space:nowrap}.shotbtns .small{flex:none}.shotbtns .yel{flex:1}
 </style>
 </head>
 <body>
@@ -353,7 +366,7 @@ a{color:#7cc0ff}
   <label class="tag" id="capture">
     <input id="cam" type="file" accept="image/*" capture="environment">
     <strong id="shotBig">Take photo</strong>
-    <span id="shotSub">Walk the pile and shoot. Tap Next item between things. Review and post later.</span>
+    <span id="shotSub"></span>
     <div class="sticker"><div>$?<small>tap</small></div></div>
   </label>
   <button class="yel" id="shotTalk" hidden style="width:100%;margin-top:8px;min-height:56px">🎤 Talk: say what this item is</button>
@@ -362,15 +375,15 @@ a{color:#7cc0ff}
     <button class="small" data-cond="New, sealed">New, sealed</button><button class="small" data-cond="New">New, open box</button><button class="small" data-cond="Like new">Like new</button><button class="small" data-cond="Good">Used, works</button><button class="small" data-cond="Fair">Wear or flaws</button><button class="small" data-cond="For parts / not working">Broken</button>
   </div>
   <div id="shotBar" class="shotbar">
-    <div class="shotinfo"><b id="shotNow">Item 1</b><span id="shotCount"></span></div>
+    <div class="shotinfo"><div class="curpics" id="curPics"></div><div class="shottxt"><b id="shotNow">Item 1</b><span id="shotCount"></span></div></div>
     <div class="shotbtns">
-      <button class="small" id="retake" disabled>↺ Retake last</button>
-      <button class="small" id="skipShot">Skip this shot</button>
+      <button class="small" id="retake" disabled aria-label="Retake last photo">↺ Retake</button>
+      <button class="small" id="skipShot">Skip</button>
       <button class="yel" id="nextItem">Done with item ›</button>
     </div>
     <div class="notebar" style="flex-basis:100%"><input type="text" id="shotNote" placeholder="Note for this item. Tap the mic to talk." aria-label="Note for this item"><button class="small mic" id="micBtn" aria-label="Talk a note" hidden>🎤</button></div>
   </div>
-  <details class="fold" id="fShoot" style="margin-top:8px"><summary><b>More options</b> <span class="why">room sweep, box, room, size</span></summary>
+  <details class="fold" id="fShoot" style="margin-top:8px"><summary><b>More options</b> <span class="why">sweep, box, size</span></summary>
     <label class="chk" style="flex-basis:100%"><input type="checkbox" id="sweepOn"> <b>Room sweep:</b> shoot everything in a row, the AI sorts photos into items</label>
     <label class="chk" style="flex-basis:100%"><input type="checkbox" id="shotBox"> Original box included for this item</label>
     <div class="roombar" style="flex-basis:100%"><label for="shotRoom">Room</label><input type="text" id="shotRoom" list="roomList" placeholder="e.g. Garage, Office, Kids' room"></div>

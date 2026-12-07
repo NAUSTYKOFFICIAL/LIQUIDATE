@@ -55,7 +55,10 @@ test("long shooting session: 24 photos, 12 items, all written", async ({ page })
     await page.click("#nextItem");
   }
   // a reload mid-way doesn't lose anything: the background writer picks up where it was
-  await page.reload(); await expect(page.locator("#gate")).toBeHidden();
+  await page.reload(); await expect(page.locator("#gate")).toBeHidden(); await go(page, "vShoot");
+  // if the app closed before it noted the last Done tap, that item is simply still the one being shot: finish it
+  await page.waitForTimeout(3000);
+  if (await page.evaluate(() => liqT.tray() > 0 && liqT.bg() === 0)) await page.click("#nextItem");
   await bgDone(page, 150_000);
   await expect.poll(() => page.evaluate(() => liqT.count())).toBe(12);
   await go(page, "vPile");

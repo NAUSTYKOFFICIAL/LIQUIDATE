@@ -1,6 +1,6 @@
 // Stress: big piles, rapid edits, a long shooting session, and the AI daily cap.
 import { test, expect } from "@playwright/test";
-import { mock, state, owner, go, shoot, closeEditor, watchErrors } from "./helpers.mjs";
+import { mock, state, owner, go, shoot, closeEditor, watchErrors, bgDone } from "./helpers.mjs";
 
 test.beforeEach(async () => { await mock("/_reset"); });
 
@@ -13,7 +13,7 @@ test("400 items load and stay smooth", async ({ page }) => {
     const t = JSON.parse(localStorage.getItem("mock-session")).token, thumb = "data:image/jpeg;base64," + "A".repeat(6000);
     const st = ["draft", "posted", "pending", "sold", "free"];
     await Promise.all(Array.from({length: 400}, (_, i) => fetch("/mock/docs/upsert", {method: "POST", headers: {"Content-Type": "application/json", "x-mock-token": t},
-      body: JSON.stringify({hh, path: "items", id: "s" + i, data: {id: "s" + i, title: `Stress item ${i}`, status: st[i % 5], price: 10 + i, soldFor: 9 + i, site: "facebook", ship: "local", posted: i % 5 === 1 ? {facebook: Date.now() - i * 864e5} : {}, listedAt: Date.now() - (i % 30) * 864e5, created: Date.now(), updated: Date.now() - i, thumb, cond: "Good", desc: "x".repeat(400), logi: {lb: 5, vehicle: "Car", people: 1}}})})));
+      body: JSON.stringify({hh, path: "items", id: "s" + i, data: {id: "s" + i, title: `Stress item ${i}`, status: st[i % 5], price: 10 + i, soldFor: 9 + i, site: "facebook", ship: "local", posted: i % 5 === 1 ? {facebook: Date.now() - i * 864e5} : {}, listedAt: Date.now() - (i % 30) * 864e5, created: Date.now(), updated: Date.now() - i, thumb, cond: "Good", autoDrop: true, desc: "x".repeat(400), logi: {lb: 5, vehicle: "Car", people: 1}}})})));
   }, hh);
   const t0 = Date.now();
   await page.reload(); await expect(page.locator("#gate")).toBeHidden();
@@ -54,11 +54,11 @@ test("long shooting session: 24 photos, 12 items, all written", async ({ page })
     await page.setInputFiles("#cam", `tests/fixtures/p${((i + 1) % 6) + 1}.jpg`); await expect(page.locator("#toast")).toContainText("add a flaws or wear shot");
     await page.click("#nextItem");
   }
-  await expect(page.locator("#shotCount")).toHaveText("24 photos saved, 12 items");
-  await page.reload(); await expect(page.locator("#gate")).toBeHidden(); await go(page, "vShoot");
-  await expect(page.locator("#shotCount")).toHaveText("24 photos saved, 12 items");
-  await page.click("#reviewBtn"); await page.click("#write");
-  await expect(page.locator("#vPile")).toBeVisible({timeout: 120_000});
+  // a reload mid-way doesn't lose anything: the background writer picks up where it was
+  await page.reload(); await expect(page.locator("#gate")).toBeHidden();
+  await bgDone(page, 150_000);
+  await expect.poll(() => page.evaluate(() => liqT.count())).toBe(12);
+  await go(page, "vPile");
   await expect(page.locator("#list .item")).toHaveCount(12);
   await expect.poll(async () => (await state()).docs.filter(d => d.path === "items").length).toBe(12);
   expect(errs).toEqual([]);
@@ -70,6 +70,7 @@ test("daily AI cap stops cleanly", async ({ page }) => {
   await go(page, "vShoot");
   await shoot(page, ["p1.jpg"]); await page.click("#nextItem");
   await shoot(page, ["p2.jpg"]);
+  await bgDone(page);
   await page.click("#reviewBtn"); await page.click("#write");
   await expect(page.locator("#toast")).toContainText("usage limit", {timeout: 15_000});
   await expect(page.locator("#shotCount")).toHaveText("1 photo saved, 1 item");

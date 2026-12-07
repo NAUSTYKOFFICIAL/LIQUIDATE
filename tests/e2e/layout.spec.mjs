@@ -32,7 +32,7 @@ test("all screens fit the phone", async ({ page }, info) => {
   await go(page, "vShoot");
   expect(await noOverflow(page)).toBe(true); await snap(page, info, "4-shoot");
   // thumb-sized controls
-  for (const sel of ["nav button", "#capture", "#reviewBtn"]) {
+  for (const sel of ["nav button", "#capture", "#reviewBtn:visible", "#nextItem"]) {
     const boxes = await page.locator(sel).evaluateAll(els => els.map(e => e.getBoundingClientRect().height));
     for (const h of boxes) expect(h).toBeGreaterThanOrEqual(44);
   }

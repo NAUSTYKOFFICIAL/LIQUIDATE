@@ -3,6 +3,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money = n => (n || n === 0) && !isNaN(n) ? "$" + Math.round(Number(n)).toLocaleString() : "";
 const DAY = 86400000;
+function AIL(){ try { return localStorage.getItem("liq-ai") || "heavy"; } catch { return "heavy"; } }
+const AILN = {none: "No AI", light: "Light", heavy: "Heavy"};
 const LIVE = false;
 const REFS = {card: "a credit card (3.37 x 2.13 in)", paper: "a sheet of letter printer paper (8.5 x 11 in)", bill: "a US dollar bill (6.14 x 2.61 in)", can: "a 12 oz soda can (4.83 in tall, 2.6 in wide)", phone: "a smartphone (about 6.3 x 3 in)"};
 let REF = ""; try { REF = localStorage.getItem("liq-ref") || ""; } catch {}
@@ -98,12 +100,12 @@ const withUrl = p => ({...p, u: URL.createObjectURL(p.blob)});
 
 (async () => {
   const [ph, m] = await Promise.all([allPhotos(), loadMeta()]);
-  if (m) { meta = m.meta || {}; curN = m.curN || 1; }
+  if (m) { meta = m.meta || {}; curN = m.curN || 1; for (const k in meta) if (meta[k]?.sorting) { delete meta[k].sorting; meta[k].lib = true; } }
   for (const p of (ph || []).sort((a,b) => a.t - b.t)) {
     if (p.itemId) (photoMem[p.itemId] ||= []).push(withUrl(p));
     else tray.push(withUrl(p));
   }
-  renderShot(); setTimeout(() => { try { writeLater(); } catch {} }, 4000);
+  renderShot(); bgPump(); setTimeout(() => { try { writeLater(); } catch {} }, 4000);
   if (cur) renderSave();
 })();
 
@@ -188,6 +190,7 @@ function mergeAll(){
     const lim = await sample.limits().catch(() => null);
     if (!lim?.images) aiOff("Photo reading isn't available here, so add notes on each item and I'll write from those.");
     else { imgLimit = lim.images.maxCount || 4; imgMax = Math.min(5, imgLimit); }
+    bgPump(); renderShot();
   } catch { aiOff(); }
 })();
 (async () => { try { dl = await claude.use("downloads"); } catch {} if (cur) renderSave(); })();
@@ -319,6 +322,7 @@ async function addFiles(e){
   busy();
   if (!fromCam) { curN = n; meta[n] ||= {}; meta[n].lib = files.length > 1; }
   saveMeta(); renderShot();
+  if (!fromCam && !bad && await importBatch(n)) return;
   if (bad) toast(`${bad} photo${bad === 1 ? "" : "s"} couldn't be read.`);
   else if (fromCam && badShot) { toast(`That photo looks ${badShot}. Tap Retake last to try again, or keep going.`); $("retake").classList.add("pulse"); setTimeout(() => $("retake").classList.remove("pulse"), 4000); }
   else if (fromCam && sweep()) toast(`Saved (${trayCount(n)} in this sweep). Keep shooting: 1 to 3 photos of each thing. Tap Review when the room is done.`);
@@ -385,7 +389,18 @@ function shotGuide(n = curN){
   if (i < list.length) marks[i] = "now";
   return {i, list, marks, extra: i >= list.length, shot: i < list.length ? list[i] : ["All set for this item", "Tap Done with item for the next one."]};
 }
+// Small chip over every tab while the AI writes in the background. Tap it to see Inventory.
+function renderChip(){
+  const n = typeof bgCount === "function" ? bgCount() + itemNums().filter(k => meta[k]?.sorting).length : 0, c = $("aiChip"); if (!c) return;
+  if (c.classList.contains("done") && !n) return; c.classList.remove("done");
+  c.hidden = !n; if (n) $("aiChipTxt").textContent = itemNums().some(k => meta[k]?.sorting) && !bgCount() ? "AI sorting photos…" : `AI writing ${n} listing${n === 1 ? "" : "s"}…`;
+  if ($("fShootWhy")) $("fShootWhy").textContent = `AI: ${AILN[AIL()]} · room sweep, box, size`;
+  for (const b of $("aiLvl")?.querySelectorAll("[data-ai]") || []) b.setAttribute("aria-pressed", String(b.dataset.ai === AIL()));
+}
+$("aiChip").onclick = () => { showView("vPile"); setTab("inv"); };
+$("aiLvl").addEventListener("click", e => { const b = e.target.closest("[data-ai]"); if (!b) return; try { localStorage.setItem("liq-ai", b.dataset.ai); } catch {} renderShot(); toast({none: "No AI: items go to inventory as is. You fill in title and price.", light: "Light AI: quick title, price and short description.", heavy: "Heavy AI: every photo, exact model, sold comps and lot value."}[b.dataset.ai]); });
 function renderShot(){
+  renderChip();
   const nums = itemNums(), has = tray.length > 0;
   const bs = $("bShoot"); bs.hidden = !has; bs.textContent = nums.length;
   const g = shotGuide(), m = meta[curN] || {};
@@ -403,9 +418,12 @@ function renderShot(){
   $("retake").disabled = !trayCount(curN); $("skipShot").disabled = g.extra;
   $("nextItem").classList.toggle("go", trayCount(curN) > 0);
   $("shotNow").textContent = trayCount(curN) ? `Item ${nums.indexOf(curN) + 1}: ${trayCount(curN)} photo${trayCount(curN) === 1 ? "" : "s"}` : `Item ${nums.length + 1}: ready`;
-  $("shotCount").textContent = `${tray.length} photo${tray.length === 1 ? "" : "s"} saved, ${nums.length} item${nums.length === 1 ? "" : "s"}`;
-  $("reviewBtn").disabled = !has; syncShotNote();
-  $("reviewBtn").textContent = has ? `Review ${nums.length} item${nums.length === 1 ? "" : "s"}` : "Review";
+  const left = leftNums(), wip = bgCount() + itemNums().filter(n => meta[n]?.sorting).length;
+  $("shotCount").textContent = `${tray.length} photo${tray.length === 1 ? "" : "s"} saved${wip ? ` · AI writing ${wip}…` : `, ${nums.length} item${nums.length === 1 ? "" : "s"}`}`;
+  // Review is only for a room sweep, no AI, or items the AI couldn't write. Otherwise Done with item does it all.
+  const failed = left.filter(n => meta[n]?.err).length;
+  $("reviewBtn").hidden = !left.length; $("reviewBtn").disabled = !left.length; $("reviewBtn").classList.toggle("go", !autoWrite() || failed > 0); syncShotNote();
+  $("reviewBtn").textContent = failed ? `Retry ${failed}` : left.length ? `Review ${left.length} item${left.length === 1 ? "" : "s"}` : "Review";
   $("shotSub").textContent = has ? "" : "One photo per item is enough.";
   // show the item you're on: its photos, newest first
   const mine = tray.filter(p => p.n === curN).sort((a, b) => b.t - a.t);
@@ -419,32 +437,36 @@ $("shotSpot").value = curSpot;
 $("shotSpot").addEventListener("change", () => { curSpot = $("shotSpot").value.trim(); try { localStorage.setItem("liq-spot", curSpot); } catch {} (meta[curN] ||= {}).spot = curSpot; saveMeta(); toast(curSpot ? `Shelf or bin set: ${curSpot}. New items get tagged with it, so you can find them when they sell.` : "Shelf or bin cleared."); });
 $("shotRoom").addEventListener("change", () => { curRoom = $("shotRoom").value.trim(); try { localStorage.setItem("liq-room", curRoom); } catch {} for (const n of itemNums()) if (n === curN) (meta[n] ||= {}).room = curRoom; saveMeta(); toast(curRoom ? `Room set: ${curRoom}. New items go here until you change it.` : "Room cleared."); });
 let dict = null, micOn = false;
+// A spoken or typed note like "doesn't power on" or "still sealed" sets the Condition, so there's nothing else to tap.
+const COND_WORDS = [[/\b(does ?n[o']?t|won'?t|will not|no) (power|turn|boot|work)|\bnot working|\bbroken|\bfor parts|\bdead\b/i, "For parts / not working"], [/\b(still |factory )?sealed\b|never opened|in (the )?shrink ?wrap/i, "New, sealed"], [/\bnew in box|\bopen(ed)? box|\bnever used/i, "New"], [/\blike new|\bmint\b|barely used/i, "Like new"], [/\bscratch|\bdent|\bcrack|\bchip(ped)?\b|\bstain|\btear|\bworn\b|\bwear\b/i, "Fair"], [/\b(works|working) (great|fine|perfectly|well)|\btested\b|\bworks\b/i, "Good"]];
+function noteCond(){ const m = meta[curN]; if (!m?.note || m.condSet) return; const hit = COND_WORDS.find(([re]) => re.test(m.note)); if (!hit || m.cond === hit[1]) return; m.cond = hit[1]; if (m.cond === "New, sealed") m.box = true; renderShot(); toast(`Condition set from your note: ${condLabel(m.cond)}.`); }
 function syncShotNote(){ $("shotBox").checked = !!meta[curN]?.box; const el = $("shotNote"); if (document.activeElement !== el) el.value = meta[curN]?.note || ""; $("shotNote").placeholder = `Note for item ${(itemNums().indexOf(curN) + 1) || itemNums().length + 1}. ${dict ? "Tap the mic to talk." : "Tap the keyboard mic to talk."}`; }
 $("shotNote").addEventListener("input", () => { (meta[curN] ||= {}).note = $("shotNote").value; clearTimeout($("shotNote")._t); $("shotNote")._t = setTimeout(saveMeta, 400); });
+$("shotNote").addEventListener("change", () => { noteCond(); saveMeta(); });
 (async () => { try { dict = await claude.use("dictation"); } catch {} if (dict) { $("micBtn").hidden = false; syncShotNote();
-  dict.onFinal(({text}) => { const m = (meta[curN] ||= {}); m.note = [m.note, String(text || "").trim()].filter(Boolean).join(" "); $("shotNote").value = m.note; saveMeta(); });
+  dict.onFinal(({text}) => { const m = (meta[curN] ||= {}); m.note = [m.note, String(text || "").trim()].filter(Boolean).join(" "); $("shotNote").value = m.note; noteCond(); saveMeta(); });
   dict.onPartial(({text}) => { $("shotNote").placeholder = String(text || "…"); });
   dict.onState(({state, reason}) => { micOn = state === "listening"; $("micBtn").classList.toggle("on", micOn); $("micBtn").textContent = micOn ? "■" : "🎤"; if (!micOn) syncShotNote(); if (reason === "not_granted") { $("micBtn").hidden = true; toast("No mic access. Use the keyboard mic instead."); } });
 } })();
 $("micBtn").onclick = () => { if (!dict) return; if (micOn) { dict.stop().catch(() => {}); return; } dict.start().catch(e => { if (e?.code === "not_granted") { $("micBtn").hidden = true; } }); };
 $("file").addEventListener("change", addFiles);
 $("shotBox").addEventListener("change", () => { (meta[curN] ||= {}).box = $("shotBox").checked; saveMeta(); toast($("shotBox").checked ? `Item ${(itemNums().indexOf(curN) + 1) || itemNums().length + 1}: original box noted.` : "Box unchecked."); });
-$("nextItem").onclick = () => { if (!trayCount(curN)) { toast("Shoot this item first."); return; } const done = (itemNums().indexOf(curN) + 1) || itemNums().length; curN = nextN(); saveMeta(); renderShot(); toast(`Item ${done} saved. Item ${itemNums().length + 1}: start with the front.`); };
+$("nextItem").onclick = () => { if (!trayCount(curN)) { toast("Shoot this item first."); return; } const was = curN, done = (itemNums().indexOf(curN) + 1) || itemNums().length; curN = nextN(); saveMeta(); const bg = queueWrite(was); renderShot(); toast(bg ? "Got it. The AI is writing that one. Shoot the next thing." : `Item ${done} saved. Item ${itemNums().length + 1}: start with the front.`); };
 $("retake").onclick = async () => { const ph = tray.filter(p => p.n === curN).sort((a, b) => a.t - b.t), last = ph[ph.length - 1]; if (!last) return; tray = tray.filter(p => p !== last); await delPhoto(last.id); saveMeta(); renderShot(); toast("Last photo removed. Take it again."); $("cam").click(); };
 $("skipShot").onclick = () => { const m = (meta[curN] ||= {}), g = shotGuide(); if (g.extra) { toast("All shots done. Tap Done with item."); return; } (m.skip ||= []).push(g.i); saveMeta(); renderShot(); };
 $("shotCat")?.addEventListener("change", () => { curCat = $("shotCat").value; try { localStorage.setItem("liq-cat", curCat); } catch {} (meta[curN] ||= {}).cat = curCat; saveMeta(); renderShot(); toast(`Shot list: ${SHOTCATS[curCat].n}. New items use it until you change it.`); });
-$("condRow").addEventListener("click", e => { const b = e.target.closest("[data-cond]"); if (!b) return; const m = (meta[curN] ||= {}); m.cond = m.cond === b.dataset.cond ? "" : b.dataset.cond; if (m.cond === "New, sealed") m.box = true; saveMeta(); renderShot(); toast(m.cond ? `Item ${(itemNums().indexOf(curN) + 1) || itemNums().length + 1}: ${condLabel(m.cond)}.${m.cond === "New, sealed" ? " Original box checked." : ""}` : "Condition cleared. The AI will judge it from the photos."); });
+$("condRow").addEventListener("click", e => { const b = e.target.closest("[data-cond]"); if (!b) return; const m = (meta[curN] ||= {}); m.cond = m.cond === b.dataset.cond ? "" : b.dataset.cond; m.condSet = true; if (m.cond === "New, sealed") m.box = true; saveMeta(); renderShot(); toast(m.cond ? `Item ${(itemNums().indexOf(curN) + 1) || itemNums().length + 1}: ${condLabel(m.cond)}.${m.cond === "New, sealed" ? " Original box checked." : ""}` : "Condition cleared. The AI will judge it from the photos."); });
 
 /* ---------- review ---------- */
 const GROUP = (n, known) => `These ${n} photos were taken by someone photographing a pile of used items to sell. Each item usually has several photos (front, back, labels, damage), mostly taken one after another. Photos are numbered 1 to ${n} in the order attached.
 Group the photos by physical item: every photo of the same object goes in one group. A close-up of a label, serial plate, or damage belongs with the item it is on, usually the item in the photos just before or after it. Separate items that are different, even if similar (two different printers are two groups).
 ${known ? `Items already found in earlier photos (reuse an id if a photo shows one of these same objects):\n${known}\n` : ""}A single photo can show SEVERAL separate items for sale (for example 4 pedals laid out together, or a stack of DVDs). Keep that photo as one group, and set "count" to how many separate items for sale it shows: each pedal, tool, game or book counts as one; power supplies, cables, cases, boxes and foam pads do not. Labels name only the item(s), never the table, floor or background.
 Reply with only JSON: {"groups":[{"id":"${known ? "G1 if it is an existing item, else " : ""}new","label":"short name, e.g. 'Black Fender guitar amp' or '4 guitar effects pedals'","count":1,"photos":[1,2,3]}]}. Every photo number must appear exactly once.`;
-async function aiSortPhotos(list){
+async function aiSortPhotos(list, quiet){
   const size = Math.max(2, Math.min(imgLimit, 20)), found = [];
   for (let s = 0; s < list.length; s += size) {
     const chunk = list.slice(s, s + size);
-    busy(list.length <= size ? `AI is sorting ${list.length} photos into items…` : `AI is sorting photos ${s + 1}–${Math.min(s + size, list.length)} of ${list.length} into items…`, {pct: s / list.length * 100 + 2, to: Math.min(s + size, list.length) / list.length * 100, steps: SORT_STEPS, restart: true});
+    if (!quiet) busy(list.length <= size ? `AI is sorting ${list.length} photos into items…` : `AI is sorting photos ${s + 1}–${Math.min(s + size, list.length)} of ${list.length} into items…`, {pct: s / list.length * 100 + 2, to: Math.min(s + size, list.length) / list.length * 100, steps: SORT_STEPS, restart: true});
     const known = found.map((g, i) => `G${i + 1}: ${g.label || "item"}`).join("\n");
     const r = await sample.json(GROUP(chunk.length, known), {images: chunk.map(p => p.small)});
     const used = new Set();
@@ -492,7 +514,7 @@ function openReview(){
 }
 $("reviewClose").onclick = () => { $("review").hidden = true; window.scrollTo({top: 0, behavior: "smooth"}); };
 function renderGroups(){
-  const nums = itemNums();
+  const nums = leftNums();
   groups = nums.map(n => ({n, ph: tray.filter(p => p.n === n), ...(meta[n] || {})}));
   $("groupHead").textContent = `${nums.length} item${nums.length === 1 ? "" : "s"} to list`;
   $("write").textContent = nums.length === 1 ? "Write the listing" : `Write all ${nums.length} listings`;
@@ -641,9 +663,10 @@ AUCTION CHECK: fixed price is the default. Recommend an eBay auction only when t
 RANKING: rank every site that fits this item, best first, for selling fast at a fair price (all four unless pickup only; leave out a site only if it truly makes no sense, e.g. Reverb for non-music items). For each give: site, price (realistic listing price on that site), days (typical days to sell there), why (12 words max). "site" must equal the first ranked site.
 OTHER PLATFORMS: only if this item would do NOTICEABLY better (more money or much faster) somewhere other than the four sites, add up to 2 entries to "other", using keys from: ${Object.keys(OTHER).join(", ")}. Examples: clothing or shoes to poshmark/depop/mercari, records to discogs, phones and tablets to swappa or backmarket, designer or vintage furniture to chairish/aptdeco/kaiyo, high-end antiques to firstdibs, mass-market small items to offerup/mercari, music gear trade-ins to sweetwater/guitarcenter when faster, office furniture lots to officebuyers, dead electronics with no resale to ewaste, and for anything NOT worth selling (low_value "free", dead with no parts value) suggest where to give or recycle it instead: furniture, appliances, tools or building materials to habitat (free pickup) or salvation; clothes and small housewares to goodwill, salvation or vva; dead printers, scanners and electronics to bestbuy (free); ink and toner cartridges to staples (rewards) or bestbuy; office and school supplies to schools or buynothing; random usable odds and ends to buynothing. For each: key, why (15 words max), price (expected there, 0 if not a sale), gain (short, e.g. "+$40" or "sells in days, not weeks"). Usually leave "other" empty.
 LOGISTICS: estimate how it moves. Judge size from the photos, using any known object for scale (credit card 3.4x2.1 in, letter paper 8.5x11 in, soda can 4.8 in tall, door 80 in tall, standard outlet cover 4.5 in tall). Packed shipping weight in pounds and a sensible box size in inches (LxWxH); the cheapest sensible way to ship it (e.g. "USPS Ground Advantage", "UPS Ground", "eBay label", "Reverb label", "Freight" for over about 70 lb or very large); a typical label cost to ship it about 1,000 miles; a short packing note; fragile and freight flags. For pickup: what vehicle it needs ("Car", "SUV", "Truck or van") and whether it takes 2 people to carry, plus a short pickup note (e.g. "Legs unscrew", "Bring straps").
-LOW VALUE: if the item is worth under about $15 and would sell better grouped with similar cheap things, set "low_value" to "bundle". If it is worth under about $5 or not worth the hassle of listing, set "low_value" to "free". Otherwise "".
+LOTS: a box or pile of many similar things (office supplies, DVDs, CDs, games, magazines, books, cables, craft supplies) is a LOT. Value it as one lot for resellers, collectors and bulk buyers: a lot is often worth far more than the per-piece price (sealed bulk office or printer supplies, toner, complete or vintage magazine runs, out-of-print, boutique, horror, anime or box-set DVDs, first editions). Look hard for STANDOUT pieces worth pulling out and selling on their own, and list them in "standouts" (label, price, why in 10 words max); otherwise leave it empty. Never call a lot low value just because each piece is cheap.
+LOW VALUE: only if the item (or the lot as a whole) is worth under about $10: set "low_value" to "bundle" if it would sell grouped with similar cheap things or as a freebie with a bigger sale, or "free" if it is worth under about $5 or not worth listing (then suggest a donation or recycling spot in "other"). Otherwise "".
 Reply with only JSON of this shape:
-{"codes":{"upc":"digits if readable","model":"model number if readable","serial":"serial if readable","qr":"QR text if readable"},"included":["accessories visible and included, e.g. 'power supply'"],"flaws":["each visible flaw, or a spot a buyer will want a close-up of, e.g. 'scratch on top panel', 'check the battery contacts'; empty for new or sealed items"],"tiers":{"quick":{"price":number,"days":number,"sites":["facebook"]},"fair":{"price":number,"days":number,"sites":["ebay"]},"patient":{"price":number,"days":number,"sites":["reverb"]}} (quick = sells within about 3 days; fair = typical sold price, about 1-2 weeks; patient = top realistic price for a well-presented listing, may take a month; days = expected days to sell),"advice":{"action":"sell_now" or "wait","why":"one sentence for the seller, e.g. 'Patient sellers get about $60 more on Reverb; worth the wait'","gain":number (patient price minus quick price, after fees)},"items_in_photos":[] or, ONLY if the photos clearly show MORE THAN ONE separate item that could be sold on its own (e.g. two different pedals side by side), one entry each: {"label":"short name, e.g. 'EHX Big Muff pedal'","price":number}; leave it empty for one item with its accessories,"title":"string, max 70 chars, brand + model + key spec","brand":"brand or maker, empty if unknown","model":"model name or number, empty if unknown","serial":"serial number ONLY if clearly readable in a photo, else empty","replacement_value":number (what a NEW equivalent costs to buy today in the US, for insurance; for discontinued items use the closest current model),"ebay_title":"string, max 80 chars, keyword-rich","description":"string","condition":"New, sealed|New|Like new|Good|Fair|For parts / not working","category":"short category","site":"ebay|reverb|facebook|craigslist","also":["other good sites, 0-2"],"why":"one sentence on why that site","price":number,"low":number,"high":number,"fast":number,"questions":["0-3 short things to check that would raise the price or prevent returns"],"search":"short search phrase for checking sold prices","basis":"one sentence on how you got the price, e.g. which comps or adjustments","shippable":true or false (false if heavy, bulky, fragile or too cheap to be worth shipping),"ranking":[{"site":"facebook","price":0,"days":3,"why":""}],"other":[{"key":"","why":"","price":0,"gain":""}],"low_value":"" or "bundle" or "free","logistics":{"dims":"item LxWxH inches","lb":0,"box":"18x14x10","carrier":"","ship_cost":0,"pack":"","fragile":false,"freight":false,"vehicle":"Car|SUV|Truck or van","people":1,"pickup_note":""},"auction":{"recommend":false,"why":"one sentence","start":0,"reserve":0,"days":7,"end":"Sunday 7-9 PM Central","expect":0},"versions":{"ebay":{"title":"","price":0,"description":""},"reverb":{...},"facebook":{...},"craigslist":{...}}}`;
+{"codes":{"upc":"digits if readable","model":"model number if readable","serial":"serial if readable","qr":"QR text if readable"},"included":["accessories visible and included, e.g. 'power supply'"],"flaws":["each visible flaw, or a spot a buyer will want a close-up of, e.g. 'scratch on top panel', 'check the battery contacts'; empty for new or sealed items"],"tiers":{"quick":{"price":number,"days":number,"sites":["facebook"]},"fair":{"price":number,"days":number,"sites":["ebay"]},"patient":{"price":number,"days":number,"sites":["reverb"]}} (quick = sells within about 3 days; fair = typical sold price, about 1-2 weeks; patient = top realistic price for a well-presented listing, may take a month; days = expected days to sell),"advice":{"action":"sell_now" or "wait","why":"one sentence for the seller, e.g. 'Patient sellers get about $60 more on Reverb; worth the wait'","gain":number (patient price minus quick price, after fees)},"items_in_photos":[] or, ONLY if the photos clearly show MORE THAN ONE separate item that could be sold on its own (e.g. two different pedals side by side), one entry each: {"label":"short name, e.g. 'EHX Big Muff pedal'","price":number}; leave it empty for one item with its accessories,"title":"string, max 70 chars, brand + model + key spec","brand":"brand or maker, empty if unknown","model":"model name or number, empty if unknown","serial":"serial number ONLY if clearly readable in a photo, else empty","replacement_value":number (what a NEW equivalent costs to buy today in the US, for insurance; for discontinued items use the closest current model),"ebay_title":"string, max 80 chars, keyword-rich","description":"string","condition":"New, sealed|New|Like new|Good|Fair|For parts / not working","category":"short category","site":"ebay|reverb|facebook|craigslist","also":["other good sites, 0-2"],"why":"one sentence on why that site","price":number,"low":number,"high":number,"fast":number,"questions":["0-3 short things to check that would raise the price or prevent returns"],"search":"short search phrase for checking sold prices","basis":"one sentence on how you got the price, e.g. which comps or adjustments","shippable":true or false (false if heavy, bulky, fragile or too cheap to be worth shipping),"ranking":[{"site":"facebook","price":0,"days":3,"why":""}],"other":[{"key":"","why":"","price":0,"gain":""}],"low_value":"" or "bundle" or "free","standouts":[{"label":"","price":0,"why":""}],"logistics":{"dims":"item LxWxH inches","lb":0,"box":"18x14x10","carrier":"","ship_cost":0,"pack":"","fragile":false,"freight":false,"vehicle":"Car|SUV|Truck or van","people":1,"pickup_note":""},"auction":{"recommend":false,"why":"one sentence","start":0,"reserve":0,"days":7,"end":"Sunday 7-9 PM Central","expect":0},"versions":{"ebay":{"title":"","price":0,"description":""},"reverb":{...},"facebook":{...},"craigslist":{...}}}`;
 const ERR = {timeout:"The AI was too slow on this item, so I skipped it for now. Your photos are kept. Tap Write to try again, or try fewer photos.", needs_own_key:"Connect your AI to unlock this. Go to Setup, then Your AI. Your photos are saved.", bad_key:"Your AI key was rejected. Check it in Setup, then Your AI.", not_granted:"This account can't use AI writing. Ask the household owner.", offline:"You're offline. Your photos are saved. Write the listings when you're back online.", ai_not_configured:"AI writing isn't set up on the server yet. The owner needs to add the AI key (see the setup guide).", upstream_error:"The AI service didn't answer. Try again in a minute.", bad_request:"That request was too big. Try fewer photos.", sampling_disabled:"AI writing isn't available on this account.", rate_limited:"You've hit a usage limit. Try again in a bit.", refused:"The AI wouldn't write this one. Try different photos or notes.", invalid_json:"A listing came back garbled. Tap again to retry.", image_rejected:"One of those photos couldn't be read.", session_expired:"You've been signed out. Sign in again from Setup, then retry."};
 const errMsg = e => ERR[e?.code] && (["ai_not_configured", "upstream_error", "bad_key"].includes(e.code) && e.message ? `${ERR[e.code]} Server said: ${String(e.message).slice(0, 160)}` : ERR[e.code]);
 const STOP = ["needs_own_key", "bad_key", "not_granted", "sampling_disabled", "rate_limited", "session_expired", "offline", "ai_not_configured"];
@@ -655,8 +678,11 @@ const SEALTXT = `CONDITION (seller confirmed, trust it over the photos): NEW, FA
 const condTxt = c => !c ? "" : c === "New, sealed" ? SEALTXT : `CONDITION (seller set it, trust it over the photos): ${c === "New" ? "New, open box (unused, but the box has been opened)" : c}. Set "condition" to "${c}" and price for that condition.`;
 const boxTxt = b => b === true ? BOXTXT : b === false ? NOBOXTXT : "";
 const SHIPTXT = {get local(){ return `DELIVERY: LOCAL PICKUP ONLY. The seller will not ship this. Choose facebook or craigslist only, and end the description with "Local pickup only, ${town()}."`; }, ship: "DELIVERY: the seller is willing to ship this. Weigh shipping cost against local demand when choosing the site: heavy, bulky or low-value items can still sell faster locally."};
+// How hard the AI works on a new listing. none: no AI, light: 2 photos and a short listing, heavy: every photo and a deep look.
+const AILTXT = {light: "LIGHT MODE: the seller wants a quick, cheap answer. Identify the item, give a fair price and a short description (3-5 lines). Keep versions short. Leave auction, other, standouts and questions empty.", heavy: "DEEP MODE: take your time. Pin down the exact make, model, edition and specs from every photo, label and code. Price it from sold comps of that exact product, and for a lot, value the lot as a whole and look hard for standout pieces."};
 async function draft(imgs, notes, edited){
-  let ask = RULESF() + "\n\n" + (refTxt() ? refTxt() + "\n\n" : "");
+  const lvl = AIL(); if (lvl === "light" && imgs.length > 2) imgs = imgs.slice(0, 2);
+  let ask = RULESF() + "\n\n" + (refTxt() ? refTxt() + "\n\n" : "") + (AILTXT[lvl] ? AILTXT[lvl] + "\n\n" : "");
   ask += imgs.length ? `There are ${imgs.length} photos of ONE item attached.\n` : "No photos this time; work from the text.\n";
   if (notes) ask += `${notes}\n`;
   if (edited) ask += `The seller edited the draft. Keep their facts, fix and improve the rest:\n${edited}\n`;
@@ -682,6 +708,7 @@ async function draft(imgs, notes, edited){
     qs: Array.isArray(r.questions) ? r.questions.map(String).slice(0,3) : [], search: String(r.search || r.title), basis: String(r.basis || ""), shippable: r.shippable !== false,
     other: (Array.isArray(r.other) ? r.other : []).filter(x => OTHER[x?.key]).slice(0, 2).map(x => ({key: x.key, why: String(x.why || "").slice(0, 140), price: Number(x.price) || 0, gain: String(x.gain || "").slice(0, 60)})),
     logi: parseLogi(r.logistics), rank, low_value: ["bundle","free"].includes(r.low_value) ? r.low_value : "",
+    standouts: (Array.isArray(r.standouts) ? r.standouts : []).map(x => ({label: String(x?.label || "").slice(0, 60), price: Math.max(0, Math.round(Number(x?.price) || 0)), why: String(x?.why || "").slice(0, 80)})).filter(x => x.label).slice(0, 5),
     auction: r.auction?.recommend ? {why: String(r.auction.why || ""), start: Number(r.auction.start) || 0, reserve: Number(r.auction.reserve) || 0, days: Number(r.auction.days) || 7, end: String(r.auction.end || "Sunday evening"), expect: Number(r.auction.expect) || 0} : null,
     v: Object.fromEntries(Object.keys(SITES).filter(k => r.versions?.[k]?.title).map(k => { const x = r.versions[k]; return [k, {title: String(x.title).slice(0, k === "ebay" ? 80 : 120), price: Number(x.price) || 0, desc: String(x.description || "")}]; }))
   };
@@ -696,8 +723,33 @@ function writeLater(){
   toast("Back online. Writing the listings you shot offline…"); $("write").click();
 }
 window.addEventListener("online", () => setTimeout(writeLater, 1500));
+// Write one item's listing from its tray photos and move it into inventory. Used by Write and by the background writer.
+async function writeOne(g, all = ""){
+  const notes = [(g.codes || []).length ? `CODES READ FROM THE PHOTOS by the phone (exact, trust these over guesses): ${g.codes.map(c => `${c.kind} ${c.value}`).join("; ")}. Use a UPC or model number to identify the exact product, edition and specs, and price it from sold listings of that exact product. If a QR code is a product or manufacturer link, use what it tells you.` : "", g.cat && g.cat !== "general" ? `Category: ${SHOTCATS[g.cat]?.n}.${SHOTCATS[g.cat]?.ask ? ` For this kind of item, buyers want: ${SHOTCATS[g.cat].ask}. Mention what you can see, and put what you can't confirm in "questions".` : ""}` : "", g.label ? `Rough guess at what it is (may be wrong): ${g.label}` : "", g.note ? `ITEM NOTES (facts, override photos): ${g.note}` : "", g.box ? BOXTXT : "", condTxt(g.cond), SHIPTXT[g.ship] || "", all ? `Seller's notes for every item: ${all}` : ""].filter(Boolean).join("\n");
+  const f = await draft(imgLimit ? aiPick(g.ph).map(p => p.blob) : [], notes + await upcNotes(g.codes));
+  const it = {id: newId(), who: newWho(), status: "inv", posted: {}, created: Date.now(), thumb: g.ph[0]?.thumb || "", hint: all, notes: (g.note || "").split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), ...f};
+  it.ship = g.ship || (f.shippable ? "ship" : "local"); fixSite(it);
+  if (g.cond) it.cond = g.cond;
+  it.codes = [...(g.codes || []), ...(it.codes || [])].filter((c, i, a) => c.value && a.findIndex(x => x.value === c.value) === i).slice(0, 12);
+  it.ins = {...(it.ins || {}), room: g.room || "", spot: g.spot || ""}; it.shotCat = g.cat || "general";
+  if (g.box) { it.box = true; it.notes = [...it.notes.filter(n => !/original box/i.test(n)), "Original box included"]; }
+  photoMem[it.id] = g.ph;
+  for (const p of g.ph) { p.itemId = it.id; await putPhoto(p); }
+  tray = tray.filter(p => !g.ph.includes(p)); delete meta[g.n];
+  await save(it); autoClean(it.id);
+  return it;
+}
+// No AI: the item goes straight into inventory with its photos and notes, for the seller to fill in.
+async function addPlain(g){
+  const note = (g.note || "").trim(), it = {id: newId(), who: newWho(), status: "inv", posted: {}, created: Date.now(), thumb: g.ph[0]?.thumb || "", title: cleanLabel(g.label) || note.split(/[.,;\n]/)[0].slice(0, 70) || "New item", desc: note, price: 0, cond: g.cond || "Good", cat: "", site: "facebook", also: [], notes: note.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), ship: g.ship || "local", ins: {room: g.room || ""}, shotCat: g.cat || "general", manual: true};
+  if (g.box) it.box = true;
+  fixSite(it); photoMem[it.id] = g.ph;
+  for (const p of g.ph) { p.itemId = it.id; await putPhoto(p); }
+  tray = tray.filter(p => !g.ph.includes(p)); delete meta[g.n];
+  await save(it); return it;
+}
 async function writeAll(){
-  if (!sample) { aiOff(); return; }
+  if (!sample && AIL() !== "none") { aiOff(); return; }
   renderGroups();
   for (const g of groups.filter(g => g.ph.length && (g.count || 1) > 1 && !(g.boxes || []).length)) { if (!(await previewItems(g.n))) return; }
   renderGroups();
@@ -713,28 +765,18 @@ async function writeAll(){
     if (stopWrite) break;
     busy(lbl(), {pct: (i + .15) / todo.length * 100, steps: WRITE_STEPS, restart: true, stop: () => { stopWrite = true; }}); clearInterval(window._wt); window._wt = setInterval(() => { if (!$("busy").hidden && !stopWrite) { $("busyTxt").textContent = lbl(); $("busyBar").firstChild.style.width = Math.min(98, (i + Math.min(.9, .15 + (Date.now() - t0) / 40000)) / todo.length * 100) + "%"; } }, 1000);
     try {
-      const notes = [(g.codes || []).length ? `CODES READ FROM THE PHOTOS by the phone (exact, trust these over guesses): ${g.codes.map(c => `${c.kind} ${c.value}`).join("; ")}. Use a UPC or model number to identify the exact product, edition and specs, and price it from sold listings of that exact product. If a QR code is a product or manufacturer link, use what it tells you.` : "", g.cat && g.cat !== "general" ? `Category: ${SHOTCATS[g.cat]?.n}.${SHOTCATS[g.cat]?.ask ? ` For this kind of item, buyers want: ${SHOTCATS[g.cat].ask}. Mention what you can see, and put what you can't confirm in "questions".` : ""}` : "", g.label ? `Rough guess at what it is (may be wrong): ${g.label}` : "", g.note ? `ITEM NOTES (facts, override photos): ${g.note}` : "", g.box ? BOXTXT : "", condTxt(g.cond), SHIPTXT[g.ship] || "", all ? `Seller's notes for every item: ${all}` : ""].filter(Boolean).join("\n");
       if ((g.count || 1) > 1 || (g.boxes || []).length > 1) { const k = await writeMulti(g, i, todo.length); done += k; if (k) last = null; continue; }
-      const f = await draft(imgLimit ? aiPick(g.ph).map(p => p.blob) : [], notes + await upcNotes(g.codes));
-      const it = {id: newId(), who: newWho(), status: "inv", posted: {}, created: Date.now(), thumb: g.ph[0]?.thumb || "", hint: all, notes: (g.note || "").split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), ...f};
-      it.ship = g.ship || (f.shippable ? "ship" : "local"); fixSite(it);
-      if (g.cond) it.cond = g.cond;
-      it.codes = [...(g.codes || []), ...(it.codes || [])].filter((c, i, a) => c.value && a.findIndex(x => x.value === c.value) === i).slice(0, 12);
-      it.ins = {...(it.ins || {}), room: g.room || "", spot: g.spot || ""}; it.shotCat = g.cat || "general";
-      if (g.box) { it.box = true; it.notes = [...it.notes.filter(n => !/original box/i.test(n)), "Original box included"]; }
-      photoMem[it.id] = g.ph;
-      for (const p of g.ph) { p.itemId = it.id; await putPhoto(p); }
-      tray = tray.filter(p => !g.ph.includes(p)); delete meta[g.n];
-      await save(it); last = it; done++; autoClean(it.id);
+      const it = AIL() === "none" ? await addPlain(g) : await writeOne(g, all);
+      last = it; done++;
     } catch (e) { lastErr = e instanceof Error ? {code: "app_error", message: e.message} : e; console.warn("write failed", e); if (e?.code === "offline") localStorage.setItem("liq-writeLater", "1"); if (STOP.includes(e?.code)) { toast(e?.code === "offline" ? "Lost the signal. The rest are saved and get written automatically when you're back online." : errMsg(e)); break; } }
   }
   clearInterval(window._wt);
   await saveMeta();
   busy(); $("write").disabled = false; renderShot();
   if (lastErr && $("writeErr")) { const w = $("writeErr"); w.hidden = false; w.innerHTML = `${esc(errMsg(lastErr) || "The AI couldn't write this one.")}<small>Details: ${esc(lastErr.code || "error")}${lastErr.message ? " · " + esc(String(lastErr.message).slice(0, 200)) : ""}</small>`; setTimeout(() => w.scrollIntoView({behavior: "smooth", block: "center"}), 100); }
-  if (tray.length) { renderGroups(); toast(!done && lastErr ? (errMsg(lastErr) || "Couldn't write the listings. Your photos are kept. Tap Write to try again.") : `${done} written. ${itemNums().length} still to do. Tap Write again for those.${lastErr && errMsg(lastErr) ? " " + errMsg(lastErr) : ""}`); }
+  if (leftNums().length) { renderGroups(); toast(!done && lastErr ? (errMsg(lastErr) || "Couldn't write the listings. Your photos are kept. Tap Write to try again.") : `${done} written. ${itemNums().length} still to do. Tap Write again for those.${lastErr && errMsg(lastErr) ? " " + errMsg(lastErr) : ""}`); }
   else {
-    curN = 1; saveMeta(); $("review").hidden = true; $("hint").value = "";
+    if (!tray.length) curN = 1; saveMeta(); $("review").hidden = true; $("hint").value = "";
     if (done === 1 && last) { setTab("inv"); showView("vPile"); openEditor(last); }
     else { setTab("inv"); showView("vPile"); toast(`${done} items added to your inventory, with values. Decide what to sell.`); }
   }
@@ -760,6 +802,61 @@ async function writeMulti(g, i, total){
   return await splitItem(it, list, "each");
 }
 
+/* ---------- background writer ----------
+   Done with item hands the item to the AI right away, so there is no Review or Write step: listings land in
+   inventory while the seller keeps shooting. Failures stay on the phone and show up under Review. */
+function leftNums(){ return itemNums().filter(n => !meta[n]?.bg && !meta[n]?.sorting); }
+let bgRun = false, bgDone = 0, bgFail = 0;
+function bgCount(){ return itemNums().filter(n => meta[n]?.bg).length; }
+function autoWrite(){ return (AIL() === "none" || !!sample) && !sweep(); }
+function queueWrite(n){
+  if (!autoWrite() || !trayCount(n)) return false;
+  const m = (meta[n] ||= {}); m.bg = 1; delete m.err; saveMeta(); bgPump(); return true;
+}
+async function bgPump(){
+  if (bgRun || !autoWrite()) return; bgRun = true;
+  try {
+    for (;;) {
+      if (!navigator.onLine && AIL() !== "none") break;   // picks up again when the phone is back online
+      const n = itemNums().find(k => meta[k]?.bg && k !== curN); if (n == null) break;
+      const g = {n, ph: tray.filter(p => p.n === n), ...(meta[n] || {})};
+      renderShot();
+      try {
+        // several things in one photo: one listing now, and the item offers Split (the AI lists what it saw)
+        if (AIL() === "none") await addPlain(g); else await writeOne({...g, note: [g.note, (g.count || 1) > 1 ? `About ${g.count} separate items in these photos.` : ""].filter(Boolean).join(" ")}, "");
+        bgDone++;
+      } catch (e) {
+        console.warn("background write failed", e);
+        if (e?.code === "offline") break;
+        const m = (meta[n] ||= {}); delete m.bg; m.err = errMsg(e) || "The AI couldn't write it"; bgFail++;
+        if (STOP.includes(e?.code)) { for (const k of itemNums()) delete meta[k]?.bg; toast(errMsg(e) || "AI stopped. Your photos are kept: tap Review to try again."); bgDone = bgFail = 0; }
+      }
+      await saveMeta(); renderShot(); render();
+    }
+  } finally {
+    bgRun = false; renderShot();
+    if (!bgCount() && (bgDone || bgFail)) {
+      if (bgFail) toast(`${bgDone ? bgDone + " added to inventory. " : ""}${bgFail} couldn't be written: tap Retry on Shoot.`);
+      else { const c = $("aiChip"); c.hidden = false; c.classList.add("done"); $("aiChipTxt").textContent = `✓ ${bgDone} in inventory`; clearTimeout(c._t); c._t = setTimeout(() => { c.classList.remove("done"); renderChip(); }, 3500); }
+      bgDone = bgFail = 0;
+    }
+  }
+}
+window.addEventListener("online", () => bgPump());
+// Photos picked from the gallery: the AI sorts them into items, then each one is written in the background.
+async function importBatch(n){
+  const ph = tray.filter(p => p.n === n);
+  if (!autoWrite() || AIL() !== "none" && !imgLimit) return false;
+  if (AIL() === "none") { curN = nextN(); queueWrite(n); renderShot(); toast("Added. Fill in the title and price in Inventory."); return true; }
+  if (ph.length < 2) { curN = nextN(); queueWrite(n); renderShot(); toast("Got it. The AI is writing that one."); return true; }
+  meta[n].sorting = 1; renderShot();   // keep it out of Review while sorting
+  let found;
+  try { found = await aiSortPhotos(ph, true); delete meta[n]; await reassign(found); for (let k = 0; k < found.length; k++) (meta[curN - found.length + k] ||= {}).bg = 1; await saveMeta(); }
+  catch (e) { delete meta[n].sorting; meta[n].lib = true; saveMeta(); renderShot(); toast(errMsg(e) || "Couldn't sort them automatically. Tap Review to sort by hand."); return true; }
+  renderShot(); toast(`Found ${found.length} item${found.length === 1 ? "" : "s"}. The AI is writing ${found.length === 1 ? "it" : "them"} now.`);
+  bgPump(); return true;
+}
+
 /* ---------- editor ---------- */
 function photosOf(it){ return photoMem[it.id] || []; }
 // Which photos the AI gets (it takes at most imgMax): the ones that must be seen, then the first shot, then the newest.
@@ -776,6 +873,11 @@ function openEditor(it){
   $("title").value = it.title || ""; $("price").value = it.price || "";
   $("cond").value = it.cond; $("cat").value = it.cat || ""; $("desc").value = it.desc || "";
   $("why").textContent = it.status === "free" ? "Free pile: post it on Facebook or Craigslist as free, or donate it." : (it.why ? `Best on ${SITES[it.site].name}: ${it.why}` : "");
+  // one quiet line: standout pieces in a lot, or what to do with something worth under $10
+  const so = it.standouts || [], cheap = ["inv", "draft"].includes(it.status) && (it.low_value || Number(it.price) > 0 && Number(it.price) < 10);
+  if (it.manual && !it.aiDone) $("why").insertAdjacentHTML("beforeend", `No AI used on this one. <button class="small" id="lvAI">Let AI write it</button>`);
+  else if (so.length && !["sold", "gone"].includes(it.status)) $("why").insertAdjacentHTML("beforeend", `<br><b>Worth pulling out:</b> ${esc(so.map(x => `${x.label}${x.price ? " ~" + money(x.price) : ""}`).join(", "))}. <button class="small" id="lvSplit">Split them out</button>`);
+  else if (cheap) $("why").insertAdjacentHTML("beforeend", `<br><b>Under $10.</b> Faster as part of a bundle, a freebie with a bigger sale, free pickup, or a donation receipt. <span class="chips" style="margin-top:4px"><button class="small" data-lv="bundle">Bundle it</button><button class="small" data-lv="free">Free or donate</button></span>`);
   $("range").textContent = (it.low && it.high ? `Sells ${money(it.low)} to ${money(it.high)}` : "") + (it.liveAt ? ` · live check ${ago(it.liveAt)}` : LIVE ? " · estimate, live check pending" : " · AI estimate");
   const T = it.tiers || {}, tierOk = T.quick?.price && T.fair?.price && T.patient?.price;
   $("tiers").hidden = !tierOk || it.status === "free";
@@ -879,7 +981,7 @@ $("rewrite").onclick = async () => {
       boxTxt(cur.box), cur.bundleOf ? "This is a BUNDLE (one lot) of several items." : ""].filter(Boolean).join("\n");
     const pick = aiPick(ph);  // first shot plus the newest ones
     const f = await draft(imgLimit ? pick.map(p => p.blob) : [], extra, `Title: ${cur.title}\nCondition: ${cur.cond}${cur.cond === "New, sealed" ? " (factory sealed, price as new)" : ""}\nPrice they set: ${cur.price} (replace it if the notes or sold listings say otherwise)\nDescription: ${cur.desc}`);
-    cur = {...cur, ...f}; fixSite(cur); await save(cur); openEditor(cur);
+    cur = {...cur, ...f, aiDone: true}; fixSite(cur); await save(cur); openEditor(cur);
   } catch (e) { toast(errMsg(e) || "Something went wrong. Tap to try again."); }
   finally { busy(); $("rewrite").disabled = false; }
 };
@@ -1011,22 +1113,62 @@ $("revBox").addEventListener("click", async e => {
 function renderPosts(){
   const it = cur, order = siteOrder(it);
   if (inReview(it)) { $("posts").innerHTML = `<p class="why">Post buttons show up once it's approved.</p>`; return; }
-  const ls = lastSite && order.includes(lastSite) ? lastSite : it.site;
-  $("posts").innerHTML = (["sold","gone"].includes(it.status) ? "" : order.map((k,i) => {
+  const ls = lastSite && order.includes(lastSite) ? lastSite : it.site, todo = allTodo(it);
+  const one = todo.length > 1 && !["sold","gone"].includes(it.status);
+  $("posts").innerHTML = (["sold","gone"].includes(it.status) ? "" : (one ? `<div class="post main"><button class="go" id="postAll">Post to ${todo.length === order.slice(0, 3).length ? "all " : ""}${todo.length} sites: ${esc(todo.map(k => SITES[k].short || SITES[k].name).join(", "))} ›</button></div>` : "") + order.map((k,i) => {
     const s = SITES[k], done = it.posted?.[k], pr = listingText(it, k).price, rk = it.rank?.find(x => x.site === k), lv = it.live?.[k];
     const info = [i === 0 ? "Best pick" : `#${i + 1}`, rk?.days ? `sells in ~${rk.days} day${rk.days === 1 ? "" : "s"}` : "", rk?.why || "", lv ? `live comps ${money(lv.low)}–${money(lv.high)} (${lv.n} sold, ${ago(it.liveAt)})` : ""].filter(Boolean).join(" · ");
-    return `<div class="post ${i === 0 ? "main" : ""}"><a class="btn" href="${s.url}" target="_blank" rel="noopener" data-k="${k}">${i === 0 ? "Post to " : ""}${esc(s.short || s.name)}${it.status === "free" ? " · free" : pr ? ` · ${money(pr)}` : ""}</a>
+    return `<div class="post ${i === 0 && !one ? "main" : ""}"><a class="btn" href="${s.url}" target="_blank" rel="noopener" data-k="${k}">${i === 0 && !one ? "Post to " : ""}${esc(s.short || s.name)}${it.status === "free" ? " · free" : pr ? ` · ${money(pr)}` : ""}</a>
       ${done ? `<button class="small done" data-off="${k}" aria-label="Posted. Tap if it came down">Posted ✓</button>` : `<button class="small" data-mark="${k}">${it.off?.[k] ? "Relisted it" : "Posted it"}</button>`}<div class="pinfo">${it.off?.[k] && !done ? `<b>Came down ${esc(ago(it.off[k].at))}: ${esc(OFFWHY[it.off[k].why] || it.off[k].why)}.</b> ` : ""}${esc(info)}</div></div>`;
-  }).join("") + `<p class="note" style="margin:2px 0 0">Tap a site: its version of the listing is copied and the sell page opens. Paste, add photos, then tap Posted it.</p><div class="chips"><button class="small" data-copy="title">Copy title</button><button class="small" data-copy="price">Copy price</button><button class="small" data-copy="body">Copy description</button><span class="note" style="align-self:center">${esc(SITES[ls].name)} version</span></div>`);
+  }).join("") + `<p class="note" style="margin:2px 0 0">Tap a site: the listing is copied and the sell page opens. Paste, add photos, post.</p><div class="chips"><button class="small" data-copy="title">Copy title</button><button class="small" data-copy="price">Copy price</button><button class="small" data-copy="body">Copy description</button><span class="note" style="align-self:center">${esc(SITES[ls].name)} version</span></div>`);
 }
 async function copy(text){ try { await navigator.clipboard.writeText(text); return true; } catch { return false; } }
 $("posts").addEventListener("click", async e => {
   const a = e.target.closest("a[data-k]"), m = e.target.closest("[data-mark]"), c = e.target.closest("[data-copy]"), off = e.target.closest("[data-off]");
   if (off) { flush(); offAsk(off.dataset.off); return; }
   if (a) { flush(); const k = a.dataset.k; lastSite = k; const ok = await copy(listingText(cur, k).all); renderPosts(); toast(ok ? `Copied. Paste into ${SITES[k].name}, add photos, then tap Posted it.` : "Couldn't copy automatically. Use the Copy buttons."); }
+  if (e.target.closest("#postAll")) { flush(); postAll(); return; }
   if (m) { flush(); const nSites = Object.keys(cur.posted || {}).length + 1; if (nSites === 3) toast("That's 3 sites. More than that gets hard to keep in sync, and buyers get let down when it's already sold elsewhere."); else if (nSites > 3) toast(`That's ${nSites} sites. Remember to take down every one when it sells.`);
     cur = {...cur, posted: {...cur.posted, [m.dataset.mark]: Date.now()}, status: ["free","pending"].includes(cur.status) ? cur.status : "posted", listedAt: cur.listedAt || Date.now()}; await save(cur); openEditor(cur); }
   if (c) { flush(); const k = lastSite && SITES[lastSite] ? lastSite : cur.site, txt = listingText(cur, k); const v = c.dataset.copy === "price" ? String(Math.round(txt.price||0)) : txt[c.dataset.copy]; toast(await copy(v) ? "Copied." : "Couldn't copy. Long-press the field instead."); }
+});
+
+// Post to all: one site after another. Each tap copies that site's version and opens its sell page;
+// coming back, one tap marks it posted and moves on to the next.
+const allTodo = it => siteOrder(it).slice(0, 3).filter(k => !it.posted?.[k]);
+let pa = null;
+async function markPosted(k){ cur = {...cur, posted: {...cur.posted, [k]: Date.now()}, status: ["free","pending"].includes(cur.status) ? cur.status : "posted", listedAt: cur.listedAt || Date.now()}; await save(cur); }
+function postAll(){ if (!cur) return; const list = allTodo(cur); if (!list.length) { toast("Already posted on your sites."); return; } pa = {id: cur.id, list, i: 0, opened: false}; paDraw(); }
+function paDraw(){
+  if (!pa || !cur || cur.id !== pa.id) { pa = null; return; }
+  const k = pa.list[pa.i], s = SITES[k], nx = pa.list[pa.i + 1], dots = pa.list.map((x, j) => `<i class="${j < pa.i ? "ok" : j === pa.i ? "now" : ""}"></i>`).join("");
+  $("modalBody").innerHTML = `<div class="gdots" style="margin:0 0 8px">${dots}</div><h2 style="margin:0 0 4px">${pa.opened ? `Posted on ${esc(s.name)}?` : `${pa.i + 1} of ${pa.list.length}: ${esc(s.name)}`}</h2>
+    <p class="why" style="margin:0 0 12px">${pa.opened ? "Paste the listing there, add photos and post. Then come back here." : `The ${esc(s.short || s.name)} listing gets copied. Paste it, add photos, post.`}</p>
+    ${pa.opened ? (nx ? `<a class="btn go" id="paNext" href="${SITES[nx].url}" target="_blank" rel="noopener">Yes. Next: ${esc(SITES[nx].short || SITES[nx].name)} ›</a>` : `<button class="go" id="paDone">Yes, all done</button>`)
+      : `<a class="btn go" id="paOpen" href="${s.url}" target="_blank" rel="noopener">Copy and open ${esc(s.short || s.name)} ›</a>`}
+    <div class="chips"><button class="small" id="paSkip">${pa.opened ? "Not posted, skip it" : "Skip " + esc(s.short || s.name)}</button><button class="small" id="mNo">Stop</button></div>`;
+  $("modal").hidden = false;
+  $("mNo").onclick = () => { $("modal").hidden = true; pa = null; openEditor(cur); };
+}
+$("modalBody").addEventListener("click", async e => {
+  if (!pa || !cur) return; const t = e.target.closest("#paOpen, #paNext, #paDone, #paSkip"); if (!t) return;
+  const k = pa.list[pa.i], cp = t.id === "paNext" ? copy(listingText(cur, pa.list[pa.i + 1]).all) : null;   // copy first, while the tap still counts
+  if (t.id === "paOpen") { lastSite = k; const ok = await copy(listingText(cur, k).all); pa.opened = true; paDraw(); if (!ok) toast("Couldn't copy. Use Copy title and description on the item."); return; }
+  if (t.id === "paSkip" && !pa.opened) { pa.i++; }
+  else { if (t.id !== "paSkip") await markPosted(k); pa.i++; }
+  if (pa.i >= pa.list.length) { $("modal").hidden = true; const n = Object.keys(cur.posted || {}).length; pa = null; openEditor(cur); toast(n ? `Listed on ${n} site${n === 1 ? "" : "s"}. Take them all down when it sells.` : "Nothing posted."); return; }
+  if (t.id === "paNext") { lastSite = pa.list[pa.i]; const ok = await cp; pa.opened = true; paDraw(); if (!ok) toast("Couldn't copy. Use Copy title and description on the item."); return; }
+  pa.opened = false; paDraw();
+});
+
+$("why").addEventListener("click", async e => {
+  if (!cur) return; flush();
+  if (e.target.id === "lvAI") { if (!sample) { toast("AI isn't connected yet. Connect it in Setup."); return; } $("rewrite").click(); return; }
+  if (e.target.id === "lvSplit") { const so = cur.standouts || []; cur = {...cur, multi: [{label: cleanLabel(cur.title) || "The rest of the lot", price: cur.price}, ...so.map(x => ({label: x.label, price: x.price}))], multiDone: false}; await save(cur); openEditor(cur); $("multiBox").scrollIntoView({behavior: "smooth", block: "center"}); return; }
+  const b = e.target.closest("[data-lv]"); if (!b) return;
+  if (b.dataset.lv === "free") { await decide([cur.id], "free"); openEditor(items.find(x => x.id === cur.id) || cur); return; }
+  if (cur.status === "inv") await decide([cur.id], "sell");
+  const id = cur.id; closeEditor(); showView("vPile"); setTab("draft"); bundling = true; picked = new Set([id]); render(); toast("Tap the other cheap things to bundle with it, then Bundle.");
 });
 
 /* other platforms */
@@ -1258,17 +1400,18 @@ function dropInfo(it){
   const days = Math.floor((Date.now() - since) / DAY);
   if (days < 7) return null;
   const q = Number(it.tiers?.quick?.price) || 0;
-  let to = it.price >= 20 ? Math.max(5, Math.floor(it.price * 0.85 / 5) * 5) : Math.max(1, Math.round(it.price * 0.8));
+  // suggest 10% off, rounded to a tidy price
+  let to = it.price >= 50 ? Math.floor(it.price * 0.9 / 5) * 5 : Math.max(1, Math.floor(it.price * 0.9));
   if (q) to = Math.max(to, q);
   return to < it.price ? {days, to, floor: q && to === q} : null;
 }
-// Weekly auto drop: a posted item that hasn't sold in 7 days steps down 15%, never below its quick-sale price.
+// Weekly auto drop (only when the seller turns it on for an item): steps down 10% after 7 days, never below its quick-sale price.
 let autoDropAt = 0;
 async function autoDrops(){
   if (Date.now() - autoDropAt < 10 * 60e3 || ROLE === "member") return; autoDropAt = Date.now();
   const done = [];
   for (const it of items) {
-    if (it.autoDrop === false || ownerOf(it) !== me && me !== "*" && NAMES().length) continue;
+    if (it.autoDrop !== true || ownerOf(it) !== me && me !== "*" && NAMES().length) continue;
     const d = dropInfo(it); if (!d) continue;
     const r = d.to / it.price, v = Object.fromEntries(Object.entries(it.v || {}).map(([k, x]) => [k, {...x, price: Math.max(1, Math.round((x.price || 0) * r))}]));
     const nx = {...it, price: d.to, v, lastDrop: Date.now(), drops: (it.drops || 0) + 1, dropNote: `Auto-dropped from ${money(it.price)} after ${d.days} days`};
@@ -1278,14 +1421,14 @@ async function autoDrops(){
 }
 function renderNudge(){
   const d = dropInfo(cur), n = $("nudge"); n.hidden = !d;
-  if (d) n.innerHTML = `<b>${d.days} days listed, no sale yet.</b> Drop to ${money(d.to)}${d.floor ? " (your quick-sale price)" : ""} to get it moving.<div class="chips"><button class="yel small" id="doDrop">Drop to ${money(d.to)}</button><button class="small" id="skipDrop">Not yet</button></div>`;
+  if (d) n.innerHTML = `<b>${d.days} days, no sale.</b> Try 10% off: ${money(d.to)}${d.floor ? " (your quick-sale price)" : ""} to get it moving.<div class="chips"><button class="yel small" id="doDrop">Drop to ${money(d.to)}</button><button class="small" id="skipDrop">Not yet</button></div>`;
   const posted = cur?.status === "posted";
   n.hidden = !d && !posted;
   if (!d && posted) n.innerHTML = cur.dropNote ? `<b>${esc(cur.dropNote)}.</b> Change the price on each site where it's listed.` : "";
   if (posted && cur.cond === "For parts / not working" && Date.now() - (cur.listedAt || Date.now()) > 21 * DAY) { n.hidden = false; n.insertAdjacentHTML("beforeend", `<p class="why" style="margin:6px 0 0"><b>Three weeks with no takers.</b> Parts items often go faster free to a tinkerer, or recycle it for free. <button class="small" id="partsFree">Offer it free</button> <a class="btn small" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent("electronics recycling " + (A.city || "near me"))}">Recycling near me ›</a></p>`); }
   if (posted && Date.now() - (cur.listedAt || cur.created || Date.now()) > RELIST_DAYS * DAY) { n.hidden = false; n.insertAdjacentHTML("beforeend", `<p class="why" style="margin:6px 0 0">Listed ${Math.floor((Date.now() - (cur.listedAt || cur.created)) / DAY)} days. A fresh listing shows up near the top again.</p><div class="chips" style="flex-wrap:nowrap;overflow-x:auto"><button class="small" id="relistPlain" title="No AI">Relist as is</button><button class="small yel" id="repostBtn" title="Light AI: new title and wording">Relist, new title</button><button class="small" id="relistFull" title="Heavy AI: rewrite from the photos">Rewrite from photos</button></div>`); }
   if (posted && Date.now() - (cur.wantedAt || cur.listedAt || Date.now()) > 7 * DAY) { n.hidden = false; n.insertAdjacentHTML("beforeend", `<p class="why" style="margin:6px 0 0">Still here after a week? <button class="small" id="wantAgain">Check for wanted posts</button></p>`); }
-  if (posted) n.insertAdjacentHTML("beforeend", `<label class="why" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="autoDrop" ${cur.autoDrop === false ? "" : "checked"}> Auto-drop 15% each week it doesn't sell, down to ${cur.tiers?.quick?.price ? money(cur.tiers.quick.price) + " (quick sale)" : "the quick-sale price"}</label>`);
+  if (posted) n.insertAdjacentHTML("beforeend", `<label class="why" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="autoDrop" ${cur.autoDrop === true ? "checked" : ""}> Auto-drop 10% each week it doesn't sell, down to ${cur.tiers?.quick?.price ? money(cur.tiers.quick.price) + " (quick sale)" : "the quick-sale price"}</label>`);
 }
 $("nudge").addEventListener("click", async e => { if (e.target.id === "wantAgain") wantedAsk(cur); if (e.target.id === "repostBtn") repost("light"); if (e.target.id === "relistPlain") repost("none"); if (e.target.id === "relistFull") repost("heavy"); if (e.target.id === "partsFree") { cur = {...cur, status: "free", prevShip: cur.ship}; fixSite(cur); await save(cur); openEditor(cur); toast("Moved to the free pile. Post it free for parts. Take down the paid listings."); } });
 $("nudge").addEventListener("change", async e => { if (e.target.id !== "autoDrop") return; cur = {...cur, autoDrop: e.target.checked}; await save(cur); toast(e.target.checked ? "Auto price drop is on for this item." : "Auto price drop is off for this item."); });
@@ -1617,7 +1760,7 @@ async function whiteBg(blob, max){
   return {blob: await new Promise(r => cv.toBlob(r, "image/jpeg", 0.9)), cv};
 }
 // Hooks the tests use to reach code inside this block.
-window.liqT = {count: () => items.length, open: id => openEditor(items.find(x => x.id === id)), whiteBg, autoDrops: async () => { autoDropAt = 0; await autoDrops(); }, cur: () => cur, item: id => items.find(x => x.id === id), save: async it => { await save(it); if (cur?.id === it.id) cur = it; }};
+window.liqT = {bg: () => bgCount() + itemNums().filter(k => meta[k]?.sorting).length, tray: () => tray.length, newest: n => [...items].sort((a, b) => b.created - a.created).slice(0, n || 1).map(x => x.id), view: v => { showView(v); if (v === "vPile") setTab("inv"); }, count: () => items.length, open: id => openEditor(items.find(x => x.id === id)), whiteBg, autoDrops: async () => { autoDropAt = 0; await autoDrops(); }, cur: () => cur, item: id => items.find(x => x.id === id), save: async it => { await save(it); if (cur?.id === it.id) cur = it; }};
 $("whiteBg").onclick = async () => {
   const p = photosOf(cur)[0]; if (!p) return; const b = $("whiteBg"); b.disabled = true; b.textContent = "Making the background white…";
   try {
@@ -1841,6 +1984,32 @@ $("list").onclick = e => {
   if (bundling) { const id = b.dataset.id; picked.has(id) ? picked.delete(id) : picked.add(id); render(); return; }
   flush(); openEditor(items.find(x => x.id === b.dataset.id));
 };
+
+// Swipe a row: right sells it (Undecided) or starts posting (To post), left opens it to edit.
+(() => {
+  const L = $("list"); let sx = 0, sy = 0, el = null, dx = 0, on = false, swiped = 0;
+  const act = x => ({inv: "Sell", draft: "Post", review: "", changes: ""}[x.status]);
+  L.addEventListener("pointerdown", e => { if (bundling || e.pointerType === "mouse" && e.button) return; el = e.target.closest(".item[data-id]"); if (!el) return; sx = e.clientX; sy = e.clientY; dx = 0; on = false; });
+  window.addEventListener("pointermove", e => {
+    if (!el) return; const mx = e.clientX - sx, my = e.clientY - sy;
+    if (!on) { if (Math.abs(my) > 12 && Math.abs(my) > Math.abs(mx)) { el = null; return; } if (Math.abs(mx) < 14) return; on = true; el.setPointerCapture?.(e.pointerId); }
+    dx = mx; const it = items.find(x => x.id === el.dataset.id), r = dx > 0 ? act(it || {}) : "Edit";
+    el.style.transform = `translateX(${dx > 0 && !r ? Math.min(dx, 20) : dx}px)`; el.classList.add("swiping");
+    el.dataset.sw = Math.abs(dx) > 90 && r ? (dx > 0 ? "go" : "ed") : ""; el.style.setProperty("--swl", JSON.stringify(dx > 0 ? (r ? r + " ›" : "") : "‹ Edit"));
+  });
+  const end = async () => {
+    const x = el; el = null; if (!x || !on) return; on = false; swiped = Date.now();
+    const go = x.dataset.sw; x.style.transform = ""; x.classList.remove("swiping"); x.dataset.sw = "";
+    const it = items.find(i => i.id === x.dataset.id); if (!it || !go) return;
+    try { localStorage.setItem("liq-swiped", "1"); } catch {}
+    if (go === "ed") { flush(); openEditor(it); return; }
+    if (it.status === "inv") { decide([it.id], "sell"); return; }
+    if (it.status === "draft") { flush(); openEditor(it); postAll(); }
+  };
+  window.addEventListener("pointerup", end); window.addEventListener("pointercancel", () => { if (el) { el.style.transform = ""; el.classList.remove("swiping"); } el = null; on = false; });
+  L.addEventListener("dragstart", e => e.preventDefault());
+  L.addEventListener("click", e => { if (Date.now() - swiped < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
+})();
 $("bundleBar").onclick = e => {
   if (e.target.id === "bundleGo") makeBundle();
   if (e.target.id === "bundleOn") { bundling = true; picked.clear(); render(); }
@@ -1867,7 +2036,7 @@ function render(){
   const rf = $("roomFilter"); if (rooms.length) { const v = rf.value; rf.innerHTML = `<option value="">All rooms</option>` + rooms.map(r => `<option${r === v ? " selected" : ""}>${esc(r)}</option>`).join(""); } rf.hidden = !rooms.length;
   const inRoom = x => !rf.value || x.ins?.room === rf.value;
   const rows = (filter === "sold" ? by("sold", "gone") : filter === "review" ? (ROLE === "owner" ? items : pool).filter(inReview) : by(filter)).filter(inRoom);
-  $("invBar").innerHTML = filter === "inv" && inv.length ? `<div><b>${inv.length} item${inv.length === 1 ? "" : "s"}</b> worth about <b>${money(invVal) || "$0"}</b>. Decide on each one, or sell them all.</div><div class="chips"><button class="go small" id="sellAll">Sell all ${inv.length}</button><button class="small" id="keepAll">Keep all</button></div>` : filter === "sold" ? soldBar() : filter === "posted" ? staleBar() : "";
+  $("invBar").innerHTML = (typeof bgCount === "function" && bgCount() ? `<div class="why">AI is writing ${bgCount()} more item${bgCount() === 1 ? "" : "s"}…</div>` : "") + (filter === "inv" && inv.length ? `<div><b>${inv.length} item${inv.length === 1 ? "" : "s"}</b> worth about <b>${money(invVal) || "$0"}</b>. Swipe right to sell, left to edit.</div><div class="chips"><button class="go small" id="sellAll">Sell all ${inv.length}</button><button class="small" id="keepAll">Keep all</button></div>` : filter === "sold" ? soldBar() : filter === "posted" ? staleBar() : "");
   $("bundleBar").innerHTML = filter !== "draft" || by("draft").length < 2 ? "" : bundling
     ? `<span>Tap items to bundle (${picked.size} picked)</span><button class="go small" id="bundleGo" ${picked.size < 2 ? "disabled" : ""}>Bundle ${picked.size}</button><button class="small" id="bundleOff">Cancel</button>`
     : `<button class="small" id="bundleOn">Bundle cheap items</button><button class="small" id="spreadWk">Spread over the week</button>${(() => { const g = bundleIdea(by("draft")); return g ? `<button class="small yel" id="bundleIdea" data-ids="${esc(g.ids.join(","))}">Suggested: bundle ${g.ids.length} ${esc(g.cat)} items, about ${money(g.sum)}</button>` : ""; })()}`;
@@ -1886,7 +2055,10 @@ function showView(v){
   for (const b of document.querySelectorAll(".nav button")) b.toggleAttribute("aria-current", b.dataset.v === v), b.dataset.v === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
   window.scrollTo({top: 0});
 }
-document.querySelector(".nav").addEventListener("click", e => { const b = e.target.closest("button[data-v]"); if (b) showView(b.dataset.v); });
+document.querySelector(".nav").addEventListener("click", e => { const b = e.target.closest("button[data-v]"); if (!b) return;
+  // leaving Shoot with photos of an item counts as Done with item
+  if (b.dataset.v !== "vShoot" && trayCount(curN) && autoWrite() && !meta[curN]?.sorting) { const was = curN; curN = nextN(); queueWrite(was); renderShot(); }
+  showView(b.dataset.v); });
 $("back").onclick = () => { flush(); closeEditor(); };
 
 /* ---------- setup guide ---------- */

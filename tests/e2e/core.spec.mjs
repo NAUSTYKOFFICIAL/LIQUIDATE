@@ -1,6 +1,6 @@
 // Core selling flow on a phone: sign up, Quick Shot with persistence, AI listings, editor features.
 import { test, expect } from "@playwright/test";
-import { mock, state, owner, go, shoot, writeOne, closeEditor, watchErrors, email, signUp } from "./helpers.mjs";
+import { mock, state, owner, go, shoot, writeOne, writeNow, bgDone, closeEditor, watchErrors, email, signUp } from "./helpers.mjs";
 
 test.beforeEach(async () => { await mock("/_reset"); });
 
@@ -30,18 +30,20 @@ test("quick shot photos survive a reload, then AI writes a full listing", async 
   await go(page, "vShoot");
   await shoot(page, ["p1.jpg", "p2.jpg"]);
   await page.fill("#shotNote", "Tested working, includes cord");
-  await page.click("#nextItem");
+  await page.click("#nextItem");                         // Done with item: the AI writes it in the background
+  await expect(page.locator("#aiChip")).toBeVisible();
   await shoot(page, ["p3.jpg"]);
-  await expect(page.locator("#shotCount")).toHaveText("3 photos saved, 2 items");
+  await expect(page.locator("#aiChip")).toBeHidden();
+  await expect(page.locator("#shotCount")).toHaveText("1 photo saved, 1 item");
   await page.reload();
   await expect(page.locator("#gate")).toBeHidden();
   await go(page, "vShoot");
-  await expect(page.locator("#shotCount")).toHaveText("3 photos saved, 2 items");
+  await expect(page.locator("#shotCount")).toHaveText("1 photo saved, 1 item");
   await page.click("#reviewBtn");
-  await expect(page.locator("#groups .grp")).toHaveCount(2);
-  await expect(page.locator("#groups .gnote").first()).toHaveValue("Tested working, includes cord");
+  await expect(page.locator("#groups .grp")).toHaveCount(1);
   await page.click("#write");
-  await expect(page.locator("#vPile")).toBeVisible({timeout: 20_000});
+  await expect(page.locator("#editor")).toBeVisible({timeout: 20_000});
+  await closeEditor(page);
   await expect(page.locator("#list .item")).toHaveCount(2);
   const s = await state();
   const listCalls = s.ai.calls.filter(c => /sell used items FAST/.test(c.head));
@@ -59,7 +61,8 @@ test("editor: platforms, fees, auction, notes, delivery, logistics, label scan",
   await writeOne(page);
   await expect(page.locator("#title")).toHaveValue(/Fender Blues Junior/);
   await expect(page.locator("#auc")).toContainText("Auction pick");
-  await expect(page.locator("#posts .post")).toHaveCount(4);              // ranked per platform
+  await expect(page.locator("#posts .post:has(a[data-k])")).toHaveCount(4);  // ranked per platform
+  await expect(page.locator("#postAll")).toContainText("Post to all 3 sites");   // one flow for the top 3
   await expect(page.locator("#posts .post.main")).toContainText("Reverb");
   await page.locator("#dLogi summary").click();
   await expect(page.locator("#netTbl tr")).toHaveCount(5);                // header + 4 sites
@@ -82,7 +85,7 @@ test("editor: platforms, fees, auction, notes, delivery, logistics, label scan",
   // local pickup only: shipping sites disappear
   await page.locator("summary", {hasText: "Delivery, site and condition"}).click();
   await page.selectOption("#ship", "local");
-  await expect(page.locator("#posts .post")).toHaveCount(2);
+  await expect(page.locator("#posts .post:has(a[data-k])")).toHaveCount(2);
   await expect(page.locator("#posts")).not.toContainText("eBay");
   await closeEditor(page);
   // the change synced
@@ -187,9 +190,10 @@ test("library import of many photos is AI-sorted into items", async ({ page }) =
   await owner(page);
   await go(page, "vShoot");
   await page.setInputFiles("#file", ["p1.jpg", "p2.jpg", "p3.jpg", "p4.jpg", "p5.jpg", "p6.jpg"].map(f => "tests/fixtures/" + f));
-  await expect(page.locator("#shotCount")).toHaveText("6 photos saved, 1 item");
-  await page.click("#reviewBtn");
-  await expect(page.locator("#groups .grp")).toHaveCount(4, {timeout: 15_000});  // mock pairs photos within each 5-photo AI batch: [1,2][3,4][5] + [6]
+  // no Review step: the AI sorts them into items, then writes each one in the background
+  await expect.poll(() => page.evaluate(() => liqT.count()), {timeout: 30_000}).toBe(4);  // mock pairs photos within each 5-photo AI batch: [1,2][3,4][5] + [6]
+  await bgDone(page);
+  await expect(page.locator("#reviewBtn")).toBeHidden();
 });
 
 test("original box: toggle while shooting, AI uses it, editor toggle edits the listing", async ({ page }) => {
@@ -203,11 +207,13 @@ test("original box: toggle while shooting, AI uses it, editor toggle edits the l
   await expect(page.locator("#shotBox")).not.toBeChecked();          // next item starts unchecked
   await shoot(page, ["p2.jpg"]);
   await page.reload(); await expect(page.locator("#gate")).toBeHidden(); await go(page, "vShoot");
+  await bgDone(page);
   await page.click("#reviewBtn");
-  await expect(page.locator("#groups .gbox").nth(0)).toBeChecked();  // survived the reload
-  await expect(page.locator("#groups .gbox").nth(1)).not.toBeChecked();
+  await expect(page.locator("#groups .gbox")).toHaveCount(1);         // item 1 was already written in the background
+  await expect(page.locator("#groups .gbox").nth(0)).not.toBeChecked();
   await page.click("#write");
-  await expect(page.locator("#vPile")).toBeVisible({timeout: 20_000});
+  await expect(page.locator("#editor")).toBeVisible({timeout: 20_000});
+  await closeEditor(page);
   const calls = (await state()).ai.calls.filter(c => /sell used items FAST/.test(c.head));
   expect(calls.map(c => c.box).sort()).toEqual([false, true]);
   await expect(page.locator("#list .item", {hasText: "Original box"})).toHaveCount(1);
@@ -267,7 +273,7 @@ test("guided camera walks each shot, retakes, skips, and sealed-new flows to the
   await page.click("#nextItem");
   await expect(page.locator("#gShot")).toHaveText("Front");
   await expect(page.locator('#condRow [aria-pressed="true"]')).toHaveCount(0);
-  await page.click("#reviewBtn"); await page.click("#write");
+  await writeNow(page);
   await expect.poll(async () => (await state()).ai.calls.filter(c => c.sealed).length, {timeout: 20_000}).toBeGreaterThan(0);
   await expect(page.locator("#editor")).toBeVisible({timeout: 20_000});
   await expect(page.locator("#cond")).toHaveValue("New, sealed");
@@ -439,10 +445,14 @@ test("damage close-ups, saved replies, white background and weekly auto price dr
   const blob = await page.evaluate(async () => { const c = document.createElement("canvas"); c.width = 800; c.height = 600; const x = c.getContext("2d"); x.fillStyle = "#9a8f7c"; x.fillRect(0, 0, 800, 600); x.fillStyle = "#202a60"; x.fillRect(250, 150, 300, 300); const b = await new Promise(r => c.toBlob(r, "image/jpeg", .9)); const r2 = await liqT.whiteBg(b, 400); if (!r2) return null; const d = r2.cv.getContext("2d").getImageData(0, 0, 400, 300).data, px = (X, Y) => [...d.slice((Y * 400 + X) * 4, (Y * 400 + X) * 4 + 3)]; return {corner: px(5, 5), mid: px(200, 150)}; });
   expect(blob.corner.every(v => v > 240)).toBe(true);
   expect(blob.mid[2]).toBeGreaterThan(70); expect(blob.mid[0]).toBeLessThan(60);
-  // auto drop: posted 8 days ago, steps toward the quick-sale price
+  // price drop: after 7 days unsold it is only suggested (10% off), until the seller turns on auto drop
   const id = await page.evaluate(async () => { const c = liqT.cur(), t = Date.now() - 8 * 864e5; await liqT.save({...c, status: "posted", price: 380, listedAt: t, posted: {reverb: t}}); await liqT.autoDrops(); return c.id; });
+  expect(await page.evaluate(id => liqT.item(id).price, id)).toBe(380);
+  await page.evaluate(async id => { const it = liqT.item(id); await liqT.save({...it, autoDrop: true}); await liqT.autoDrops(); }, id);
   await expect(page.locator("#toast")).toContainText("Lowered 1 price toward quick sale");
-  expect(await page.evaluate(id => liqT.item(id).price, id)).toBe(320);
+  expect(await page.evaluate(id => liqT.item(id).price, id)).toBe(340);
+  await page.evaluate(async id => { const it = liqT.item(id); await liqT.save({...it, lastDrop: Date.now() - 8 * 864e5}); await liqT.autoDrops(); }, id);
+  expect(await page.evaluate(id => liqT.item(id).price, id)).toBe(305);
   // next week it stops at the quick-sale price ($300), not below
   await page.evaluate(async id => { const it = liqT.item(id); await liqT.save({...it, lastDrop: Date.now() - 8 * 864e5}); await liqT.autoDrops(); }, id);
   expect(await page.evaluate(id => liqT.item(id).price, id)).toBe(300);
@@ -902,5 +912,57 @@ test("simple by default: extra options are folded away until opened", async ({ p
   await expect(page.locator("#bkSave")).toBeHidden();
   await expect(page.locator("#fSteps summary")).toContainText("Selling accounts");
   expect(visibleButtons).toBeLessThan(30);
+  expect(errs).toEqual([]);
+});
+
+test("fewer taps: note sets condition, swipe to sell, post to all sites in one flow, No AI mode", async ({ page, context }) => {
+  test.setTimeout(120_000);
+  const errs = watchErrors(page);
+  await owner(page, "fewtaps");
+  await go(page, "vShoot");
+  await shoot(page, ["p1.jpg"]);
+  await page.fill("#shotNote", "doesn't power on, cord included"); await page.locator("#shotNote").blur();
+  await expect(page.locator('#condRow [data-cond="For parts / not working"]')).toHaveAttribute("aria-pressed", "true");
+  await page.click("#nextItem");
+  await bgDone(page);
+  expect((await state()).ai.calls.at(-1).head.length).toBeGreaterThan(0);
+  await go(page, "vPile");
+  await expect(page.locator("#invBar")).toContainText("Swipe right to sell");
+  // swipe right on the row: it moves to To post
+  const row = page.locator("#list .item").first(); await expect(row).toBeVisible(); await row.evaluate(e => e.scrollIntoView({block: "center"})); const b = await row.boundingBox();
+  await page.mouse.move(b.x + 40, b.y + b.height / 2); await page.mouse.down();
+  await page.mouse.move(b.x + 120, b.y + b.height / 2, {steps: 4}); await page.mouse.move(b.x + 220, b.y + b.height / 2, {steps: 4}); await page.mouse.up();
+  await expect(page.locator("#toast")).toContainText("Moved to To post");
+  await page.click('#tabs [data-f="draft"]');
+  // swipe right on a To post row: the post-to-all flow starts
+  await page.waitForTimeout(600);
+  const r2 = page.locator("#list .item").first(); await expect(r2).toBeVisible(); await r2.evaluate(e => e.scrollIntoView({block: "center"})); const b2 = await r2.boundingBox();
+  await page.mouse.move(b2.x + 40, b2.y + b2.height / 2); await page.mouse.down();
+  await page.mouse.move(b2.x + 120, b2.y + b2.height / 2, {steps: 4}); await page.mouse.move(b2.x + 220, b2.y + b2.height / 2, {steps: 4}); await page.mouse.up();
+  await expect(page.locator("#modal")).toBeVisible();
+  const n = await page.locator("#modal .gdots i").count(); expect(n).toBeGreaterThan(1);
+  for (let i = 0; i < n; i++) {
+    const link = page.locator(i ? "#paNext" : "#paOpen");
+    const pop = context.waitForEvent("page").catch(() => null);
+    await link.click(); const p = await pop; await p?.close();
+    await expect(page.locator("#modal h2")).toContainText("Posted on");
+  }
+  await page.click("#paDone");
+  await expect(page.locator("#modal")).toBeHidden();
+  await expect(page.locator("#edHead")).toHaveText("Listed");
+  await expect(page.locator("#posts .done")).toHaveCount(n);
+  await closeEditor(page);
+  // No AI: Done with item puts it straight in inventory, with a way to let the AI write it later
+  await go(page, "vShoot");
+  await page.locator("#fShoot summary").click().catch(() => {});
+  await page.click('#aiLvl [data-ai="none"]');
+  await expect(page.locator("#fShootWhy")).toContainText("AI: No AI");
+  const before = (await state()).ai.calls.length;
+  await shoot(page, ["p2.jpg"]); await page.fill("#shotNote", "Box of printer paper"); await page.click("#nextItem");
+  await bgDone(page);
+  expect((await state()).ai.calls.length).toBe(before);
+  await page.evaluate(() => liqT.open(liqT.newest()[0]));
+  await expect(page.locator("#title")).toHaveValue("Box of printer paper");
+  await expect(page.locator("#why")).toContainText("No AI used");
   expect(errs).toEqual([]);
 });

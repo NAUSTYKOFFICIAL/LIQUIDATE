@@ -30,11 +30,24 @@ export async function owner(page, tag = "owner"){
 export async function go(page, view){ await page.click(`nav button[data-v="${view}"]`); await expect(page.locator("#" + view)).toBeVisible(); }
 // Waits for each photo to be counted, not just for a "Saved" toast (the last photo's toast can still be showing).
 export async function shoot(page, files){
+  await expect.poll(() => page.evaluate(() => window.liqT ? liqT.bg() : 0), {timeout: 30_000}).toBe(0);   // tray counts are stable once the background writer is idle
   for (const f of files) {
     const n = await page.evaluate(() => parseInt(document.getElementById("shotCount").textContent) || 0);
     await page.setInputFiles("#cam", `tests/fixtures/${f}`);
     await expect(page.locator("#shotCount")).toContainText(`${n + 1} photo`);
   }
+}
+// Done with item hands items to the AI in the background. Wait for it, then (like the old Write) open a single
+// new item in the editor, or show Inventory for several.
+export const bgDone = (page, timeout = 30_000) => expect.poll(() => page.evaluate(() => liqT.bg()), {timeout}).toBe(0);
+export async function writeNow(page){
+  const before = await page.evaluate(() => liqT.count());
+  if (await page.locator("#nextItem").isVisible()) await page.click("#nextItem");
+  await expect.poll(() => page.evaluate(() => liqT.bg()), {timeout: 30_000}).toBe(0);
+  const made = await page.evaluate(() => liqT.count()) - before;
+  await page.evaluate(() => liqT.view("vPile"));
+  if (made <= 1) await page.evaluate(() => liqT.open(liqT.newest()[0]));
+  return made;
 }
 export async function writeOne(page, files = ["p1.jpg", "p2.jpg"], sell = true){
   await go(page, "vShoot"); await shoot(page, files);

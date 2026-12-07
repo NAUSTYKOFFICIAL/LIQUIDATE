@@ -350,6 +350,11 @@ button.small,a.btn.small,label.btn.small,.row>button,.row>.btn,.post .btn,.post 
 .aichip[hidden]{display:none}.aichip .spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--blue);animation:spin .9s linear infinite}
 body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var(--money);color:var(--money)}.aichip.done .spin{display:none}
 
+.stats .arr{flex:none;align-self:center;color:var(--mute);font-style:normal;font-weight:800}.stats button.stat{min-height:32px;color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.recent{margin:10px 0 0}.recent .rh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}.recent .rrow{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.recent .rrow::-webkit-scrollbar{display:none}
+.recent .rc{flex:none;width:104px;display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:4px;border-radius:12px;min-height:0;text-align:left;font-weight:600}.recent .rc img,.recent .rc .ph{width:100%;height:92px;object-fit:cover;border-radius:9px;background:var(--tag)}.recent .rt{font-size:12px;line-height:1.2;white-space:normal;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.recent .rp{font-size:12px;color:var(--money)}
+.flow{display:flex;gap:4px;list-style:none;margin:4px 0 8px;padding:0;counter-reset:f}.flow li{flex:1;text-align:center;font-size:12px;font-weight:700;padding:6px 2px;border-radius:8px;background:var(--card);color:var(--mute);white-space:nowrap}.flow li.ok{color:var(--money)}.flow li.now{background:var(--blue);color:#fff}
+#flowNext{width:100%;margin:0 0 10px}
 </style>
 </head>
 <body>
@@ -396,6 +401,7 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
     </div>
     <div class="notebar" style="flex-basis:100%"><input type="text" id="shotNote" placeholder="Note for this item. Tap the mic to talk." aria-label="Note for this item"><button class="small mic" id="micBtn" aria-label="Talk a note" hidden>🎤</button></div>
   </div>
+  <section class="recent" id="recent" hidden></section>
   <details class="fold" id="fShoot" style="margin-top:8px"><summary><b>More options</b> <span class="why" id="fShootWhy">AI, sweep, box, size</span></summary>
     <div class="seg" id="aiLvl" role="group" aria-label="How much AI" style="flex-basis:100%;align-items:center"><span class="why" style="flex:none">AI:</span><button data-ai="none" aria-pressed="false">No AI</button><button data-ai="light" aria-pressed="false">Light</button><button data-ai="heavy" aria-pressed="false">Heavy</button></div>
     <label class="chk" style="flex-basis:100%"><input type="checkbox" id="sweepOn"> <b>Room sweep:</b> shoot everything in a row, the AI sorts photos into items</label>
@@ -534,6 +540,7 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
 <section class="sheet" id="editor" hidden>
   <div class="sheetbar"><button class="small" id="back">‹ Back</button><span class="st" id="edHead">Ready to post</span><span style="width:76px"></span></div>
   <div class="in">
+    <div id="edFlow"></div>
     <div class="rev" id="revBox" hidden></div>
     <div class="auc" id="auc" hidden></div>
     <div class="nudge" id="nudge" hidden></div>

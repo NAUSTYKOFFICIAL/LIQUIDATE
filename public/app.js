@@ -394,7 +394,7 @@ function renderChip(){
   const n = typeof bgCount === "function" ? bgCount() + itemNums().filter(k => meta[k]?.sorting).length : 0, c = $("aiChip"); if (!c) return;
   if (c.classList.contains("done") && !n) return; c.classList.remove("done");
   c.hidden = !n; if (n) $("aiChipTxt").textContent = itemNums().some(k => meta[k]?.sorting) && !bgCount() ? "AI sorting photos…" : `AI writing ${n} listing${n === 1 ? "" : "s"}…`;
-  if ($("fShootWhy")) $("fShootWhy").textContent = `AI: ${AILN[AIL()]} · room sweep, box, size`;
+  if ($("fShootWhy")) $("fShootWhy").textContent = `AI: ${AILN[AIL()]} · sweep, box, size`;
   for (const b of $("aiLvl")?.querySelectorAll("[data-ai]") || []) b.setAttribute("aria-pressed", String(b.dataset.ai === AIL()));
 }
 $("aiChip").onclick = () => { showView("vPile"); setTab("inv"); };
@@ -863,7 +863,7 @@ function photosOf(it){ return photoMem[it.id] || []; }
 // The newest matter: a group photo added later with Add photos sits at the end and must not be left out.
 function aiPick(ph, must = []){ const out = []; for (const p of [...must, ph[0], ...ph.slice(1).reverse()]) if (p && !out.includes(p) && out.length < imgMax) out.push(p); return out.sort((a, b) => (must.includes(b) - must.includes(a)) || (ph.indexOf(a) - ph.indexOf(b))); }
 function openEditor(it){
-  cur = it; lastSite = null; const ed = $("editor"); const fresh = ed.hidden; ed.hidden = false; if (fresh) ed.scrollTop = 0; document.body.style.overflow = "hidden";
+  cur = it; setTimeout(renderFlow, 0); lastSite = null; const ed = $("editor"); const fresh = ed.hidden; ed.hidden = false; if (fresh) ed.scrollTop = 0; document.body.style.overflow = "hidden";
   $("edHead").textContent = {inv: "Undecided", keep: "Keeping", review: ROLE === "member" ? "Waiting for OK" : "Review", changes: "Sent back", sold: "Sold", posted: "Listed", pending: "Buyer coming", free: "Free pile", gone: "Given away"}[it.status] || "Ready to post";
   renderRev(); renderLogi(); renderPick(); renderPhFix(); $("floor").value = it.floor || ""; $("floor").placeholder = String(floorOf(it)); $("buyerMsg").value = ""; $("chkOut").innerHTML = ""; $("scanNote").textContent = "Shoot the model sticker, barcode or serial plate up close. I'll read the exact model and add it to the notes.";
   $("ownWrap").hidden = PEOPLE.length < 2 || !!it._fam || ROLE === "member"; $("own").innerHTML = PEOPLE.map(n => `<option>${esc(n)}</option>`).join(""); $("own").value = ownerOf(it);
@@ -2017,12 +2017,38 @@ $("bundleBar").onclick = e => {
   if (e.target.id === "bundleIdea") { bundling = true; picked = new Set(e.target.dataset.ids.split(",")); render(); toast("Picked the cheap items that go well together. Tap to change, then Bundle."); }
   if (e.target.id === "bundleOff") { bundling = false; picked.clear(); render(); }
 };
+// Shoot screen: what you just added, as photos you can tap (so a photo split into 5 pedals shows 5 pedals)
+function renderRecent(){
+  const el = $("recent"); if (!el) return;
+  const list = mine().filter(x => x.created && Date.now() - x.created < 6 * 3600e3 && !["gone"].includes(x.status)).sort((a, b) => b.created - a.created).slice(0, 20);
+  el.hidden = !list.length;
+  el.innerHTML = list.length ? `<div class="rh"><b>Just added</b><span class="why">${list.length} item${list.length === 1 ? "" : "s"} · tap to open</span></div><div class="rrow">${list.map(x => `<button class="rc" data-id="${esc(x.id)}">${typeof x.thumb === "string" && x.thumb.startsWith("data:image/") ? `<img alt="" src="${esc(x.thumb)}">` : `<span class="ph"></span>`}<span class="rt">${esc(String(x.title || "Item").slice(0, 28))}</span><span class="rp">${x.price ? money(x.price) : "—"} · ${esc({inv: "decide", draft: "post", posted: "listed", pending: "buyer", sold: "sold", free: "free", keep: "keep"}[x.status] || "")}</span></button>`).join("")}</div>` : "";
+}
+$("recent").addEventListener("click", e => { const b = e.target.closest("[data-id]"); if (!b) return; const it = items.find(x => x.id === b.dataset.id); if (it) openEditor(it); });
+$("stats").addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (!b) return; if (b.dataset.go === "shoot") { showView("vShoot"); return; } showView("vPile"); setTab(b.dataset.go); });
+// One line at the top of an item: where it is on the way to a sale, and the one thing to do next.
+function renderFlow(){
+  const it = cur, el = $("edFlow"); if (!el || !it) return;
+  const st = it.status, steps = ["Photos", "Listing", "Decide", "Post", "Sold"];
+  const at = {inv: 2, keep: 2, review: 2, changes: 2, draft: 3, posted: 4, pending: 4, sold: 5, gone: 5, free: 3}[st] ?? 2;
+  const next = {inv: ["Sell it", "sell"], draft: [`Post to ${allTodo(it).length > 1 ? "all " + allTodo(it).length + " sites" : SITES[allTodo(it)[0] || it.site]?.short || "the site"}`, "post"], posted: ["Mark sold", "sold"], pending: ["Mark sold", "sold"], free: ["It's gone", "gone"]}[st];
+  el.innerHTML = `<ol class="flow">${steps.map((x, i) => `<li class="${i < at ? "ok" : i === at ? "now" : ""}">${i < at ? "✓ " : ""}${x}</li>`).join("")}</ol>` + (next ? `<button class="go" id="flowNext">Next: ${esc(next[0])} ›</button>` : st === "sold" ? `<p class="why" style="margin:6px 0 0">Sold${it.soldFor ? " for " + money(it.soldFor) : ""}. Done.</p>` : "");
+  el.dataset.next = next ? next[1] : "";
+}
+$("edFlow").addEventListener("click", e => {
+  if (e.target.id !== "flowNext" || !cur) return; const n = $("edFlow").dataset.next; flush();
+  if (n === "post") { if (allTodo(cur).length) postAll(); else toast("Already posted on your sites."); return; }
+  $("statusBtns").querySelector(`[data-s="${n}"]`)?.click();
+});
 function render(){
   renderWho(); renderPeople(); try { renderDups(mine()); renderTakedown(); if (typeof renderPkSoon === "function") renderPkSoon(); if (typeof renderDue === "function") renderDue(); } catch (e) { reportErr(e); } if (!deepDone && items.length) setTimeout(openDeepLink, 0); if (items.some(x => x.status === "posted")) setTimeout(autoDrops, 0);
   const pool = mine(), by = (...s) => pool.filter(x => s.includes(x.status));
   const sum = (arr, f) => arr.reduce((a, x) => a + (Number(x[f]) || 0), 0);
   const drops = by("posted").filter(dropInfo).length;
-  $("stats").innerHTML = `<span class="stat"><b>${by("inv").length + by("keep").length}</b>in inventory · ${money(sum(by("inv", "keep"), "price")) || "$0"}</span><span class="stat"><b>${by("draft").length}</b>to post</span><span class="stat"><b>${by("posted").length}</b>listed · ${money(sum(by("posted"), "price")) || "$0"}</span>${by("pending").length ? `<span class="stat"><b>${by("pending").length}</b>buyer coming</span>` : ""}<span class="stat"><b>${money(sum(by("sold"), "soldFor")) || "$0"}</b>sold (${by("sold").length})</span>${drops ? `<span class="stat hot"><b>${drops}</b>need a price drop</span>` : ""}`;
+  // The header is the road to a sale: shoot › decide › post › listed › sold. Tap a step to see those items.
+  const shooting = itemNums().length, arrow = `<i class="arr">›</i>`;
+  $("stats").innerHTML = [`<button class="stat" data-go="shoot"><b>${shooting}</b>shooting</button>`, `<button class="stat" data-go="inv"><b>${by("inv").length}</b>to decide${by("inv").length ? " · " + (money(sum(by("inv"), "price")) || "$0") : ""}</button>`, `<button class="stat" data-go="draft"><b>${by("draft").length}</b>to post</button>`, `<button class="stat" data-go="posted"><b>${by("posted").length}</b>listed · ${money(sum(by("posted"), "price")) || "$0"}</button>`, ...(by("pending").length ? [`<button class="stat" data-go="pending"><b>${by("pending").length}</b>buyer coming</button>`] : []), `<button class="stat" data-go="sold"><b>${money(sum(by("sold"), "soldFor")) || "$0"}</b>sold (${by("sold").length})</button>`].join(arrow) + (drops ? `<button class="stat hot" data-go="posted"><b>${drops}</b>need a price drop</button>` : "");
+  renderRecent();
   const revN = (ROLE === "owner" ? items : pool).filter(inReview).length;
   const inv = by("inv"), invVal = sum(inv, "price");
   if (!tabPicked && pool.length && filter === "inv" && !inv.length) { const f = ["draft", "posted", "pending", "keep"].find(f => by(f).length); if (f) { filter = f; [...$("tabs").children].forEach(x => x.setAttribute("aria-pressed", x.dataset.f === f)); } }

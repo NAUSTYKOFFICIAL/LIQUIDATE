@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handle, extractJson, validate, emailAllowed } from "../supabase/functions/ai/index.ts";
 
-const ENV = { SUPABASE_URL: "https://x.supabase.co", SUPABASE_ANON_KEY: "anon", GEMINI_API_KEY: "g" };
+const ENV = { SUPABASE_URL: "https://x.supabase.co", SUPABASE_ANON_KEY: "anon", GEMINI_API_KEY: "g", ALLOWED_EMAILS: "sam@example.com" };
 const json = (status, body) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const req = (body, token = "tok") => new Request("https://fn/ai", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
 function fakeNet({ user = { id: "u1", email: "sam@example.com" }, bump = json(200, 1), gemini = [], own = null, openai = [] } = {}) {
@@ -34,7 +34,9 @@ test("validate rejects junk", () => {
   assert.equal(validate({ prompt: "x", images: [{ type: "image/jpeg", data: "abc" }] }), "");
 });
 test("allow list", () => {
-  assert.ok(emailAllowed("a@b.com", ""));
+  assert.ok(!emailAllowed("a@b.com", ""), "empty list shares the server key with nobody");
+  assert.ok(!emailAllowed("a@b.com", undefined));
+  assert.ok(emailAllowed("a@b.com", "*"));
   assert.ok(emailAllowed("A@Fam.com", "@fam.com"));
   assert.ok(!emailAllowed("x@evil.com", "sam@x.com, @fam.com"));
 });
@@ -53,6 +55,12 @@ test("invalid token → session_expired", async () => {
 test("allow list blocks other emails", async () => {
   const r = await handle(req({ prompt: "hi" }), { env: { ...ENV, ALLOWED_EMAILS: "@fam.com" }, fetchFn: fakeNet().fetchFn });
   assert.equal(r.status, 403);
+});
+test("no allow list → a stranger's account can't use the server key", async () => {
+  const net = fakeNet({ user: { id: "s1", email: "stranger@example.net" } });
+  const r = await handle(req({ prompt: "hi" }), { env: { ...ENV, ALLOWED_EMAILS: "" }, fetchFn: net.fetchFn });
+  assert.equal(r.status, 403); assert.equal((await r.json()).error.code, "needs_own_key");
+  assert.ok(!net.calls.some(c => /generativelanguage|bump_ai_usage/.test(c.url)), "no AI or usage call made");
 });
 test("happy path: images go to Gemini inline, JSON comes back", async () => {
   const net = fakeNet({ gemini: [okGemini({ title: "Fender Blues Jr" })] });
@@ -97,7 +105,7 @@ test("not in a household → not_granted", async () => {
   assert.equal((await (await handle(req({ prompt: "x" }), { env: ENV, fetchFn: net.fetchFn })).json()).error.code, "not_granted");
 });
 test("no keys at all → ai_not_configured", async () => {
-  const r = await handle(req({ prompt: "x" }), { env: { SUPABASE_URL: ENV.SUPABASE_URL, SUPABASE_ANON_KEY: "anon" }, fetchFn: fakeNet().fetchFn });
+  const r = await handle(req({ prompt: "x" }), { env: { SUPABASE_URL: ENV.SUPABASE_URL, SUPABASE_ANON_KEY: "anon", ALLOWED_EMAILS: "sam@example.com" }, fetchFn: fakeNet().fetchFn });
   assert.equal((await r.json()).error.code, "ai_not_configured");
 });
 test("Claude provider sends base64 images and parses JSON", async () => {

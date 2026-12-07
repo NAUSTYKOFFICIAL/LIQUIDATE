@@ -1847,7 +1847,8 @@ $("aiBox")?.addEventListener("click", async e => {
 window.addEventListener("liq-installable", renderAcct);
 window.addEventListener("liq-sync", e => { syncState = e.detail; const n = $("syncState"); if (n) renderAcct(); });
 window.addEventListener("liq-sync-error", e => toast(e.detail?.quota ? "Storage is full. Delete some sold items." : "A change couldn't sync and was undone: " + String(e.detail?.message || "").slice(0, 80)));
-window.addEventListener("liq-update", () => { const b = $("updBanner"); if (b) b.hidden = false; });
+const showUpd = () => { const b = $("updBanner"); if (b) b.hidden = false; };
+window.addEventListener("liq-update", showUpd); if (window.liqUpdateReady) showUpd();
 $("updBanner")?.addEventListener("click", () => location.reload());
 async function loadMembers(){
   if (PL.mode !== "account" || ROLE !== "owner") return;

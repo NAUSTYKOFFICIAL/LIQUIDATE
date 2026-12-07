@@ -1,7 +1,7 @@
 /* Liquidate service worker: the app opens offline. Data and photos are handled by the app itself
    (IndexedDB + sync queue), so only the app's own files are cached here. Bump VERSION on every deploy. */
 const VERSION = "liq-v1";
-const SHELL = ["./", "index.html", "app.js", "platform.js", "config.js", "vendor/supabase.js", "vendor/qrcode.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/maskable-512.png"];
+const SHELL = ["./", "index.html", "app.js", "platform.js", "go.js", "config.js", "vendor/supabase.js", "vendor/qrcode.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/maskable-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, {cache: "reload"})))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k.startsWith("liq-")).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {

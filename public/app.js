@@ -1767,7 +1767,14 @@ document.querySelector(".nav").addEventListener("click", e => { const b = e.targ
 $("back").onclick = () => { flush(); closeEditor(); };
 
 /* ---------- setup guide ---------- */
-const PLAY = id => IOS ? `https://apps.apple.com/app/id${{"com.ebay.mobile": "282614216", "com.reverb.app": "674604876", "com.facebook.katana": "284882215", "com.google.android.gm": "422689480"}[id]}` : `https://play.google.com/store/apps/details?id=${id}`;
+const APPIDS = {"com.ebay.mobile": "282614216", "com.reverb.app": "674604876", "com.facebook.katana": "284882215", "com.google.android.gm": "422689480"};
+const PLAY = id => IOS ? `https://apps.apple.com/app/id${APPIDS[id]}` : `https://play.google.com/store/apps/details?id=${id}`;
+// What a setup QR opens. App store links go through LiquiDate (?app=…) so the phone that scans picks the App Store or Google Play itself.
+const APP_URL = location.origin + location.pathname;
+function scanUrl(u){
+  const pkg = (u.match(/play\.google\.com\/store\/apps\/details\?id=([\w.]+)/) || [])[1] || Object.keys(APPIDS).find(k => u.includes("/id" + APPIDS[k]));
+  return pkg ? `${APP_URL}?app=${pkg}` : u;
+}
 const GMAILQ = "from:(ebay.com OR reverb.com OR craigslist.org OR facebookmail.com)";
 const STEPS = [
   {k: "ebay", t: "eBay", d: "For shippable items, auctions and parts. Reaches the whole US. Fee about 13% of the sale; buyer pays shipping.", s: [
@@ -1891,14 +1898,35 @@ function renderSetup(){
   if ($("foldSteps")) $("foldSteps").textContent = left ? `${done} of ${ST.length} done` : "All set up";
   $("setupBar").style.width = `${Math.round(done / ST.length * 100)}%`;
   const sh = startHere(); if (sh) $("setupHint").innerHTML = sh; else $("setupHint").textContent = left ? `Next: ${ST.find(s => !setup[s.k]).t}` : "You're ready to sell. Head to Shoot.";
-  $("steps").innerHTML = ST.map((s, i) => `<div class="step${setup[s.k] ? " ok" : ""}"><div class="sh"><button class="check" data-ck="${s.k}" aria-label="${setup[s.k] ? "Mark not done" : "Mark done"}: ${esc(s.t)}">${setup[s.k] ? "✓" : i + 1}</button><div><h3>${esc(s.t)}</h3><p class="why" style="margin-top:2px">${esc(s.d)}</p></div></div>
+  const qrTop = left ? `<div class="card" style="margin-bottom:10px"><b>Set up faster with QR codes</b><p class="why" style="margin-top:2px">Open Setup on a computer or tablet, tap <b>All setup QR codes</b>, and point your phone camera at each one. It opens the right app store page or sign-up page on your phone.</p><div class="chips"><button class="small yel" id="qrSheet">All setup QR codes</button><button class="small" id="qrPhone">Open this on my phone</button></div></div>` : "";
+  $("steps").innerHTML = qrTop + ST.map((s, i) => `<div class="step${setup[s.k] ? " ok" : ""}"><div class="sh"><button class="check" data-ck="${s.k}" aria-label="${setup[s.k] ? "Mark not done" : "Mark done"}: ${esc(s.t)}">${setup[s.k] ? "✓" : i + 1}</button><div><h3>${esc(s.t)}</h3><p class="why" style="margin-top:2px">${esc(s.d)}</p></div></div>
     ${setup[s.k] ? "" : `<ol>${s.s.map(x => `<li>${esc(x)}</li>`).join("")}</ol>${s.copy ? `<p style="margin:8px 0 0"><code>${esc(s.copy)}</code></p>` : ""}
-    <div class="chips">${(s.a || []).map(([l, u]) => `<a class="btn small" href="${u}" target="_blank" rel="noopener">${esc(l)}</a>`).join("")}${s.copy ? `<button class="small" data-cp="${s.k}">Copy search</button>` : ""}<button class="small yel" data-ck="${s.k}">Done</button>${s.extra ? `<button class="small" data-rmx="${s.k.slice(2)}">Remove</button>` : ""}</div>`}</div>`).join("");
+    <div class="chips">${(s.a || []).map(([l, u]) => `<a class="btn small" href="${u}" target="_blank" rel="noopener">${esc(l)}</a>`).join("")}${(s.a || []).length ? `<button class="small" data-qrs="${s.k}" aria-label="QR codes for ${esc(s.t)}">QR</button>` : ""}${s.copy ? `<button class="small" data-cp="${s.k}">Copy search</button>` : ""}<button class="small yel" data-ck="${s.k}">Done</button>${s.extra ? `<button class="small" data-rmx="${s.k.slice(2)}">Remove</button>` : ""}</div>`}</div>`).join("");
   const b = $("bSetup"); b.hidden = !left; b.textContent = left;
   const bn = $("setupBanner"); bn.hidden = !left || !items.length || items.length > 3;
   bn.innerHTML = `<span>Finish setup: <b>${done} of ${ST.length}</b> done. Link your accounts so posting is one tap.</span>`;
 }
+// Setup QR codes: one step's links, all unfinished steps on one sheet, or LiquiDate itself so the phone opens straight to Setup.
+const PHONE_URL = APP_URL + "?view=setup";
+function showStepQr(k, i = 0){
+  const s = allSteps().find(x => x.k === k); if (!s?.a?.length) return;
+  const L = s.a; i = Math.min(i, L.length - 1);
+  ask(`<h2 style="margin-top:0">${esc(s.t)}</h2><div class="qrtabs">${L.map(([n], j) => `<button class="small${j === i ? " yel" : ""}" data-sq="${j}">${esc(n)}</button>`).join("")}</div>${qrSvg(scanUrl(L[i][1]))}<p class="why" style="text-align:center">Point your phone camera at the code and tap the link that pops up.${/\?app=/.test(scanUrl(L[i][1])) ? " It opens the App Store on iPhone or Google Play on Android." : ""}</p><div class="chips"><button id="mNo">Done</button><button class="yel" id="mYes">Mark ${esc(s.t)} done</button></div>`, async () => { setup[k] = true; await saveSetup(); renderSetup(); toast(`${s.t} marked done.`); });
+  $("modalBody").querySelectorAll("[data-sq]").forEach(b => b.onclick = () => showStepQr(k, +b.dataset.sq));
+}
+function showQrSheet(){
+  const small = u => qrSvg(u).replace('class="qr"', 'class="qr" style="width:100%;max-width:150px;height:auto;margin:4px auto;padding:4px"');
+  const ST = allSteps().filter(s => !setup[s.k] && s.a?.length);
+  const cell = (label, u) => `<div style="text-align:center;break-inside:avoid">${small(u)}<div class="why" style="font-size:13px;line-height:1.25">${esc(label)}</div></div>`;
+  ask(`<h2 style="margin-top:0">Scan to set up</h2><p class="why">Point your phone camera at each code, top to bottom. Each one opens on your phone. Tick a site off in Setup once you're signed in.</p>
+    <h3 style="margin:12px 0 4px">LiquiDate</h3><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${cell("Open LiquiDate Setup on my phone", PHONE_URL)}</div>
+    ${ST.map(s => `<h3 style="margin:14px 0 4px">${esc(s.t)}</h3><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${s.a.map(([l, u]) => cell(l, scanUrl(u))).join("")}</div>`).join("") || `<p class="why">Every site with a link is done.</p>`}
+    <div class="chips" style="margin-top:12px"><button id="mNo">Done</button><button id="mYes" hidden></button></div>`, () => {});
+}
 $("steps").addEventListener("click", async e => {
+  const q = e.target.closest("[data-qrs]"); if (q) { showStepQr(q.dataset.qrs); return; }
+  if (e.target.closest("#qrSheet")) { showQrSheet(); return; }
+  if (e.target.closest("#qrPhone")) { ask(`<h2 style="margin-top:0">Open on your phone</h2>${qrSvg(PHONE_URL)}<p class="why" style="text-align:center">Scan with your phone camera. LiquiDate opens on the Setup screen. Sign in with the same account and everything is there.</p><div class="chips"><button id="mNo">Done</button><button id="mYes" hidden></button></div>`, () => {}); return; }
   const c = e.target.closest("[data-ck]"), p = e.target.closest("[data-cp]"), x = e.target.closest("[data-rmx]");
   if (x) { delete extras[x.dataset.rmx]; delete setup["x_" + x.dataset.rmx]; await saveSetup(); renderSetup(); return; }
   if (c) { setup[c.dataset.ck] = !setup[c.dataset.ck]; await saveSetup(); renderSetup(); }
@@ -1906,6 +1934,7 @@ $("steps").addEventListener("click", async e => {
 });
 $("setupBanner").onclick = () => showView("vSetup");
 renderSetup();
+if (new URLSearchParams(location.search).get("view") === "setup") { showView("vSetup"); if ($("fSteps")) $("fSteps").open = true; history.replaceState(null, "", location.pathname + location.hash); }
 $("goShoot").onclick = () => { showView("vShoot"); scrollTo(0, 0); };
 (async () => {
   try {

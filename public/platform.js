@@ -348,7 +348,7 @@ function showSignIn(mode = "in"){
     <form id="gForm" novalidate>
       <label class="f" for="gEmail">Email</label><input type="email" id="gEmail" autocomplete="email" inputmode="email" required>
       <label class="f" for="gPw">Password</label><input type="password" id="gPw" autocomplete="${up ? "new-password" : "current-password"}" minlength="8" required>
-      ${up ? `<label class="f" for="gInv">Invite code</label><input id="gInv" autocomplete="off" autocapitalize="characters" maxlength="12" value="${esc(LS.get("liq-invite") || LS.get("liq-join") || "")}" placeholder="From your invite link">` : ""}
+      ${up ? `<label class="f" for="gInv">Invite code</label><input type="text" id="gInv" autocomplete="off" autocapitalize="characters" maxlength="12" value="${esc(LS.get("liq-invite") || LS.get("liq-join") || "")}" placeholder="From your invite link">` : ""}
       <p class="gmsg" id="gateMsg" hidden></p>
       <button class="go" id="gGo" type="submit" style="margin-top:14px">${up ? "Create account" : "Sign in"}</button>
       ${up ? `<p class="note" style="text-align:center">By creating an account you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of Use and Privacy note</a>.</p>` : ""}

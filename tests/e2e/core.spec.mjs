@@ -394,6 +394,9 @@ test("pricing tiers, sell-or-wait advice, codes and included accessories show on
   await expect(page.locator("#tiers .tier")).toHaveCount(3);
   await expect(page.locator("#tiers")).toContainText("Patient max");
   await expect(page.locator("#tiers")).toContainText("~30 days");
+  // the red-to-green slider sets the price
+  await page.locator("#priceSlide").fill("340");
+  await expect(page.locator("#price")).toHaveValue("340");
   await expect(page.locator("#tiers .advice")).toContainText("Worth the wait");
   await expect(page.locator("#tiers .advice")).toContainText("$90 more");
   await expect(page.locator("#codesLine")).toContainText("UPC: 885978123456");
@@ -915,6 +918,13 @@ test("simple by default: extra options are folded away until opened", async ({ p
   expect(errs).toEqual([]);
 });
 
+// Swipe the first list row right. The list can re-render under us, so find the row again until it holds still.
+async function swipeRight(page){
+  let b = null;
+  await expect.poll(async () => { const r = page.locator("#list .item").first(); try { await r.evaluate(e => e.scrollIntoView({block: "center"}), null, {timeout: 1000}); b = await r.boundingBox({timeout: 1000}); } catch { b = null; } return !!b; }, {timeout: 10_000}).toBe(true);
+  await page.mouse.move(b.x + 40, b.y + b.height / 2); await page.mouse.down();
+  await page.mouse.move(b.x + 120, b.y + b.height / 2, {steps: 4}); await page.mouse.move(b.x + 220, b.y + b.height / 2, {steps: 4}); await page.mouse.up();
+}
 test("fewer taps: note sets condition, swipe to sell, post to all sites in one flow, No AI mode", async ({ page, context }) => {
   test.setTimeout(120_000);
   const errs = watchErrors(page);
@@ -929,16 +939,12 @@ test("fewer taps: note sets condition, swipe to sell, post to all sites in one f
   await go(page, "vPile");
   await expect(page.locator("#invBar")).toContainText("Swipe right to sell");
   // swipe right on the row: it moves to To post
-  const row = page.locator("#list .item").first(); await expect(row).toBeVisible(); await row.evaluate(e => e.scrollIntoView({block: "center"})); const b = await row.boundingBox();
-  await page.mouse.move(b.x + 40, b.y + b.height / 2); await page.mouse.down();
-  await page.mouse.move(b.x + 120, b.y + b.height / 2, {steps: 4}); await page.mouse.move(b.x + 220, b.y + b.height / 2, {steps: 4}); await page.mouse.up();
+  await swipeRight(page);
   await expect(page.locator("#toast")).toContainText("Moved to To post");
   await page.click('#tabs [data-f="draft"]');
   // swipe right on a To post row: the post-to-all flow starts
   await page.waitForTimeout(600);
-  const r2 = page.locator("#list .item").first(); await expect(r2).toBeVisible(); await r2.evaluate(e => e.scrollIntoView({block: "center"})); const b2 = await r2.boundingBox();
-  await page.mouse.move(b2.x + 40, b2.y + b2.height / 2); await page.mouse.down();
-  await page.mouse.move(b2.x + 120, b2.y + b2.height / 2, {steps: 4}); await page.mouse.move(b2.x + 220, b2.y + b2.height / 2, {steps: 4}); await page.mouse.up();
+  await swipeRight(page);
   await expect(page.locator("#modal")).toBeVisible();
   const n = await page.locator("#modal .gdots i").count(); expect(n).toBeGreaterThan(1);
   for (let i = 0; i < n; i++) {

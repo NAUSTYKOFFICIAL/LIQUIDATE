@@ -662,6 +662,7 @@ Also write a version tuned to each platform's own market and conventions, in "ve
 - reverb: title as Make + Model + year or finish if known. Price in line with Reverb's sold prices (buyers there pay a bit more for gear; fees about 8%). Description for musicians: playability, electronics, mods, wear, case or accessories.
 - facebook: short, plain title buyers would search (brand + item), round-number price at the local fair price (buyers will haggle a little), 2-5 short lines, ends with "Pickup in ${town()}."
 - craigslist: title brand + model + item, round price, plain concise text, ends with "Pickup in ${town()}. If the ad is up, it's available."
+BOUTIQUE AND SMALL MAKERS: read the maker's name printed on the item. Boutique, small-batch and artist brands (e.g. Solar Guitars, JHS, EarthQuaker Devices, Walrus Audio, Chase Bliss, Strymon, Wampler, Fortin, Revv, Keeley, Mesa) hold value far better than mass-market gear. Price them from sold prices of that exact model, never from generic or mass-market prices (an MXR-type price for a boutique pedal is wrong). Used in good working shape they usually sell for about 65-85% of the current new price; say the new price in "basis". If it can ship, rank Reverb first for music gear like this.
 AUCTION CHECK: fixed price is the default. Recommend an eBay auction only when the item is likely to fetch MORE at auction than at a fixed price: rare, collectible, vintage, discontinued, high demand with several bidders likely, or prices currently rising (e.g. vintage or boutique music gear, collectible electronics). Never for ordinary used goods, office supplies, or anything worth under about $75. If recommended, give a starting bid (low enough to attract bidders, usually 40-60% of expected), a reserve only if the expected price is high and a low final would really hurt (else 0), length 7 days, and an end time when bidders are online (e.g. "Sunday 7-9 PM Central"). If you recommend an auction and the item can ship, set "site" to "ebay".
 RANKING: rank every site that fits this item, best first, for selling fast at a fair price (all four unless pickup only; leave out a site only if it truly makes no sense, e.g. Reverb for non-music items). For each give: site, price (realistic listing price on that site), days (typical days to sell there), why (12 words max). "site" must equal the first ranked site.
 OTHER PLATFORMS: only if this item would do NOTICEABLY better (more money or much faster) somewhere other than the four sites, add up to 2 entries to "other", using keys from: ${Object.keys(OTHER).join(", ")}. Examples: clothing or shoes to poshmark/depop/mercari, records to discogs, phones and tablets to swappa or backmarket, designer or vintage furniture to chairish/aptdeco/kaiyo, high-end antiques to firstdibs, mass-market small items to offerup/mercari, music gear trade-ins to sweetwater/guitarcenter when faster, office furniture lots to officebuyers, dead electronics with no resale to ewaste, and for anything NOT worth selling (low_value "free", dead with no parts value) suggest where to give or recycle it instead: furniture, appliances, tools or building materials to habitat (free pickup) or salvation; clothes and small housewares to goodwill, salvation or vva; dead printers, scanners and electronics to bestbuy (free); ink and toner cartridges to staples (rewards) or bestbuy; office and school supplies to schools or buynothing; random usable odds and ends to buynothing. For each: key, why (15 words max), price (expected there, 0 if not a sale), gain (short, e.g. "+$40" or "sells in days, not weeks"). Usually leave "other" empty.
@@ -889,6 +890,7 @@ function openEditor(it){
   const T = it.tiers || {}, tierOk = T.quick?.price && T.fair?.price && T.patient?.price;
   $("tiers").hidden = !tierOk || it.status === "free";
   if (tierOk) $("tiers").innerHTML = [["quick", "Quick sale"], ["fair", "Fair market"], ["patient", "Patient max"]].map(([k, l]) => `<button class="tier${Number(it.price) === T[k].price ? " on" : ""}" data-p="${T[k].price}"><small>${l}</small><b>${money(T[k].price)}</b><span>${T[k].days ? `~${T[k].days} day${T[k].days === 1 ? "" : "s"}` : ""}${T[k].sites.length ? " · " + T[k].sites.map(x => SITES[x].name).join(", ") : ""}</span></button>`).join("") +
+    (() => { const lo = Math.max(1, Math.floor(T.quick.price * 0.8)), hi = Math.max(lo + 1, Math.ceil(T.patient.price * 1.15)); return `<div class="pslide"><input type="range" id="priceSlide" min="${lo}" max="${hi}" step="${hi - lo > 200 ? 5 : 1}" value="${Math.min(hi, Math.max(lo, Number(it.price) || T.fair.price))}" aria-label="Slide to set the price"><div class="plab"><span>Sells faster</span><span>More money</span></div></div>`; })() +
     (it.advice ? `<p class="advice ${it.advice.action}"><b>${it.advice.action === "wait" ? "Worth the wait" : "Sell now"}</b>${it.advice.gain > 0 ? ` · waiting could earn about ${money(it.advice.gain)} more` : ""}. ${esc(it.advice.why)}</p>` : "");
   const fl = (it.flaws || []).filter(f => !(it.flawShots || []).includes(f)), fb = $("flawBox"); fb.hidden = !fl.length || ["sold","gone"].includes(it.status);
   fb.innerHTML = fl.length ? `<b>Close-ups buyers will want.</b> They build trust and stop returns. Tap one after you take it:<div class="chips">${fl.map(f => `<button class="small" data-flaw="${esc(f)}">${esc(f)} ✓</button>`).join("")}</div><label class="btn small yel" style="position:relative;margin-top:6px">Take a close-up<input id="flawCam" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label>` : "";
@@ -916,6 +918,9 @@ function openEditor(it){
   $("clipBtn").hidden = !/music|guitar|bass|amp|pedal|synth|keyboard|drum|audio|speaker|instrument|dj|mixer|mic/i.test((it.cat || "") + " " + (it.title || "")) || ["sold", "gone"].includes(it.status); titleNote(); renderPosts(); renderSave(); renderMulti(); renderReplies(); renderStatus();
 }
 function titleNote(){ const n = $("title").value.length; $("titleNote").textContent = cur?.site === "ebay" ? `${n}/80 characters` : ""; }
+// Price slider: red (quick sale) to green (patient max). Dragging sets the price.
+$("tiers").addEventListener("input", e => { if (e.target.id !== "priceSlide") return; const v = Number(e.target.value); $("price").value = v; flushSoon(); for (const b of $("tiers").querySelectorAll(".tier[data-p]")) b.classList.toggle("on", Number(b.dataset.p) === v); });
+$("price").addEventListener("input", () => { const s = $("priceSlide"); if (s) s.value = $("price").value; });
 $("tiers").onclick = e => { const b = e.target.closest("button[data-p]"); if (b) { $("price").value = b.dataset.p; flush(); openEditor(cur); toast(`Price set to ${money(Number(b.dataset.p))}.`); } };
 $("priceChips").onclick = e => { const b = e.target.closest("button"); if (b) { $("price").value = b.dataset.p; flush(); renderPosts(); } };
 let t; const flushSoon = () => { clearTimeout(t); t = setTimeout(flush, 700); };
@@ -2480,7 +2485,7 @@ async function renderWiz(){
       <button class="go" id="wizSave" style="width:100%">Save and turn on AI</button><button class="small" id="wizNext" style="width:100%;margin-top:6px">Skip for now</button>
       <p class="note">Privacy: On Gemini's free tier, Google may use what you send (photos and text) to improve its products. For more privacy, turn on billing for the key in Google AI Studio (usually pennies per item), or use a Claude or OpenAI key.</p><p class="note">Have a Claude or OpenAI key instead? Add it in Setup, Your AI.</p>`;
   } else {
-    w.innerHTML = `<h2>You're set</h2><p class="why">Shoot each item, follow the prompts on screen, and the app writes and prices the listings. They land in Inventory so you decide what to sell.</p>${!member ? `<p class="note">${esc(startHere().replace(/<[^>]+>/g, "")) || ""}</p>` : ""}<button class="go" id="wizDone" style="width:100%">Start shooting</button>`;
+    w.innerHTML = `<h2>You're set</h2><p class="why">Shoot each item, follow the prompts on screen, and the app writes and prices the listings. They land in Inventory so you decide what to sell.</p>${!member && startHere() ? `<p class="note">${startHere()}</p>` : ""}<button class="go" id="wizDone" style="width:100%">Start shooting</button>`;
   }
 }
 $("wiz").addEventListener("click", async e => {
@@ -3138,3 +3143,10 @@ function offFromText(t){
   return true;
 }
 }
+
+// iPhone in Safari: one gentle tip, once, that LiquiDate can live on the home screen.
+setTimeout(() => { try {
+  const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  if (!IOS || standalone || localStorage.getItem("liq-a2hs") || !document.body.classList.contains("ready") || !$("wiz").hidden) return;
+  localStorage.setItem("liq-a2hs", "1"); toast("Tip: tap Share, then Add to Home Screen, so LiquiDate opens like an app.");
+} catch {} }, 6000);

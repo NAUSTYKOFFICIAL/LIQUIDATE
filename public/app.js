@@ -432,7 +432,7 @@ $("condRow").addEventListener("click", e => { const b = e.target.closest("[data-
 /* ---------- review ---------- */
 const GROUP = (n, known) => `These ${n} photos were taken by someone photographing a pile of used items to sell. Each item usually has several photos (front, back, labels, damage), mostly taken one after another. Photos are numbered 1 to ${n} in the order attached.
 Group the photos by physical item: every photo of the same object goes in one group. A close-up of a label, serial plate, or damage belongs with the item it is on, usually the item in the photos just before or after it. Separate items that are different, even if similar (two different printers are two groups).
-${known ? `Items already found in earlier photos (reuse an id if a photo shows one of these same objects):\n${known}\n` : ""}A single photo can show SEVERAL separate items for sale (for example 4 pedals laid out together, or a stack of DVDs). Keep that photo as one group, and set "count" to how many separate items for sale it shows: each pedal, tool, game or book counts as one; power supplies, cables and cases that belong to an item do not. Labels name only the item(s), never the table, floor or background.
+${known ? `Items already found in earlier photos (reuse an id if a photo shows one of these same objects):\n${known}\n` : ""}A single photo can show SEVERAL separate items for sale (for example 4 pedals laid out together, or a stack of DVDs). Keep that photo as one group, and set "count" to how many separate items for sale it shows: each pedal, tool, game or book counts as one; power supplies, cables, cases, boxes and foam pads do not. Labels name only the item(s), never the table, floor or background.
 Reply with only JSON: {"groups":[{"id":"${known ? "G1 if it is an existing item, else " : ""}new","label":"short name, e.g. 'Black Fender guitar amp' or '4 guitar effects pedals'","count":1,"photos":[1,2,3]}]}. Every photo number must appear exactly once.`;
 async function aiSortPhotos(list){
   const size = Math.max(2, Math.min(imgLimit, 20)), found = [];
@@ -491,8 +491,8 @@ function renderGroups(){
   $("groupHead").textContent = `${nums.length} item${nums.length === 1 ? "" : "s"} to list`;
   $("write").textContent = nums.length === 1 ? "Write the listing" : `Write all ${nums.length} listings`;
   $("groups").innerHTML = groups.map((g, gi) => `<div class="grp"><div class="gh"><b>${gi + 1}. ${esc(g.label || "Item")}</b><span>${g.ph.length} photo${g.ph.length === 1 ? "" : "s"}</span></div>
-    <div class="cntrow"><span>Separate items in ${g.ph.length === 1 ? "this photo" : "these photos"}</span><button class="small" data-cm="${g.n}" aria-label="One fewer item"${(g.count || 1) <= 1 ? " disabled" : ""}>−</button><b class="cnt">${g.count || 1}</b><button class="small" data-cp="${g.n}" aria-label="One more item">+</button><button class="small" data-boxsel="${g.n}">${(g.boxes || []).length ? `Boxes ✓ (${g.boxes.length})` : "Box select"}</button></div>
-    ${(g.count || 1) > 1 ? `<p class="note cntnote">${(g.boxes || []).length ? `Each box becomes its own listing with a cropped photo.` : `The AI will find each one and write ${g.count} separate listings. If it mixes them up, tap Box select and drag a box around each item.`}</p>` : ""}
+    <div class="cntrow"><span>Separate items in ${g.ph.length === 1 ? "this photo" : "these photos"}</span><button class="small" data-cm="${g.n}" aria-label="One fewer item"${(g.count || 1) <= 1 ? " disabled" : ""}>−</button><b class="cnt">${g.count || 1}</b><button class="small" data-cp="${g.n}" aria-label="One more item">+</button>${(g.count || 1) > 1 ? `<button class="small yel" data-check="${g.n}">Check items</button>` : ""}<button class="small" data-boxsel="${g.n}">${(g.boxes || []).length ? `Boxes ✓ (${g.boxes.length})` : "Box select"}</button></div>
+    ${(g.count || 1) > 1 ? `<p class="note cntnote">${(g.boxes || []).length ? `${g.boxes.length} items checked: ${esc(g.boxes.map(b => b.label).filter(Boolean).join(", ").slice(0, 160)) || "each box becomes its own listing"}.` : `Tap Check items to see what the AI finds, untick anything that isn't for sale, then Write.`}</p>` : ""}
     <div class="thumbs">${g.ph.map(p => `<figure><img alt="" src="${esc(p.u)}"><select data-p="${esc(p.id)}" aria-label="Move this photo">${groups.map((x, k) => `<option value="${x.n}"${x.n === g.n ? " selected" : ""}>Item ${k + 1}</option>`).join("")}<option value="new">New item</option><option value="x">Delete photo</option></select></figure>`).join("")}</div>
     <details class="more"><summary>${g.note || g.ship || g.box ? "Notes: " + esc([g.note, g.box ? "original box" : "", g.ship === "local" ? "pickup only" : g.ship === "ship" ? "will ship" : ""].filter(Boolean).join(", ")) : "Add notes, box or delivery"}</summary>
       <input type="text" class="gnote" data-n="${g.n}" value="${esc(g.note || "")}" placeholder="e.g. no HDD, no GPU / doesn't power on">
@@ -511,34 +511,87 @@ $("groups").addEventListener("change", async e => {
   renderShot(); renderGroups();
 });
 $("groups").addEventListener("click", e => {
-  const b = e.target.closest("[data-cm],[data-cp],[data-boxsel]"); if (!b) return;
+  const b = e.target.closest("[data-cm],[data-cp],[data-boxsel],[data-check]"); if (!b) return;
   if (b.dataset.boxsel) { boxSelect(Number(b.dataset.boxsel)); return; }
+  if (b.dataset.check) { previewItems(Number(b.dataset.check)); return; }
   const n = Number(b.dataset.cm || b.dataset.cp), m = (meta[n] ||= {});
   m.count = Math.max(1, Math.min(20, (m.count || 1) + (b.dataset.cp ? 1 : -1))); if ((m.boxes || []).length && m.boxes.length !== m.count) m.boxes = undefined;
   saveMeta(); renderGroups();
 });
-// Box select: drag a box around each item in a review photo. Each box becomes its own listing.
+// Check items: the AI picks out each item, the seller sees each one cropped with its name and unticks what isn't for sale.
+// Resolves true when the seller confirms, false on cancel.
+async function previewItems(n){
+  const ph = tray.filter(p => p.n === n), m = (meta[n] ||= {}); if (!ph.length) return false;
+  if (!sample) { aiOff(); return false; }
+  let found = [];
+  busy("AI is picking out each item in the photo…", {steps: ["Looking at the photo…", "Picking out each item…", "Leaving out boxes, pads and cables…", "Drawing a box around each one…", "Almost done…"], restart: true});
+  try { found = await findItems(ph); } catch (e) { reportErr(e?.message || e?.code || e); toast(errMsg(e) || "Couldn't pick out the items. Tap Box select to mark them yourself."); }
+  busy();
+  if (!found.length) { if (!$("modal").hidden) $("modal").hidden = true; toast("Couldn't pick out the items. Tap Box select and drag a box around each one."); return false; }
+  const crops = await Promise.all(found.map(async x => { try { return x.box ? (await cropPhoto(ph[(x.photo || 1) - 1] || ph[0], x.box))?.thumb : null; } catch { return null; } }));
+  return new Promise(done => {
+    ask(`<h2 style="margin-top:0">Found ${found.length} item${found.length === 1 ? "" : "s"}</h2><p class="why" style="margin:0 0 8px">Untick anything that isn't for sale or that's counted twice. Fix a name if it's wrong.</p>
+      <div class="pvrows">${found.map((x, k) => `<label class="pvrow"><input type="checkbox" class="pvk" data-k="${k}" checked>${crops[k] ? `<img alt="" src="${crops[k]}">` : `<span class="pvnum">${k + 1}</span>`}<input type="text" class="pvl" data-k="${k}" value="${esc(x.label)}" aria-label="Item name"></label>`).join("")}</div>
+      <div class="chips" style="margin-top:8px"><button class="small" id="pvBox">Draw boxes myself</button></div>
+      <div class="chips"><button id="mNo">Cancel</button><button class="go" id="mYes" style="width:auto"></button></div>`, () => {});
+    const upd = () => { const k = $("modalBody").querySelectorAll(".pvk:checked").length; $("mYes").textContent = k >= 2 ? `Write ${k} separate listings` : k === 1 ? "Write 1 listing" : "Tick at least one"; };
+    $("modalBody").querySelector(".pvrows").addEventListener("change", upd); upd();
+    $("mNo").onclick = () => { $("modal").hidden = true; done(false); };
+    $("pvBox").onclick = () => { $("modal").hidden = true; done(false); boxSelect(n); };
+    $("mYes").onclick = () => {
+      const keep = [...$("modalBody").querySelectorAll(".pvk:checked")].map(c => Number(c.dataset.k)).map(k => ({...found[k], label: $("modalBody").querySelector(`.pvl[data-k="${k}"]`).value.trim() || found[k].label}));
+      if (!keep.length) { toast("Tick at least one item."); return; }
+      $("modal").hidden = true;
+      if (keep.length === 1) { m.count = 1; m.boxes = undefined; m.label = keep[0].label; }
+      else { m.count = keep.length; m.boxes = keep.map(x => ({photo: x.photo || 1, box: x.box || [0, 0, 1000, 1000], label: x.label})); }
+      saveMeta(); renderGroups(); done(true);
+    };
+  });
+}
+// Box select: drag on an empty spot to draw a box around each item. Drag a box to move it, drag its corners to resize, Delete removes the picked one.
 function boxSelect(n){
   const ph = tray.filter(p => p.n === n); if (!ph.length) return;
-  const m = (meta[n] ||= {}); let pi = 0, boxes = (m.boxes || []).map(b => ({...b})), st = null, draw = null;
-  ask(`<h2 style="margin-top:0">Box select</h2><p class="why" style="margin:0 0 6px">Drag a box around each item for sale, one at a time. Each box becomes its own listing.</p>
-    <div class="bpwrap" id="bsWrap"><img alt="Photo" draggable="false" id="bsImg"></div>
-    <div class="chips">${ph.length > 1 ? `<button class="small" id="bsPrev">‹ Photo</button><button class="small" id="bsNext">Photo ›</button>` : ""}<button class="small" id="bsUndo">Undo last box</button><button class="small" id="bsClear">Clear</button></div>
-    <div class="chips"><button id="mNo">Cancel</button><button class="go" id="mYes" style="width:auto">Use boxes</button></div>`, () => {});
-  const wrap = $("bsWrap"), img = $("bsImg");
+  const m = (meta[n] ||= {}); let pi = 0, boxes = (m.boxes || []).map(b => ({...b, box: [...b.box]})), sel = -1, act = null;
+  ask(`<h2 style="margin-top:0">Box select</h2>
+    <div class="chips bsbar"><button id="mNo">Cancel</button><button class="go" id="mYes" style="width:auto"></button></div>
+    <p class="why" id="bsTip" style="margin:4px 0 6px;height:4.5em;line-height:1.5em;overflow:hidden;font-size:14px"></p>
+    <div class="bsouter"><div class="bpwrap" id="bsWrap"><img alt="Photo" draggable="false" id="bsImg"></div></div>
+    <div class="chips">${ph.length > 1 ? `<button class="small" id="bsPrev">‹ Photo</button><button class="small" id="bsNext">Photo ›</button>` : ""}<button class="small" id="bsDel">Delete picked box</button><button class="small" id="bsClear">Clear all</button></div>`, () => {});
+  const wrap = $("bsWrap"), img = $("bsImg"), C = v => Math.max(0, Math.min(1000, Math.round(v)));
   const show = () => {
-    img.src = ph[pi].u || ph[pi].url || ph[pi].thumb; wrap.querySelectorAll(".bpr").forEach(x => x.remove());
-    [...boxes.map((b, k) => ({...b, k})).filter(b => b.photo === pi + 1), ...(draw ? [{box: draw, k: -1}] : [])].forEach(b => { const r = document.createElement("i"); r.className = "bpr"; r.textContent = b.k >= 0 ? b.k + 1 : ""; Object.assign(r.style, {top: b.box[0] / 10 + "%", left: b.box[1] / 10 + "%", height: (b.box[2] - b.box[0]) / 10 + "%", width: (b.box[3] - b.box[1]) / 10 + "%"}); wrap.appendChild(r); });
-    $("mYes").textContent = boxes.length >= 2 ? `Use ${boxes.length} boxes = ${boxes.length} listings` : "Draw at least 2 boxes";
+    if (img.getAttribute("src") !== (ph[pi].u || ph[pi].url || ph[pi].thumb)) img.src = ph[pi].u || ph[pi].url || ph[pi].thumb;
+    wrap.querySelectorAll(".bpr").forEach(x => x.remove());
+    boxes.forEach((b, k) => { if (b.photo !== pi + 1) return; const r = document.createElement("i"); r.className = "bpr" + (k === sel ? " sel" : ""); r.dataset.k = k; r.innerHTML = `<span>${k + 1}</span>` + (k === sel ? ["tl", "tr", "bl", "br"].map(h => `<b class="h ${h}" data-h="${h}"></b>`).join("") : ""); Object.assign(r.style, {top: b.box[0] / 10 + "%", left: b.box[1] / 10 + "%", height: (b.box[2] - b.box[0]) / 10 + "%", width: (b.box[3] - b.box[1]) / 10 + "%"}); wrap.appendChild(r); });
+    const nb = boxes.length - (act?.kind === "draw" ? 1 : 0); $("mYes").textContent = nb >= 2 ? `Make ${nb} listings` : nb ? "Box 1 more" : "Box 2 or more";
+    $("bsDel").disabled = sel < 0;
+    $("bsTip").textContent = !boxes.length ? "Drag across one item to box it. Then do the next one." : sel >= 0 ? `Box ${sel + 1} picked. Drag to move it, drag a yellow corner to resize, or tap Delete.` : "Drag on an empty spot for the next box. Tap a box to fix it.";
   };
-  const at = e => { const b = img.getBoundingClientRect(); return [Math.min(1000, Math.max(0, (e.clientY - b.top) / b.height * 1000)), Math.min(1000, Math.max(0, (e.clientX - b.left) / b.width * 1000))]; };
-  wrap.addEventListener("pointerdown", e => { e.preventDefault(); st = at(e); wrap.setPointerCapture?.(e.pointerId); draw = [st[0], st[1], st[0], st[1]]; show(); });
-  wrap.addEventListener("pointermove", e => { if (!st) return; const p = at(e); draw = [Math.min(st[0], p[0]), Math.min(st[1], p[1]), Math.max(st[0], p[0]), Math.max(st[1], p[1])].map(Math.round); show(); });
-  wrap.addEventListener("pointerup", () => { if (st && draw && draw[2] - draw[0] >= 20 && draw[3] - draw[1] >= 20) { boxes.push({photo: pi + 1, box: draw}); toast(`Box ${boxes.length} saved. Drag around the next item.`); } st = null; draw = null; show(); });
+  const at = e => { const b = img.getBoundingClientRect(); return [(e.clientY - b.top) / b.height * 1000, (e.clientX - b.left) / b.width * 1000]; };
+  wrap.addEventListener("pointerdown", e => {
+    e.preventDefault(); wrap.setPointerCapture?.(e.pointerId);
+    const p = at(e), h = e.target.closest(".h"), r = e.target.closest(".bpr");
+    if (h && sel >= 0) act = {kind: "size", h: h.dataset.h, b0: [...boxes[sel].box]};
+    else if (r) { sel = Number(r.dataset.k); act = {kind: "move", p0: p, b0: [...boxes[sel].box]}; }
+    else { sel = -1; act = {kind: "draw", p0: p, box: [C(p[0]), C(p[1]), C(p[0]), C(p[1])]}; boxes.push({photo: pi + 1, box: act.box}); act.k = boxes.length - 1; }
+    show();
+  });
+  wrap.addEventListener("pointermove", e => {
+    if (!act) return; e.preventDefault(); const p = at(e);
+    if (act.kind === "draw") { const b = boxes[act.k].box; b[0] = C(Math.min(act.p0[0], p[0])); b[1] = C(Math.min(act.p0[1], p[1])); b[2] = C(Math.max(act.p0[0], p[0])); b[3] = C(Math.max(act.p0[1], p[1])); }
+    else if (act.kind === "move") { const [y0, x0, y1, x1] = act.b0, dy = Math.max(-y0, Math.min(1000 - y1, p[0] - act.p0[0])), dx = Math.max(-x0, Math.min(1000 - x1, p[1] - act.p0[1])); boxes[sel].box = [y0 + dy, x0 + dx, y1 + dy, x1 + dx].map(C); }
+    else { let [y0, x0, y1, x1] = act.b0; if (act.h[0] === "t") y0 = p[0]; else y1 = p[0]; if (act.h[1] === "l") x0 = p[1]; else x1 = p[1]; boxes[sel].box = [Math.min(y0, y1), Math.min(x0, x1), Math.max(y0, y1), Math.max(x0, x1)].map(C); }
+    show();
+  });
+  const end = () => {
+    if (!act) return;
+    if (act.kind === "draw") { const b = boxes[act.k].box; if (b[2] - b[0] < 40 || b[3] - b[1] < 40) boxes.splice(act.k, 1); else { sel = -1; toast(`Box ${boxes.length} saved. Drag around the next item.`); } }
+    act = null; show();
+  };
+  wrap.addEventListener("pointerup", end); wrap.addEventListener("pointercancel", end);
   $("modalBody").addEventListener("click", e => {
-    if (e.target.id === "bsPrev" || e.target.id === "bsNext") { pi = (pi + (e.target.id === "bsNext" ? 1 : ph.length - 1)) % ph.length; show(); }
-    if (e.target.id === "bsUndo") { boxes.pop(); show(); }
-    if (e.target.id === "bsClear") { boxes = []; show(); }
+    if (e.target.id === "bsPrev" || e.target.id === "bsNext") { pi = (pi + (e.target.id === "bsNext" ? 1 : ph.length - 1)) % ph.length; sel = -1; show(); }
+    if (e.target.id === "bsDel" && sel >= 0) { boxes.splice(sel, 1); sel = -1; show(); }
+    if (e.target.id === "bsClear") { boxes = []; sel = -1; show(); }
   });
   $("mYes").onclick = () => {
     if (boxes.length === 1) { toast("Draw a box around each item, at least 2. Or tap Cancel."); return; }
@@ -633,6 +686,8 @@ $("write").onclick = async () => { try { await writeAll(); } catch (e) { reportE
 async function writeAll(){
   if (!sample) { aiOff(); return; }
   renderGroups();
+  for (const g of groups.filter(g => g.ph.length && (g.count || 1) > 1 && !(g.boxes || []).length)) { if (!(await previewItems(g.n))) return; }
+  renderGroups();
   const all = $("hint").value.trim(), todo = groups.filter(g => g.ph.length);
   if (!todo.length) { toast("Shoot some items first."); return; }
   let done = 0, last = null, lastErr = null; stopWrite = false;
@@ -683,7 +738,7 @@ async function writeMulti(g, i, total){
   tray = tray.filter(p => !g.ph.includes(p)); delete meta[g.n];
   await save(it);
   let list = [];
-  if (g.boxes?.length > 1) list = g.boxes.map((b, k) => ({label: `the item in the cropped photo (item ${k + 1} of ${n}${g.label ? `, from: ${cleanLabel(g.label)}` : ""})`, photo: b.photo, box: b.box}));
+  if (g.boxes?.length > 1) list = g.boxes.map((b, k) => ({label: b.label || `the item in the cropped photo (item ${k + 1} of ${n}${g.label ? `, from: ${cleanLabel(g.label)}` : ""})`, photo: b.photo, box: b.box}));
   else { try { list = await findItems(g.ph, n); } catch (e) { reportErr(e?.message || e?.code || e); } }
   if (list.length < 2) { toast(`Couldn't pick out the ${n} items. It's in your inventory as one lot: open it and tap Split, then Box to mark each one.`); return 0; }
   it.multi = list; await save(it);
@@ -996,7 +1051,7 @@ function renderMulti(){
 async function findItems(all, count = 0){
   const ph = aiPick(all);
   if (!ph.length) throw {code: "no_photos", message: "This item's photos aren't on this phone yet."};
-  const r = await Promise.race([new Promise((_, rej) => setTimeout(() => rej({code: "timeout"}), 80000)), sample.json(`${count > 1 ? `The seller says there are exactly ${count} separate items for sale in these photos. Return exactly ${count} entries. ` : ""}List every separate item for sale visible in these photos (for example each DVD, game, book, pedal or tool), one entry per physical item. Count carefully: two similar pedals side by side are TWO items, even if they look alike. Names describe only the item itself, never the table, floor or background. Accessories that belong to an item (power supply, AC adapter, cables, case, remote) are NOT separate items; leave them out. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Photos are numbered 1 to ${Math.min(ph.length, imgMax)} in the order attached. For each item also give where it is, so it can be cropped: "photo" (which photo shows it best) and "box" [ymin, xmin, ymax, xmax] scaled 0 to 1000 around just that item. Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'","photo":1,"box":[0,0,1000,1000]}]}. Up to 20 items.`, {images: imgLimit ? ph.map(p => p.blob) : undefined, cache: false})]);
+  const r = await Promise.race([new Promise((_, rej) => setTimeout(() => rej({code: "timeout"}), 80000)), sample.json(`${count > 1 ? `The seller says there are exactly ${count} separate items for sale in these photos. Return exactly ${count} entries. ` : ""}List every separate item for sale visible in these photos (for example each DVD, game, book, pedal or tool), one entry per physical item. Count carefully: two similar pedals side by side are TWO items, even if they look alike. Names describe only the item itself, never the table, floor or background. Accessories that belong to an item (power supply, AC adapter, cables, case, remote) are NOT separate items; leave them out. Foam pads, boxes, stands, mats and packaging under or around an item are NOT items either. Look closely before counting: a box with a picture of a pedal on it is packaging, not a second pedal. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Photos are numbered 1 to ${Math.min(ph.length, imgMax)} in the order attached. For each item also give where it is, so it can be cropped: "photo" (which photo shows it best) and "box" [ymin, xmin, ymax, xmax] scaled 0 to 1000 around just that item. Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'","photo":1,"box":[0,0,1000,1000]}]}. Up to 20 items.`, {images: imgLimit ? ph.map(p => p.blob) : undefined, cache: false})]);
   return (r?.items || []).map(x => ({label: cleanLabel(String(x?.label || "").trim()), photo: all.indexOf(ph[Math.min(ph.length, Math.max(1, Number(x?.photo) || 1)) - 1]) + 1 || 1, box: Array.isArray(x?.box) && x.box.length === 4 && x.box.every(n => Number.isFinite(Number(n))) ? x.box.map(Number) : null})).filter(x => x.label).slice(0, 20);
 }
 // "Pedal on wooden table" -> "Pedal": the table is not for sale.
@@ -1359,7 +1414,8 @@ $("statusBtns").addEventListener("click", async e => {
 });
 function closeEditor(){ cur = null; $("editor").hidden = true; document.body.style.overflow = ""; render(); }
 function ask(html, yes){
-  $("modalBody").innerHTML = html; $("modal").hidden = false;
+  $("modalBody").innerHTML = `<button class="mx" id="mX" aria-label="Close">✕</button>` + html; $("modal").hidden = false;
+  $("mX").onclick = () => { const no = $("mNo"); if (no) no.click(); else $("modal").hidden = true; };
   $("mNo").onclick = () => $("modal").hidden = true;
   if ($("mYes")) $("mYes").onclick = () => { $("modal").hidden = true; yes?.(); };
 }
@@ -2540,4 +2596,18 @@ function xlsxBlob(matrix, cols){
   return new Blob([...parts, ...central, hdr(0x06054b50, [[2, 0], [2, 0], [2, n], [2, n], [4, cSize], [4, off], [2, 0]])], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
 }
 $("tvBtn").onclick = sheetView;
+
+/* ---------- phone Back button: closes the open dialog or item instead of leaving the app ----------
+   While a dialog or item is open there is one extra history entry. Back pops it and closes the top one.
+   Never calls history.back() itself, so quick open/close sequences can't walk out of the app. */
+(() => {
+  const OV = ["modal", "editor"].filter(id => $(id));
+  const sync = () => { if (OV.some(id => !$(id).hidden) && !history.state?.liqOverlay) history.pushState({...(history.state || {}), liqOverlay: 1}, ""); };
+  const mo = new MutationObserver(sync); OV.forEach(id => mo.observe($(id), {attributes: true, attributeFilter: ["hidden"]}));
+  addEventListener("popstate", () => {
+    if (!$("modal").hidden) { const no = $("mNo"); if (no) no.click(); else $("modal").hidden = true; }
+    else if (!$("editor").hidden) closeEditor();
+    sync();
+  });
+})();
 }

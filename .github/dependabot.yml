@@ -1,0 +1,10 @@
+# Weekly checks for security updates to the test tools and the GitHub Actions used in CI.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

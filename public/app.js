@@ -105,7 +105,7 @@ const withUrl = p => ({...p, u: URL.createObjectURL(p.blob)});
     if (p.itemId) (photoMem[p.itemId] ||= []).push(withUrl(p));
     else tray.push(withUrl(p));
   }
-  renderShot(); bgPump(); setTimeout(() => { try { writeLater(); } catch {} }, 4000);
+  renderShot(); setTimeout(bgPump, 2500); setTimeout(() => { try { writeLater(); } catch {} }, 4000);   // after the item list has loaded
   if (cur) renderSave();
 })();
 
@@ -190,7 +190,7 @@ function mergeAll(){
     const lim = await sample.limits().catch(() => null);
     if (!lim?.images) aiOff("Photo reading isn't available here, so add notes on each item and I'll write from those.");
     else { imgLimit = lim.images.maxCount || 4; imgMax = Math.min(5, imgLimit); }
-    bgPump(); renderShot();
+    setTimeout(bgPump, 2500); renderShot();
   } catch { aiOff(); }
 })();
 (async () => { try { dl = await claude.use("downloads"); } catch {} if (cur) renderSave(); })();
@@ -736,20 +736,21 @@ async function writeOne(g, all = ""){
   it.codes = [...(g.codes || []), ...(it.codes || [])].filter((c, i, a) => c.value && a.findIndex(x => x.value === c.value) === i).slice(0, 12);
   it.ins = {...(it.ins || {}), room: g.room || "", spot: g.spot || ""}; it.shotCat = g.cat || "general";
   if (g.box) { it.box = true; it.notes = [...it.notes.filter(n => !/original box/i.test(n)), "Original box included"]; }
-  photoMem[it.id] = g.ph;
+  // save the item before moving its photos to it, so closing the app mid-way can't lose either
+  it.fromPh = g.ph[0]?.id; await save(it); photoMem[it.id] = g.ph;
   for (const p of g.ph) { p.itemId = it.id; await putPhoto(p); }
-  tray = tray.filter(p => !g.ph.includes(p)); delete meta[g.n];
-  await save(it); autoClean(it.id);
+  tray = tray.filter(p => !g.ph.includes(p)); delete meta[g.n]; await saveMeta();
+  autoClean(it.id);
   return it;
 }
 // No AI: the item goes straight into inventory with its photos and notes, for the seller to fill in.
 async function addPlain(g){
   const note = (g.note || "").trim(), it = {id: newId(), who: newWho(), status: "inv", posted: {}, created: Date.now(), thumb: g.ph[0]?.thumb || "", title: cleanLabel(g.label) || note.split(/[.,;\n]/)[0].slice(0, 70) || "New item", desc: note, price: 0, cond: g.cond || "Good", cat: "", site: "facebook", also: [], notes: note.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), ship: g.ship || "local", ins: {room: g.room || ""}, shotCat: g.cat || "general", manual: true};
   if (g.box) it.box = true;
-  fixSite(it); photoMem[it.id] = g.ph;
+  fixSite(it); it.fromPh = g.ph[0]?.id; await save(it); photoMem[it.id] = g.ph;
   for (const p of g.ph) { p.itemId = it.id; await putPhoto(p); }
-  tray = tray.filter(p => !g.ph.includes(p)); delete meta[g.n];
-  await save(it); return it;
+  tray = tray.filter(p => !g.ph.includes(p)); delete meta[g.n]; await saveMeta();
+  return it;
 }
 async function writeAll(){
   if (!sample && AIL() !== "none") { aiOff(); return; }
@@ -823,6 +824,9 @@ async function bgPump(){
       if (!navigator.onLine && AIL() !== "none") break;   // picks up again when the phone is back online
       const n = itemNums().find(k => meta[k]?.bg && k !== curN); if (n == null) break;
       const g = {n, ph: tray.filter(p => p.n === n), ...(meta[n] || {})};
+      // the app closed after this item was saved but before its photos moved: finish the move, don't write it twice
+      const was = items.find(x => x.fromPh && x.fromPh === g.ph[0]?.id);
+      if (was) { photoMem[was.id] = [...(photoMem[was.id] || []), ...g.ph]; for (const p of g.ph) { p.itemId = was.id; await putPhoto(p); } tray = tray.filter(p => !g.ph.includes(p)); delete meta[n]; await saveMeta(); renderShot(); render(); continue; }
       renderShot();
       try {
         // several things in one photo: one listing now, and the item offers Split (the AI lists what it saw)

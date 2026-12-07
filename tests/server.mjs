@@ -11,7 +11,7 @@ const PORT = Number(process.argv[2] || process.env.PORT || 4173);
 const TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json", ".json": "application/json", ".svg": "image/svg+xml"};
 
 let S;
-function reset(){ S = {users: {}, tokens: {}, hh: {}, members: {}, docs: {}, files: {}, ver: {}, ai: {mode: "", calls: [], perUser: {}, keys: {}, byoOnly: false}, aiLimit: 300}; }
+function reset(){ S = {users: {}, tokens: {}, hh: {}, members: {}, docs: {}, files: {}, ver: {}, ai: {mode: "", calls: [], perUser: {}, keys: {}, byoOnly: false}, aiLimit: 300, inviteOnly: false, invites: {}}; }
 reset();
 const id = () => crypto.randomUUID();
 const code = () => Array.from({length: 8}, () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[crypto.randomInt(31)]).join("");
@@ -28,6 +28,12 @@ const api = {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new E(400, "Invalid email");
     if (String(b.password || "").length < 8) throw new E(400, "Password should be at least 8 characters");
     if (Object.values(S.users).some(u => u.email === email)) throw new E(400, "User already registered");
+    const inv = String(b.invite || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (S.inviteOnly) {
+      const iv = S.invites[inv];
+      if (iv && !iv.used) iv.used = true;
+      else if (!(inv && Object.values(S.hh).some(h => h.code === inv))) throw new E(500, "Database error saving new user");
+    }
     const u = {uid: id(), email, pw: b.password}; S.users[u.uid] = u;
     const token = id(); S.tokens[token] = u.uid; return {uid: u.uid, email, token};
   },
@@ -50,6 +56,24 @@ const api = {
   },
   "/hh/mine"(b, uid){
     return Object.values(S.members).filter(m => m.uid === uid).map(m => ({id: m.hh, myName: m.name, role: m.role, status: m.status, name: S.hh[m.hh].name, code: S.hh[m.hh].code, owner: S.hh[m.hh].owner}));
+  },
+  "/app/invite"(b, uid){
+    if (!Object.values(S.hh).some(h => h.owner === uid)) throw new E(403, "Only a household owner can invite people");
+    const c = code(); S.invites[c] = {by: uid, used: false}; return {code: c};
+  },
+  "/account/delete"(b, uid){
+    for (const h of Object.values(S.hh)) if (h.owner === uid) {
+      for (const k of Object.keys(S.members)) if (S.members[k].hh === h.id) delete S.members[k];
+      for (const k of Object.keys(S.docs)) if (S.docs[k].hh === h.id) delete S.docs[k];
+      for (const f of Object.keys(S.files)) if (f.startsWith(h.id + "/")) delete S.files[f];
+      delete S.hh[h.id]; bump(h.id);
+    }
+    for (const k of Object.keys(S.members)) if (S.members[k].uid === uid) { bump(S.members[k].hh); delete S.members[k]; }
+    for (const k of Object.keys(S.docs)) if (S.docs[k].path === memberPath(uid)) delete S.docs[k];
+    for (const f of Object.keys(S.files)) if (f.split("/")[1] === uid) delete S.files[f];
+    delete S.ai.keys[uid]; delete S.users[uid];
+    for (const t of Object.keys(S.tokens)) if (S.tokens[t] === uid) delete S.tokens[t];
+    return {};
   },
   "/hh/create"(b, uid){
     const h = {id: id(), name: String(b.name || "Our household").slice(0, 60), owner: uid, code: code()}; S.hh[h.id] = h;
@@ -205,6 +229,7 @@ http.createServer((req, res) => {
     const route = u.pathname.slice(5);
     // test controls
     if (route === "/_reset") { reset(); return send(200, {}); }
+    if (route === "/_invite_only") { S.inviteOnly = !!b.on; return send(200, {}); }
     if (route === "/_state") return send(200, {lastRecover: S.lastRecover, users: Object.values(S.users).map(x => ({uid: x.uid, email: x.email})), hh: S.hh, members: S.members, docs: Object.values(S.docs), files: Object.keys(S.files), ai: S.ai});
     if (route === "/_ai") { S.ai.mode = b.mode || ""; if ("byoOnly" in b) { S.ai.byoOnly = !!b.byoOnly; S.ai.serverEmail = b.serverEmail || ""; } if (b.limit) S.aiLimit = b.limit; if ("delay" in b) S.ai.delay = b.delay; if ("scene" in b) S.ai.scene = b.scene; if ("failMatch" in b) { S.ai.failMatch = b.failMatch; S.ai.failCode = b.failCode; S.ai.failTimes = b.failTimes ?? 99; } return send(200, {}); }
     const fn = api[route]; if (!fn) return send(404, {message: "no route"});

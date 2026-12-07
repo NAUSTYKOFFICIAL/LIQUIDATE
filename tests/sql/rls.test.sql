@@ -2,7 +2,10 @@
 \set ON_ERROR_STOP 1
 \pset tuples_only on
 \o /dev/null
-insert into auth.users values
+-- Invite-only is the default: a bare sign-up is refused.
+do $$ begin insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000ff', 'walkin@example.com'); raise exception 'uninvited sign-up accepted'; exception when insufficient_privilege then null; end $$;
+insert into app_settings values ('signup', 'open');
+insert into auth.users (id, email) values
  ('00000000-0000-0000-0000-00000000000a', 'sam@example.com'),
  ('00000000-0000-0000-0000-00000000000b', 'friend@example.com'),
  ('00000000-0000-0000-0000-00000000000c', 'stranger@example.com');
@@ -125,6 +128,48 @@ select clear_my_ai_key();
 do $$ begin assert my_ai_key() is null; end $$;
 reset role;
 do $$ begin assert (select count(*) from vault.secrets) = 0, 'secret removed'; end $$;
+set role authenticated;
+
+-- Invite-only sign-up, invites, limits and account deletion
+reset role;
+delete from app_settings where k = 'signup';
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+select pg_temp.expect_fail($q$ select create_app_invite() $q$, 'non-owner cannot invite');
+do $$ begin perform * from app_invites; raise exception 'invites readable'; exception when insufficient_privilege then null; end $$;
+do $$ begin perform * from app_settings; raise exception 'settings readable'; exception when insufficient_privilege then null; end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+create temp table t_h2 as select * from public.create_household('Second', 'Owner');
+create temp table t_inv as select create_app_invite() as c;
+reset role;
+-- a used or wrong code is refused; a good code works once; a household join code works
+do $$ begin insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000f1', 'w1@example.com', '{"invite":"NOPE1234"}'); raise exception 'bad invite accepted'; exception when insufficient_privilege then null; end $$;
+insert into auth.users (id, email, raw_user_meta_data) select '00000000-0000-0000-0000-0000000000f2', 'friend2@example.com', jsonb_build_object('invite', lower(c)) from t_inv;
+do $$ begin assert (select used_by from app_invites) = '00000000-0000-0000-0000-0000000000f2', 'invite marked used'; end $$;
+do $$ begin insert into auth.users (id, email, raw_user_meta_data) select '00000000-0000-0000-0000-0000000000f3', 'w3@example.com', jsonb_build_object('invite', c) from t_inv; raise exception 'invite reused'; exception when insufficient_privilege then null; end $$;
+insert into auth.users (id, email, raw_user_meta_data) select '00000000-0000-0000-0000-0000000000f4', 'fam@example.com', jsonb_build_object('invite', join_code) from households where id = (select id from t_h2);
+-- delete my account: households, listings, key, login gone; nobody else touched
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000f2');
+create temp table t_h3 as select * from public.create_household('Friend house', 'Pal');
+insert into docs (household_id, path, id, data) select id, 'items', 'x1', '{"t":1}' from t_h3;
+select set_my_ai_key('gemini', 'AIzaFRIENDKEY-0123456789abcd');
+select delete_my_account();
+reset role;
+do $$ begin
+  assert not exists (select 1 from auth.users where id = '00000000-0000-0000-0000-0000000000f2'), 'login gone';
+  assert not exists (select 1 from households where owner_id = '00000000-0000-0000-0000-0000000000f2'), 'households gone';
+  assert not exists (select 1 from docs where id = 'x1'), 'listings gone';
+  assert (select count(*) from vault.secrets) = 0, 'key gone';
+  assert exists (select 1 from auth.users where id = '00000000-0000-0000-0000-00000000000a'), 'others untouched';
+end $$;
+set role anon;
+do $$ begin perform delete_my_account(); raise exception 'anon can call delete'; exception when insufficient_privilege then null; end $$;
+reset role;
+-- photo cap
+do $$ begin assert hh_photos_ok((select id from t_h2)); end $$;
+insert into storage.objects (bucket_id, name) select 'photos', (select id from t_h2)::text || '/x/' || g || '.jpg' from generate_series(1, 5000) g;
+do $$ begin assert not hh_photos_ok((select id from t_h2)), 'photo cap'; end $$;
 set role authenticated;
 \o
 \echo ALL SQL TESTS PASSED

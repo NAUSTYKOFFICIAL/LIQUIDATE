@@ -29,7 +29,7 @@ function supabaseBackend(url, key){
     async session(){ const {data} = await sb.auth.getSession(); const s = data?.session; return s ? {uid: s.user.id, email: s.user.email} : null; },
     onAuth(cb){ sb.auth.onAuthStateChange((ev, s) => cb(ev, s ? {uid: s.user.id, email: s.user.email} : null)); },
     async signIn(email, password){ must(await sb.auth.signInWithPassword({email, password})); },
-    async signUp(email, password){ const d = must(await sb.auth.signUp({email, password, options: {emailRedirectTo: here()}})); return {needsConfirm: !d.session}; },
+    async signUp(email, password, invite){ const d = must(await sb.auth.signUp({email, password, options: {emailRedirectTo: here(), data: invite ? {invite} : {}}})); return {needsConfirm: !d.session}; },
     async resetPassword(email){ must(await sb.auth.resetPasswordForEmail(email, {redirectTo: here()})); },
     async setPassword(password){ must(await sb.auth.updateUser({password})); },
     async signOut(){ await sb.auth.signOut().catch(() => {}); },
@@ -49,6 +49,18 @@ function supabaseBackend(url, key){
     async setAiKey(provider, k, model){ return must(await sb.rpc("set_my_ai_key", {p_provider: provider, p_key: k, p_model: model || ""})); },
     async clearAiKey(){ must(await sb.rpc("clear_my_ai_key")); },
     async myAiKey(){ return must(await sb.rpc("my_ai_key")); },
+    async createInvite(){ return must(await sb.rpc("create_app_invite")); },
+    // Photos first (the database can't delete stored files), then everything else and the login.
+    async deleteAccount(ctx){
+      const mine = await this.memberships(ctx.uid), st = sb.storage.from("photos");
+      const files = async prefix => { const out = []; for (let off = 0; ; off += 1000) { const L = must(await st.list(prefix, {limit: 1000, offset: off})); out.push(...L); if (L.length < 1000) break; } return out; };
+      for (const m of mine) {
+        const folders = m.owner === ctx.uid ? (await files(m.id)).filter(f => !f.id).map(f => `${m.id}/${f.name}`) : [`${m.id}/${ctx.uid}`];
+        for (const f of folders) { const names = (await files(f)).filter(x => x.id).map(x => `${f}/${x.name}`); for (let i = 0; i < names.length; i += 100) must(await st.remove(names.slice(i, i + 100))); }
+      }
+      must(await sb.rpc("delete_my_account"));
+      await sb.auth.signOut().catch(() => {});
+    },
     async docsList(hh, path){
       const out = []; const N = 1000;
       for (let from = 0; ; from += N) {
@@ -102,7 +114,7 @@ function mockBackend(base){
       const s = LS.get(tokKey); return s ? {uid: s.uid, email: s.email} : null; },
     onAuth(cb){ authCb = cb; },
     async signIn(email, password){ const s = await call("/auth/signin", {email, password}); LS.set(tokKey, s); authCb("SIGNED_IN", s); },
-    async signUp(email, password){ const s = await call("/auth/signup", {email, password}); LS.set(tokKey, s); authCb("SIGNED_IN", s); return {needsConfirm: false}; },
+    async signUp(email, password, invite){ const s = await call("/auth/signup", {email, password, invite}); LS.set(tokKey, s); authCb("SIGNED_IN", s); return {needsConfirm: false}; },
     async resetPassword(email){ await call("/auth/recover", {email}); },
     async setPassword(password){ await call("/auth/password", {password}); },
     async signOut(){ LS.del(tokKey); authCb("SIGNED_OUT", null); },
@@ -119,6 +131,8 @@ function mockBackend(base){
     setAiKey: (provider, k, model) => call("/ai/key/set", {provider, key: k, model}),
     clearAiKey: () => call("/ai/key/clear"),
     async myAiKey(){ return (await call("/ai/key/mine")).key; },
+    async createInvite(){ return (await call("/app/invite")).code; },
+    async deleteAccount(){ await call("/account/delete"); LS.del(tokKey); },
     docsList: (hh, path) => call("/docs/list", {hh, path}),
     docsUpsert: (hh, path, id, data) => call("/docs/upsert", {hh, path, id, data}),
     docsDelete: (hh, path, id) => call("/docs/delete", {hh, path, id}),
@@ -309,6 +323,8 @@ const B = CFG.mock ? mockBackend(CFG.mock) : CFG.supabaseUrl && CFG.supabaseAnon
 const ctx = {uid: null, email: "", hh: null, role: null, myName: "", hhName: "", code: "", list: []};
 const joinParam = (new URLSearchParams(location.search).get("join") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
 if (joinParam) LS.set("liq-join", joinParam);
+const inviteParam = (new URLSearchParams(location.search).get("invite") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+if (inviteParam) LS.set("liq-invite", inviteParam);
 
 function gate(html){ const g = $("gate"); g.hidden = false; $("gateBody").innerHTML = html; const f = g.querySelector("input"); if (f && !matchMedia("(pointer:coarse)").matches) f.focus(); }
 function gateMsg(m, bad = true){ const n = $("gateMsg"); if (n) { n.textContent = m; n.className = "gmsg" + (bad ? " bad" : ""); n.hidden = !m; } }
@@ -321,6 +337,8 @@ function friendly(e){
   if (/email not confirmed/i.test(m)) return "Confirm your email first: open the link we sent you, then sign in.";
   if (/password.*(at least|short|6)/i.test(m)) return "Use a password with at least 8 characters.";
   if (/rate limit|too many/i.test(m)) return "Too many tries. Wait a minute and try again.";
+  if (/database error saving new user|invite-only/i.test(m)) return "LiquiDate is invite-only. Ask the person who shared it with you for an invite link, then open that link.";
+  if (/storage limit/i.test(m)) return "This household has reached its storage limit. Delete old items or ask the owner.";
   return m.slice(0, 200);
 }
 
@@ -330,10 +348,13 @@ function showSignIn(mode = "in"){
     <form id="gForm" novalidate>
       <label class="f" for="gEmail">Email</label><input type="email" id="gEmail" autocomplete="email" inputmode="email" required>
       <label class="f" for="gPw">Password</label><input type="password" id="gPw" autocomplete="${up ? "new-password" : "current-password"}" minlength="8" required>
+      ${up ? `<label class="f" for="gInv">Invite code</label><input id="gInv" autocomplete="off" autocapitalize="characters" maxlength="12" value="${esc(LS.get("liq-invite") || LS.get("liq-join") || "")}" placeholder="From your invite link">` : ""}
       <p class="gmsg" id="gateMsg" hidden></p>
       <button class="go" id="gGo" type="submit" style="margin-top:14px">${up ? "Create account" : "Sign in"}</button>
+      ${up ? `<p class="note" style="text-align:center">By creating an account you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of Use and Privacy note</a>.</p>` : ""}
     </form>
     <div class="chips" style="margin-top:12px;justify-content:center">${up ? `<button class="small" id="gIn">I have an account</button>` : `<button class="small" id="gUp">Create an account</button><button class="small" id="gForgot">Forgot password</button>`}</div>
+    ${inviteParam && !up ? `<p class="note" style="text-align:center">You have an invite. Tap Create an account.</p>` : ""}
     ${joinParam || LS.get("liq-join") ? `<p class="note" style="text-align:center">You were invited to a household. Sign in or create an account to ask to join.</p>` : ""}
     <p class="note" style="text-align:center;margin-top:18px"><button class="small" id="gLocal" style="min-height:40px">Use on this phone only, no account</button></p>`);
   $("gForm").onsubmit = e => { e.preventDefault();
@@ -341,7 +362,7 @@ function showSignIn(mode = "in"){
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { gateMsg("Enter your email address."); return; }
     if (pw.length < (up ? 8 : 1)) { gateMsg(up ? "Use a password with at least 8 characters." : "Enter your password."); return; }
     busyBtn($("gGo"), up ? "Creating…" : "Signing in…", async () => {
-      if (up) { const r = await B.signUp(email, pw); if (r.needsConfirm) { gate(`<h2>Check your email</h2><p>We sent a confirmation link to <b>${esc(email)}</b>. Open it on this phone, then come back and sign in.</p><button class="go" id="gBack">Back to sign in</button>`); $("gBack").onclick = () => showSignIn(); return; } }
+      if (up) { const r = await B.signUp(email, pw, ($("gInv")?.value || "").toUpperCase().replace(/[^A-Z0-9]/g, "")); LS.del("liq-invite"); if (r.needsConfirm) { gate(`<h2>Check your email</h2><p>We sent a confirmation link to <b>${esc(email)}</b>. Open it on this phone, then come back and sign in.</p><button class="go" id="gBack">Back to sign in</button>`); $("gBack").onclick = () => showSignIn(); return; } }
       else await B.signIn(email, pw);
       await afterAuth();
     });
@@ -444,6 +465,8 @@ function api(backend){
     setStatus: (uid, st) => backend.setMemberStatus(ctx.hh, uid, st),
     removeMember: uid => backend.removeMember(ctx.hh, uid),
     async rotateCode(){ ctx.code = await backend.rotateCode(ctx.hh); return ctx.code; },
+    async appInviteLink(){ const c = await backend.createInvite(); return `${location.origin}${location.pathname}?invite=${c}`; },
+    async deleteAccount(){ await backend.deleteAccount(ctx); ["liq-mode", "liq-hh", "liq-join", "liq-invite"].forEach(k => LS.del(k)); location.replace(location.pathname); },
     aiKey: {
       get: () => backend.myAiKey(),
       set: (provider, k, model) => backend.setAiKey(provider, k, model),
@@ -472,7 +495,7 @@ async function boot(){
   if (/type=recovery/.test(location.hash)) { await sleep(300); if (await B.session()) { showNewPassword(); return; } }
   if (LS.get("liq-mode") === "local" && !joinParam) { startApp(null); return; }
   const s = await B.session().catch(() => null);
-  if (!s) { showSignIn(LS.get("liq-join") ? "up" : "in"); return; }
+  if (!s) { showSignIn(LS.get("liq-join") || LS.get("liq-invite") ? "up" : "in"); return; }
   await afterAuth();
 }
 

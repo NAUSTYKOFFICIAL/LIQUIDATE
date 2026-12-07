@@ -317,6 +317,92 @@ begin
   end if;
 end $$;
 
+-- ---------- limits, so one account can't fill the free plan ----------
+create or replace function public.hh_photos_ok(hh uuid) returns boolean
+language sql stable security definer set search_path = public, storage as $$
+  select count(*) < 5000 from storage.objects where bucket_id = 'photos' and name like hh::text || '/%' $$;
+
+create or replace function public.docs_cap() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from docs where household_id = new.household_id) >= 10000 then
+    raise exception 'This household has reached its storage limit' using errcode = 'P0004';
+  end if;
+  return new;
+end $$;
+drop trigger if exists docs_cap on public.docs;
+create trigger docs_cap before insert on public.docs for each row execute function public.docs_cap();
+
+-- ---------- invite-only sign-up ----------
+-- New accounts need an invite: a one-time app invite link from an existing household owner, or a
+-- household join link. Accounts that already exist are not affected.
+-- To open sign-up to anyone again:  insert into app_settings values ('signup', 'open') on conflict (k) do update set v = 'open';
+create table if not exists public.app_settings (k text primary key, v text not null);
+alter table public.app_settings enable row level security;
+revoke all on public.app_settings from public, anon, authenticated;
+
+create table if not exists public.app_invites (
+  code text primary key,
+  created_by uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '14 days',
+  used_by uuid,
+  used_at timestamptz
+);
+alter table public.app_invites enable row level security;
+revoke all on public.app_invites from public, anon, authenticated;
+
+create or replace function public.signup_gate() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare c text := upper(regexp_replace(coalesce(new.raw_user_meta_data ->> 'invite', ''), '[^A-Za-z0-9]', '', 'g'));
+begin
+  if coalesce((select v from app_settings where k = 'signup'), 'invite') = 'open' then return new; end if;
+  if c <> '' and exists (select 1 from households where join_code = c) then return new; end if;
+  update app_invites set used_by = new.id, used_at = now() where code = c and used_by is null and expires_at > now();
+  if found then return new; end if;
+  raise exception 'Sign-up is invite-only' using errcode = '42501';
+end $$;
+drop trigger if exists signup_gate on auth.users;
+create trigger signup_gate before insert on auth.users for each row execute function public.signup_gate();
+
+create or replace function public.create_app_invite() returns text
+language plpgsql security definer set search_path = public as $$
+declare c text;
+begin
+  if not exists (select 1 from households where owner_id = auth.uid()) then
+    raise exception 'Only a household owner can invite people' using errcode = '42501';
+  end if;
+  if (select count(*) from app_invites where created_by = auth.uid() and used_by is null and expires_at > now()) >= 10 then
+    raise exception 'You have 10 unused invites already' using errcode = 'P0001';
+  end if;
+  c := new_join_code();
+  insert into app_invites (code, created_by) values (c, auth.uid());
+  return c;
+end $$;
+
+-- ---------- delete my account ----------
+-- Removes the person's households (with every listing in them), their listings in other households,
+-- their AI key and their login. The app deletes their photos first.
+create or replace function public.delete_my_account() returns void
+language plpgsql security definer set search_path = public, vault, auth as $$
+declare uid uuid := auth.uid(); sid uuid;
+begin
+  if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+  delete from public.ai_keys where user_id = uid returning secret_id into sid;
+  if sid is not null then delete from vault.secrets where id = sid; end if;
+  delete from public.docs where path = 'fam/' || uid::text || '/items';
+  delete from public.households where owner_id = uid;
+  delete from public.app_invites where created_by = uid;
+  delete from auth.users where id = uid;
+end $$;
+
+revoke all on function public.create_app_invite() from public, anon;
+revoke all on function public.delete_my_account() from public, anon;
+revoke all on function public.signup_gate() from public, anon, authenticated;
+revoke all on function public.docs_cap() from public, anon, authenticated;
+grant execute on function public.create_app_invite() to authenticated;
+grant execute on function public.delete_my_account() to authenticated;
+
 drop policy if exists photos_read on storage.objects;
 create policy photos_read on storage.objects for select to authenticated using (
   bucket_id = 'photos' and (
@@ -325,7 +411,8 @@ create policy photos_read on storage.objects for select to authenticated using (
   ));
 drop policy if exists photos_insert on storage.objects;
 create policy photos_insert on storage.objects for insert to authenticated with check (
-  bucket_id = 'photos' and (storage.foldername(name))[2] = auth.uid()::text and (
+  bucket_id = 'photos' and (storage.foldername(name))[2] = auth.uid()::text
+  and public.hh_photos_ok(public.safe_uuid((storage.foldername(name))[1])) and (
     public.is_hh_owner(public.safe_uuid((storage.foldername(name))[1]))
     or public.is_hh_member(public.safe_uuid((storage.foldername(name))[1]))
   ));

@@ -8,7 +8,7 @@ with owner approval, offline use, and photo backup. It runs entirely on free tie
 LiquiDate is built in the spirit of tools like VLC: made for the people who use it, not to profit from them.
 
 - **Free, no ads, no tracking.** No analytics, no third-party trackers, no fonts or scripts from other companies. The only outside calls are the ones you set up: your own Supabase project and the AI provider you choose.
-- **Your data is yours.** Items and photos live on your phone and in a Supabase project you own. Save a full backup or a spreadsheet any time, and erase the phone's copy from Setup.
+- **Your data is yours.** Items and photos live on your phone and in a Supabase project you own. Save a full backup or a spreadsheet any time, erase the phone's copy, or delete your account and its cloud data, all from Setup.
 - **Sell in good faith.** The AI is told to describe items honestly: real condition, flaws up front, "untested" when it is, no hype or fake urgency, and no claims the photos or your notes don't support. It won't hide a known flaw even if asked.
 - **Sell safely.** Scam and lowball checks, safe meeting spots, and your address shared only after a pickup is set.
 - **Open.** The code is here to read, check and improve. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).

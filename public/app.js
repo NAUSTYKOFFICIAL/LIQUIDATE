@@ -322,7 +322,7 @@ async function addFiles(e){
   if (bad) toast(`${bad} photo${bad === 1 ? "" : "s"} couldn't be read.`);
   else if (fromCam && badShot) { toast(`That photo looks ${badShot}. Tap Retake last to try again, or keep going.`); $("retake").classList.add("pulse"); setTimeout(() => $("retake").classList.remove("pulse"), 4000); }
   else if (fromCam && sweep()) toast(`Saved (${trayCount(n)} in this sweep). Keep shooting: 1 to 3 photos of each thing. Tap Review when the room is done.`);
-  else if (fromCam) { const g = shotGuide(); toast(g.extra ? `Saved. All shots done for this item. Tap Done with item.` : `Saved. Next: ${g.shot[0]}.`); }
+  else if (fromCam) { const g = shotGuide(); const k = (itemNums().indexOf(n) + 1) || itemNums().length; toast(g.extra ? `Saved. Item ${k} is ready. Tap Done with item for the next thing.` : `Saved. Item ${k} is ready for inventory. Tap Done with item, or add a ${g.shot[0].toLowerCase()} shot (optional).`); }
   else toast(`${files.length} photo${files.length === 1 ? "" : "s"} added. Review will sort them into items.`);
 }
 // Quick photo check on a 160px copy: average brightness, and edge sharpness (variance of a Laplacian).
@@ -373,36 +373,40 @@ const SHOTCATS = {
   auto: {n: "Auto parts", s: [["Whole part", "On a plain floor or bench."], ["Part number", "Stamped or on a sticker."], ["Connectors and mounts", "Close-up."], ["Wear or damage", "Skip if none."]], ask: "part number, what make, model and years it fits, new or used, core charge"},
   collectibles: {n: "Collectibles", s: [["Front", "Whole item, good light, plain background."], ["Back", ""], ["Marks and numbers", "Maker marks, edition numbers, signatures."], ["Box and papers", "Original box, certificates."], ["Flaws", "Chips, scratches, fading. Skip if none."]], ask: "maker, edition, year, box and papers"}};
 let curCat = localStorage.getItem("liq-cat") || "general";
+// Shots that matter for getting an item into inventory and priced: the first photo, labels and flaws. Back, side, size and the rest wait until posting.
+const nowShot = (s, i) => i === 0 || /label|model|serial|tag|plate|number|barcode|seal|flaw|wear|scratch|crack|dent|rust|marks|screen on/i.test(s[0]);
+const laterShots = cat => (SHOTCATS[cat] || SHOTCATS.general).s.filter((s, i) => !nowShot(s, i));
 const SEALSHOT = ["The factory seal", "Show the shrink wrap, seal tape or unopened flaps up close."];
 const condLabel = c => ({"New, sealed": "new, factory sealed", "New": "new, open box", "Like new": "like new", "Good": "used", "For parts / not working": "broken or for parts"})[c] || c;
 function shotGuide(n = curN){
-  const m = meta[n] || {}, skip = m.skip || [], took = trayCount(n), list = (SHOTCATS[m.cat || curCat] || SHOTCATS.general).s.map((s, i, a) => m.cond === "New, sealed" && /flaw|wear/i.test(s[0]) ? SEALSHOT : s);
+  const m = meta[n] || {}, skip = m.skip || [], took = trayCount(n), list = (SHOTCATS[m.cat || curCat] || SHOTCATS.general).s.filter(nowShot).map(s => m.cond === "New, sealed" && /flaw|wear/i.test(s[0]) ? SEALSHOT : s);
   let i = 0, t = took; const marks = list.map((_, k) => skip.includes(k) ? "sk" : "");
   for (; i < list.length; i++) { if (skip.includes(i)) continue; if (t > 0) { marks[i] = "ok"; t--; } else break; }
   if (i < list.length) marks[i] = "now";
-  return {i, list, marks, extra: i >= list.length, shot: i < list.length ? list[i] : ["Extra shot (optional)", "Anything else worth showing. Otherwise tap Done with item."]};
+  return {i, list, marks, extra: i >= list.length, shot: i < list.length ? list[i] : ["All set for this item", "Tap Done with item for the next thing. Back, side and size shots get asked for when you post."]};
 }
 function renderShot(){
   const nums = itemNums(), has = tray.length > 0;
   const bs = $("bShoot"); bs.hidden = !has; bs.textContent = nums.length;
   const g = shotGuide(), m = meta[curN] || {};
   $("gItem").textContent = `Item ${(nums.indexOf(curN) + 1) || nums.length + 1}${m.cond ? " · " + condLabel(m.cond) : ""}`;
-  $("gStep").textContent = g.extra ? `${trayCount(curN)} photo${trayCount(curN) === 1 ? "" : "s"}, all shots done` : `Shot ${g.i + 1} of ${g.list.length}`;
-  $("gShot").textContent = g.shot[0]; $("gHint").textContent = g.shot[1];
+  const took = trayCount(curN);
+  $("gStep").textContent = took ? "✓ Ready for inventory" : "1 photo is enough";
+  $("gShot").textContent = g.shot[0]; $("gHint").textContent = !took ? g.shot[1] : g.extra ? g.shot[1] : `Optional: ${g.shot[1] ? g.shot[1] + " " : ""}Or tap Done with item. Back and side angles can wait until you post.`;
   if (localStorage.getItem("liq-sweep") === "1") { $("gShot").textContent = "Room sweep"; $("gHint").textContent = "Shoot each thing in the room, 1 to 3 photos each. No need to tap Done between items. Tap Review when you're finished and the AI sorts them."; $("gStep").textContent = `${trayCount(curN)} photo${trayCount(curN) === 1 ? "" : "s"} in this sweep`; }
   $("gDots").innerHTML = g.marks.map(k => `<i class="${k}"></i>`).join("");
-  $("shotBig").textContent = g.extra ? "Extra photo" : g.i ? "Take next photo" : "Take photo";
+  $("shotBig").textContent = took ? "Add another photo (optional)" : "Take photo";
   if ($("shotCat")) $("shotCat").value = m.cat || curCat;
   const cd = m.codes || [], q = m.q || [];
   if ($("shotCodes")) { $("shotCodes").hidden = !cd.length && !q.length; $("shotCodes").innerHTML = cd.map(c => `<span class="tg ok">${esc(c.kind)}: ${esc(c.value.slice(0, 40))}</span>`).join("") + q.map(t => `<span class="tg warn">${esc(t)}</span>`).join(""); }
   for (const b of $("condRow").querySelectorAll("[data-cond]")) b.setAttribute("aria-pressed", String(m.cond === b.dataset.cond));
   $("retake").disabled = !trayCount(curN); $("skipShot").disabled = g.extra;
-  $("nextItem").classList.toggle("go", trayCount(curN) > 0 && g.extra);
+  $("nextItem").classList.toggle("go", trayCount(curN) > 0);
   $("shotNow").textContent = trayCount(curN) ? `Item ${nums.indexOf(curN) + 1}: ${trayCount(curN)} photo${trayCount(curN) === 1 ? "" : "s"}` : `Item ${nums.length + 1}: ready`;
   $("shotCount").textContent = `${tray.length} photo${tray.length === 1 ? "" : "s"} saved, ${nums.length} item${nums.length === 1 ? "" : "s"}`;
   $("reviewBtn").disabled = !has; syncShotNote();
   $("reviewBtn").textContent = has ? `Review ${nums.length} item${nums.length === 1 ? "" : "s"}` : "Review";
-  $("shotSub").textContent = has ? "Photos save on this phone even if you close the app. Tap Done with item between things." : "Follow the prompts for each item. Tap Done with item between things. Review and post later.";
+  $("shotSub").textContent = has ? "Photos save on this phone even if you close the app. Tap Done with item between things." : "One photo per item is enough to start. Tap Done with item between things. Extra angles get asked for when you post.";
 }
 $("cam").addEventListener("change", addFiles);
 let curRoom = localStorage.getItem("liq-room") || "";
@@ -433,7 +437,7 @@ async function aiSortPhotos(list){
   const size = Math.max(2, Math.min(imgLimit, 20)), found = [];
   for (let s = 0; s < list.length; s += size) {
     const chunk = list.slice(s, s + size);
-    busy(list.length <= size ? `AI is sorting ${list.length} photos into items…` : `AI is sorting photos ${s + 1}–${Math.min(s + size, list.length)} of ${list.length} into items…`, {pct: s / list.length * 100 + 2, to: Math.min(s + size, list.length) / list.length * 100});
+    busy(list.length <= size ? `AI is sorting ${list.length} photos into items…` : `AI is sorting photos ${s + 1}–${Math.min(s + size, list.length)} of ${list.length} into items…`, {pct: s / list.length * 100 + 2, to: Math.min(s + size, list.length) / list.length * 100, steps: SORT_STEPS, restart: true});
     const known = found.map((g, i) => `G${i + 1}: ${g.label || "item"}`).join("\n");
     const r = await sample.json(GROUP(chunk.length, known), {images: chunk.map(p => p.small)});
     const used = new Set();
@@ -596,7 +600,7 @@ async function writeAll(){
   for (const [i, g] of todo.entries()) {
     const t0 = Date.now(), lbl = () => `AI is identifying and valuing item ${i + 1} of ${todo.length}…`;
     if (stopWrite) break;
-    busy(lbl(), {pct: (i + .15) / todo.length * 100, stop: () => { stopWrite = true; }}); clearInterval(window._wt); window._wt = setInterval(() => { if (!$("busy").hidden && !stopWrite) { $("busyTxt").textContent = lbl(); $("busyBar").firstChild.style.width = Math.min(98, (i + Math.min(.9, .15 + (Date.now() - t0) / 40000)) / todo.length * 100) + "%"; } }, 1000);
+    busy(lbl(), {pct: (i + .15) / todo.length * 100, steps: WRITE_STEPS, restart: true, stop: () => { stopWrite = true; }}); clearInterval(window._wt); window._wt = setInterval(() => { if (!$("busy").hidden && !stopWrite) { $("busyTxt").textContent = lbl(); $("busyBar").firstChild.style.width = Math.min(98, (i + Math.min(.9, .15 + (Date.now() - t0) / 40000)) / todo.length * 100) + "%"; } }, 1000);
     try {
       const notes = [(g.codes || []).length ? `CODES READ FROM THE PHOTOS by the phone (exact, trust these over guesses): ${g.codes.map(c => `${c.kind} ${c.value}`).join("; ")}. Use a UPC or model number to identify the exact product, edition and specs, and price it from sold listings of that exact product. If a QR code is a product or manufacturer link, use what it tells you.` : "", g.cat && g.cat !== "general" ? `Category: ${SHOTCATS[g.cat]?.n}.${SHOTCATS[g.cat]?.ask ? ` For this kind of item, buyers want: ${SHOTCATS[g.cat].ask}. Mention what you can see, and put what you can't confirm in "questions".` : ""}` : "", g.label ? `Rough guess at what it is (may be wrong): ${g.label}` : "", g.note ? `ITEM NOTES (facts, override photos): ${g.note}` : "", g.box ? BOXTXT : "", condTxt(g.cond), SHIPTXT[g.ship] || "", all ? `Seller's notes for every item: ${all}` : ""].filter(Boolean).join("\n");
       const f = await draft(imgLimit ? aiPick(g.ph).map(p => p.blob) : [], notes);
@@ -604,7 +608,7 @@ async function writeAll(){
       it.ship = g.ship || (f.shippable ? "ship" : "local"); fixSite(it);
       if (g.cond) it.cond = g.cond;
       it.codes = [...(g.codes || []), ...(it.codes || [])].filter((c, i, a) => c.value && a.findIndex(x => x.value === c.value) === i).slice(0, 12);
-      it.ins = {...(it.ins || {}), room: g.room || ""};
+      it.ins = {...(it.ins || {}), room: g.room || ""}; it.shotCat = g.cat || "general";
       if (g.box) { it.box = true; it.notes = [...it.notes.filter(n => !/original box/i.test(n)), "Original box included"]; }
       photoMem[it.id] = g.ph;
       for (const p of g.ph) { p.itemId = it.id; await putPhoto(p); }
@@ -647,6 +651,9 @@ function openEditor(it){
     (it.advice ? `<p class="advice ${it.advice.action}"><b>${it.advice.action === "wait" ? "Worth the wait" : "Sell now"}</b>${it.advice.gain > 0 ? ` · waiting could earn about ${money(it.advice.gain)} more` : ""}. ${esc(it.advice.why)}</p>` : "");
   const fl = (it.flaws || []).filter(f => !(it.flawShots || []).includes(f)), fb = $("flawBox"); fb.hidden = !fl.length || ["sold","gone"].includes(it.status);
   fb.innerHTML = fl.length ? `<b>Close-ups buyers will want.</b> They build trust and stop returns. Tap one after you take it:<div class="chips">${fl.map(f => `<button class="small" data-flaw="${esc(f)}">${esc(f)} ✓</button>`).join("")}</div><label class="btn small yel" style="position:relative;margin-top:6px">Take a close-up<input id="flawCam" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label>` : "";
+  const lt = laterShots(it.shotCat).filter(s => !(it.laterDone || []).includes(s[0])), lb = $("laterBox");
+  if (lb) { lb.hidden = !lt.length || it.laterSkip || ["sold", "gone", "free", "keep"].includes(it.status);
+    lb.innerHTML = lt.length ? `<b>Before you post: a few more angles sell it faster.</b> Not needed for inventory. Buyers look for these. Take one, then tap it:<div class="chips">${lt.map(s => `<button class="small" data-later="${esc(s[0])}" title="${esc(s[1])}">${esc(s[0])} ✓</button>`).join("")}</div><div class="chips" style="margin-top:6px"><label class="btn small yel" style="position:relative">Take ${esc(lt[0][0].toLowerCase())} photo<input id="laterCam" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label><button class="small" id="laterSkip">Skip, post as is</button></div><small>${esc(lt[0][1])}</small>` : ""; }
   $("hintIn").value = it.hints || "";
   $("codesLine").hidden = !(it.codes || []).length && !(it.included || []).length;
   $("codesLine").innerHTML = (it.codes || []).map(c => `<span class="tg ok">${esc(c.kind)}: ${esc(c.value)}</span>`).join("") + ((it.included || []).length ? `<span class="tg">Includes: ${esc(it.included.join(", "))}</span>` : "");
@@ -1066,6 +1073,8 @@ $("multiBox").addEventListener("click", async e => { const b = e.target.closest(
   splitAsk(); });
 $("splitBtn").onclick = () => { flush(); splitAsk(); };
 $("addCam").addEventListener("change", addItemPhotos);
+$("laterBox")?.addEventListener("change", async e => { if (e.target.id !== "laterCam" || !cur) return; const s = laterShots(cur.shotCat).find(x => !(cur.laterDone || []).includes(x[0])); await addItemPhotos(e); if (s && cur) { cur = {...cur, laterDone: [...(cur.laterDone || []), s[0]]}; await save(cur); openEditor(cur); toast(`${s[0]} added.`); } });
+$("laterBox")?.addEventListener("click", async e => { if (!cur) return; if (e.target.id === "laterSkip") { cur = {...cur, laterSkip: true}; await save(cur); openEditor(cur); return; } const b = e.target.closest("[data-later]"); if (!b) return; cur = {...cur, laterDone: [...(cur.laterDone || []), b.dataset.later]}; await save(cur); openEditor(cur); });
 $("flawBox").addEventListener("change", async e => { if (e.target.id !== "flawCam") return; const f = (cur.flaws || []).find(x => !(cur.flawShots || []).includes(x)); await addItemPhotos(e); if (f && cur) { cur = {...cur, flawShots: [...(cur.flawShots || []), f]}; await save(cur); openEditor(cur); } });
 $("flawBox").addEventListener("click", async e => { const b = e.target.closest("[data-flaw]"); if (!b) return; cur = {...cur, flawShots: [...(cur.flawShots || []), b.dataset.flaw]}; await save(cur); openEditor(cur); });
 $("edPics").addEventListener("click", async e => {
@@ -1882,11 +1891,13 @@ if (PL.mode === "account") { try { PL.onMembers?.(loadMembers); } catch (e) { re
 
 // One busy bar for every wait: spinning ring, moving stripe, a clock that ticks every second, and the AI buttons locked so nobody double-taps.
 const BUSY_LOCK = ["write", "aiSort", "reviewBtn", "rewrite", "hintGo", "splitFind", "logiAI", "bundleGo"];
-let busyT0 = 0, busyTk = null, busyCreep = null;
+let busyT0 = 0, busyTk = null, busyCreep = null, busySteps = null;
+const WRITE_STEPS = ["Looking at the photos…", "Reading labels and model numbers…", "Figuring out exactly what it is…", "Checking what it sells for…", "Picking the best site to sell it on…", "Writing the title and description…", "Almost done…"];
+const SORT_STEPS = ["Looking at each photo…", "Matching photos of the same thing…", "Naming each item…", "Almost done…"];
 function busyTick(){
   const sec = Math.floor((Date.now() - busyT0) / 1000), t = $("busyTime"), sub = $("busySub");
   if (t) t.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
-  if (sub) sub.textContent = sec < 4 ? "Working…" : sec < 20 ? "Still working, this is normal…" : sec < 60 ? "Still working. AI can take up to a minute…" : "Taking longer than usual. Keep the app open…";
+  if (sub) sub.textContent = sec >= 60 ? "Taking longer than usual. Keep the app open, it's still going…" : busySteps ? busySteps[Math.min(busySteps.length - 1, Math.floor(sec / 6))] : sec < 4 ? "Working…" : sec < 20 ? "Still working, this is normal…" : "Still working. AI can take up to a minute…";
   if (busyCreep) { const c = busyCreep, f = 1 - Math.exp(-(Date.now() - c.t) / 15000), w = c.from + (c.to - c.from) * f; const i = $("busyBar")?.firstChild; if (i) i.style.width = Math.max(3, Math.min(99, w)) + "%"; }
 }
 function busy(msg, o = {}){
@@ -1894,13 +1905,14 @@ function busy(msg, o = {}){
   const wasHidden = el.hidden; el.hidden = !msg; document.body.classList.toggle("ai-busy", !!msg);
   const bar = $("busyBar"), stop = $("busyStop");
   if (!msg) {
-    clearInterval(busyTk); busyTk = null; busyCreep = null;
+    clearInterval(busyTk); busyTk = null; busyCreep = null; busySteps = null;
     if (bar) bar.hidden = true; if (stop) stop.hidden = true; busyStop = null;
     document.querySelectorAll("[data-busy-lock]").forEach(b => { b.disabled = false; b.classList.remove("aiwait"); delete b.dataset.busyLock; });
     return;
   }
   $("busyTxt").textContent = msg;
-  if (wasHidden || !busyTk) { busyT0 = Date.now(); clearInterval(busyTk); busyTk = setInterval(busyTick, 1000); }
+  busySteps = o.steps || null;
+  if (wasHidden || !busyTk || o.restart) { busyT0 = Date.now(); clearInterval(busyTk); busyTk = setInterval(busyTick, 1000); }
   BUSY_LOCK.forEach(id => { const b = $(id); if (b && !b.disabled) { b.disabled = true; b.classList.add("aiwait"); b.dataset.busyLock = "1"; } });
   if (bar) {
     bar.hidden = false; bar.classList.add("ind"); bar.classList.toggle("none", o.pct == null);

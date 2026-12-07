@@ -51,7 +51,7 @@ test("long shooting session: 24 photos, 12 items, all written", async ({ page })
   await go(page, "vShoot");
   for (let i = 0; i < 12; i++) {
     await page.setInputFiles("#cam", `tests/fixtures/p${(i % 6) + 1}.jpg`); await expect(page.locator("#toast")).toContainText("Saved");
-    await page.setInputFiles("#cam", `tests/fixtures/p${((i + 1) % 6) + 1}.jpg`); await expect(page.locator("#toast")).toContainText("Next: Label");
+    await page.setInputFiles("#cam", `tests/fixtures/p${((i + 1) % 6) + 1}.jpg`); await expect(page.locator("#toast")).toContainText("add a flaws or wear shot");
     await page.click("#nextItem");
   }
   await expect(page.locator("#shotCount")).toHaveText("24 photos saved, 12 items");

@@ -254,13 +254,15 @@ test("guided camera walks each shot, retakes, skips, and sealed-new flows to the
   await page.click('#condRow [data-cond="New, sealed"]');
   await expect(page.locator("#shotBox")).toBeChecked();
   await shoot(page, ["p1.jpg"]);
-  await expect(page.locator("#gShot")).toHaveText("Back");
+  await expect(page.locator("#gStep")).toHaveText("✓ Ready for inventory");
+  await expect(page.locator("#gShot")).toHaveText("Label or model number");
   await shoot(page, ["p2.jpg"]);
   await page.click("#retake");
-  await expect(page.locator("#gShot")).toHaveText("Back");
+  await expect(page.locator("#gShot")).toHaveText("Label or model number");
   await shoot(page, ["p2.jpg"]);
-  await page.click("#skipShot");
   await expect(page.locator("#gShot")).toHaveText("The factory seal");
+  await page.click("#skipShot");
+  await expect(page.locator("#gShot")).toHaveText("All set for this item");
   await expect(page.locator("#shotCount")).toHaveText("2 photos saved, 1 item");
   await page.click("#nextItem");
   await expect(page.locator("#gShot")).toHaveText("Front");
@@ -270,6 +272,12 @@ test("guided camera walks each shot, retakes, skips, and sealed-new flows to the
   await expect(page.locator("#editor")).toBeVisible({timeout: 20_000});
   await expect(page.locator("#cond")).toHaveValue("New, sealed");
   await expect(page.locator("#boxInc")).toBeChecked();
+  await expect(page.locator("#laterBox")).toBeVisible();
+  await expect(page.locator("#laterBox")).toContainText("Before you post");
+  await page.click('#laterBox [data-later="Back"]');
+  await expect(page.locator('#laterBox [data-later="Back"]')).toHaveCount(0);
+  await page.click("#laterSkip");
+  await expect(page.locator("#laterBox")).toBeHidden();
   expect(errs).toEqual([]);
 });
 
@@ -372,8 +380,9 @@ test("pricing tiers, sell-or-wait advice, codes and included accessories show on
   await go(page, "vShoot");
   await page.selectOption("#shotCat", "music");
   await expect(page.locator("#gShot")).toHaveText("Front");
-  await shoot(page, ["p1.jpg"]); await shoot(page, ["p2.jpg"]);
+  await shoot(page, ["p1.jpg"]);
   await expect(page.locator("#gShot")).toHaveText("Serial or model plate");
+  await shoot(page, ["p2.jpg"]);
   await page.click("#reviewBtn"); await page.click("#write");
   await expect(page.locator("#editor")).toBeVisible({timeout: 20_000});
   await expect(page.locator("#tiers .tier")).toHaveCount(3);
@@ -496,7 +505,7 @@ test("LiquiDate look, more categories, Talk button, and site switches filter Pos
   await page.selectOption("#shotCat", "office");
   await expect(page.locator("#gShot")).toHaveText("Front");
   await shoot(page, ["p1.jpg"]);
-  await expect(page.locator("#gShot")).toHaveText("Display or test page");
+  await expect(page.locator("#gShot")).toHaveText("Model and serial label");
   await page.click("#reviewBtn"); await page.click("#write");
   await expect(page.locator("#editor")).toBeVisible({timeout: 20_000});
   const call = (await state()).ai.calls.at(-1); expect(call.head.length).toBeGreaterThan(0);

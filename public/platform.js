@@ -356,6 +356,7 @@ function showSignIn(mode = "in"){
     <div class="chips" style="margin-top:12px;justify-content:center">${up ? `<button class="small" id="gIn">I have an account</button>` : `<button class="small" id="gUp">Create an account</button><button class="small" id="gForgot">Forgot password</button>`}</div>
     ${inviteParam && !up ? `<p class="note" style="text-align:center">You have an invite. Tap Create an account.</p>` : ""}
     ${joinParam || LS.get("liq-join") ? `<p class="note" style="text-align:center">You were invited to a household. Sign in or create an account to ask to join.</p>` : ""}
+    ${IOS && !(navigator.standalone || matchMedia("(display-mode: standalone)").matches) ? `<p class="note" id="gA2hs" style="text-align:center">On iPhone, add LiquiDate to your Home Screen first: tap Share, then Add to Home Screen, and sign in from the new icon. iPhone keeps that app separate from Safari, so signing in here means signing in twice.</p>` : ""}
     <p class="note" style="text-align:center;margin-top:18px"><button class="small" id="gLocal" style="min-height:40px">Use on this phone only, no account</button></p>`);
   $("gForm").onsubmit = e => { e.preventDefault();
     const email = $("gEmail").value.trim(), pw = $("gPw").value;

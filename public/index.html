@@ -203,6 +203,7 @@ details.more[open]{padding-bottom:14px}
 .auc{background:var(--hot);color:var(--hotInk);border-radius:16px;padding:14px;margin-top:12px}
 .auc b{font-size:17px;display:block}.auc dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:8px 0 0}.auc dt{font-weight:800}.auc dd{margin:0}
 .replies{display:grid;gap:8px}
+.hrow{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px;margin-top:8px}.hrow>*{flex:none}.hrow::-webkit-scrollbar{display:none}
 .reply{display:block;text-align:left;font-weight:400;min-height:0;padding:10px 12px;width:100%}
 .reply b{display:block;font-size:14px}.reply span{font-size:14px;color:var(--mute)}
 .nt{width:100%;border-collapse:collapse;margin-top:8px}
@@ -460,6 +461,11 @@ a{color:#7cc0ff}
     <input type="text" id="homeAddr" placeholder="Street address, or leave blank" autocomplete="street-address">
   </div>
   </details>
+  <details class="fold" id="fAlerts"><summary><b>Alerts</b> <span class="why" id="alertSum">all off</span></summary>
+  <div class="card" style="margin-bottom:10px"><h3>Alerts</h3><p class="why" style="margin-top:2px">Each one is off until you turn it on.</p>
+    <div id="alertSw" class="sws"></div><p class="note" id="alertNote" style="margin-top:6px"></p>
+  </div>
+  </details>
   <details class="fold" id="fData"><summary><b>Backups and data</b></summary>
   <div class="card" style="margin-bottom:10px"><h3>Backups</h3><p class="why" style="margin-top:2px">So nothing is lost if this phone is wiped, lost or swapped.</p>
     <p class="note" id="cloudNote" style="margin:6px 0">Checking photo backup…</p>
@@ -602,7 +608,7 @@ a{color:#7cc0ff}
         </div>
         <label class="f" for="lCarrier">How to ship</label><input type="text" id="lCarrier" placeholder="e.g. USPS Ground Advantage, eBay label">
         <label class="f" for="lPack">Packing notes</label><input type="text" id="lPack" placeholder="e.g. Fragile, double box">
-        <div class="chips" style="margin-top:8px"><a class="btn small" href="https://www.pirateship.com/" target="_blank" rel="noopener">Cheap labels (Pirate Ship)</a><a class="btn small" href="https://postcalc.usps.com/" target="_blank" rel="noopener">USPS price check</a><a class="btn small" href="https://www.ups.com/ship/guided/origin" target="_blank" rel="noopener">UPS price check</a></div>
+        <div class="chips" style="margin-top:8px"><button class="small" id="ebayLbl">Copy for eBay label</button><a class="btn small" href="https://www.pirateship.com/" target="_blank" rel="noopener">Cheap labels (Pirate Ship)</a><a class="btn small" href="https://postcalc.usps.com/" target="_blank" rel="noopener">USPS price check</a><a class="btn small" href="https://www.ups.com/ship/guided/origin" target="_blank" rel="noopener">UPS price check</a></div>
         <label class="f" for="lAddr">Buyer's address, for a Pirate Ship label</label>
         <textarea id="lAddr" style="min-height:76px" placeholder="Only for sales where the site doesn't give you a label (Craigslist, Facebook local, direct). Paste name, street, City ST ZIP."></textarea>
         <div class="chips" style="margin-top:8px"><button class="small" id="psFile">Make Pirate Ship file</button></div>
@@ -621,8 +627,8 @@ a{color:#7cc0ff}
     <details class="more"><summary>Quick replies to buyers</summary>
       <p class="why">Tap to copy, then paste into the buyer's message.</p>
       <div class="row"><div><label class="f" for="floor">Lowest I'll take ($)</label><input type="number" id="floor" inputmode="decimal" min="0"></div><div></div></div>
-      <label class="f" for="buyerMsg">Check a buyer message</label>
-      <textarea id="buyerMsg" style="min-height:70px" placeholder="Paste what the buyer wrote. I'll flag scams and lowballs."></textarea>
+      <label class="f" for="buyerMsg">Check a buyer or site message</label>
+      <textarea id="buyerMsg" style="min-height:70px" placeholder="Paste what a buyer or the site wrote. I'll flag scams, lowballs and listings that came down."></textarea>
       <button class="small" id="chkMsg" style="margin-top:6px">Check it</button>
       <div id="chkOut"></div>
       <div id="replies" class="replies"></div>
@@ -631,6 +637,7 @@ a{color:#7cc0ff}
       <h3 style="margin:0">Pickup</h3>
       <label class="f" for="pkName">Buyer</label><input type="text" id="pkName" placeholder="Name">
       <label class="f" for="pkAt">When</label><input type="datetime-local" id="pkAt" style="width:100%;min-width:0;box-sizing:border-box">
+      <p class="why" id="pkSlotsWhy" style="margin:6px 0 0">Or tap up to 3 times. The buyer picks one.</p><div class="hrow" id="pkSlots"></div>
       <label class="f" for="pkSpot">Where</label><select id="pkSpot"><option value="home">My pickup address</option><option value="public">A public spot</option></select>
       <input type="text" id="pkPublic" placeholder="e.g. Police station safe-exchange lot" hidden style="margin-top:6px">
       <div class="chips" style="margin-top:8px"><button class="small" id="pkPropose">Copy: confirm time</button><button class="small yel" id="pkConfirm">Buyer confirmed</button></div>

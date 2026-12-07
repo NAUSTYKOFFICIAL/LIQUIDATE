@@ -1001,12 +1001,13 @@ function renderPosts(){
     const s = SITES[k], done = it.posted?.[k], pr = listingText(it, k).price, rk = it.rank?.find(x => x.site === k), lv = it.live?.[k];
     const info = [i === 0 ? "Best pick" : `#${i + 1}`, rk?.days ? `sells in ~${rk.days} day${rk.days === 1 ? "" : "s"}` : "", rk?.why || "", lv ? `live comps ${money(lv.low)}–${money(lv.high)} (${lv.n} sold, ${ago(it.liveAt)})` : ""].filter(Boolean).join(" · ");
     return `<div class="post ${i === 0 ? "main" : ""}"><a class="btn" href="${s.url}" target="_blank" rel="noopener" data-k="${k}">${i === 0 ? "Post to " : ""}${esc(s.short || s.name)}${it.status === "free" ? " · free" : pr ? ` · ${money(pr)}` : ""}</a>
-      ${done ? `<span class="done">Posted ✓</span>` : `<button class="small" data-mark="${k}">Posted it</button>`}<div class="pinfo">${esc(info)}</div></div>`;
+      ${done ? `<button class="small done" data-off="${k}" aria-label="Posted. Tap if it came down">Posted ✓</button>` : `<button class="small" data-mark="${k}">${it.off?.[k] ? "Relisted it" : "Posted it"}</button>`}<div class="pinfo">${it.off?.[k] && !done ? `<b>Came down ${esc(ago(it.off[k].at))}: ${esc(OFFWHY[it.off[k].why] || it.off[k].why)}.</b> ` : ""}${esc(info)}</div></div>`;
   }).join("") + `<p class="note" style="margin:2px 0 0">Tap a site: its version of the listing is copied and the sell page opens. Paste, add photos, then tap Posted it.</p><div class="chips"><button class="small" data-copy="title">Copy title</button><button class="small" data-copy="price">Copy price</button><button class="small" data-copy="body">Copy description</button><span class="note" style="align-self:center">${esc(SITES[ls].name)} version</span></div>`);
 }
 async function copy(text){ try { await navigator.clipboard.writeText(text); return true; } catch { return false; } }
 $("posts").addEventListener("click", async e => {
-  const a = e.target.closest("a[data-k]"), m = e.target.closest("[data-mark]"), c = e.target.closest("[data-copy]");
+  const a = e.target.closest("a[data-k]"), m = e.target.closest("[data-mark]"), c = e.target.closest("[data-copy]"), off = e.target.closest("[data-off]");
+  if (off) { flush(); offAsk(off.dataset.off); return; }
   if (a) { flush(); const k = a.dataset.k; lastSite = k; const ok = await copy(listingText(cur, k).all); renderPosts(); toast(ok ? `Copied. Paste into ${SITES[k].name}, add photos, then tap Posted it.` : "Couldn't copy automatically. Use the Copy buttons."); }
   if (m) { flush(); const nSites = Object.keys(cur.posted || {}).length + 1; if (nSites === 3) toast("That's 3 sites. More than that gets hard to keep in sync, and buyers get let down when it's already sold elsewhere."); else if (nSites > 3) toast(`That's ${nSites} sites. Remember to take down every one when it sells.`);
     cur = {...cur, posted: {...cur.posted, [m.dataset.mark]: Date.now()}, status: ["free","pending"].includes(cur.status) ? cur.status : "posted", listedAt: cur.listedAt || Date.now()}; await save(cur); openEditor(cur); }
@@ -1303,6 +1304,7 @@ function renderReplies(){
     ["Bundle deal", "If you're interested in more of my listings, I'll give you a better price on the bundle. Let me know which ones."],
     ["Sold", "Sorry, it's sold. Thanks for asking!"]
   ];
+  if (it.status === "pending" || it.status === "sold") { const k = it.status === "pending" ? "Pending" : "Sold", i = R.findIndex(r => r[0] === k); if (i > 0) R.unshift(...R.splice(i, 1)); }
   const fill = t => t.replace(/\{item\}/g, it.title.split(/[,(–-]/)[0].trim()).replace(/\{price\}/g, money(p)).replace(/\{lowest\}/g, money(low)).replace(/\{town\}/g, town());
   const mineR = myReplies().map(([l, t]) => [l, fill(t), true]), all = [...mineR, ...R];
   $("replies").innerHTML = all.map(([l, txt, own], i) => `<button class="reply" data-r="${i}"><b>${esc(l)}${own ? ` <span class="tg" data-rmr="${i}" role="button" aria-label="Delete saved reply">×</span>` : ""}</b><span>${esc(txt)}</span></button>`).join("") + `<button class="small" id="addReply" style="margin-top:6px">Save my own reply</button>`;
@@ -1403,8 +1405,11 @@ $("statusBtns").addEventListener("click", async e => {
   if (b.id === "del") { ask(`<h2 style="margin-top:0">Delete this item?</h2><p>${esc(cur.title)}</p><div class="chips"><button id="mNo">Keep it</button><button class="go" id="mYes" style="width:auto">Delete</button></div>`, async () => { const id = cur.id; closeEditor(); await remove(id); toast("Deleted."); }); return; }
   const s = b.dataset.s;
   if (s === "sell" || s === "keep" || s === "inv") { await decide([cur.id], s); cur = items.find(x => x.id === cur.id) || cur; setTab(cur.status); openEditor(cur); return; }
-  if (s === "sold") { ask(`<h2 style="margin-top:0">Sold for how much?</h2><input type="number" id="soldAmt" inputmode="decimal" value="${esc(cur.price||"")}"><p class="note">Remember to mark it sold or delete it on the other sites.</p><div class="chips"><button id="mNo">Cancel</button><button class="yel" id="mYes">Mark sold</button></div>`,
-      async () => { const td = Object.fromEntries(Object.keys(cur.posted || {}).map(k => [k, false])); cur = {...cur, status: "sold", soldFor: Number($("soldAmt").value) || cur.price, soldAt: Date.now(), takedown: td}; await save(cur); if (Object.keys(td).length) takedownAsk(cur); else { toast("Nice. One less thing."); closeEditor(); } }); return; }
+  if (s === "sold") { const P = Object.keys(cur.posted || {}); let on = P.length === 1 ? P[0] : "";
+    ask(`<h2 style="margin-top:0">Sold for how much?</h2><input type="number" id="soldAmt" inputmode="decimal" value="${esc(cur.price||"")}">${P.length > 1 ? `<p class="why" style="margin:8px 0 0">Where did it sell?</p><div class="hrow" id="soldOn">${[...P, "other"].map(k => `<button class="small" data-on="${k}">${esc(k === "other" ? "Somewhere else" : SITES[k]?.short || SITES[k]?.name || k)}</button>`).join("")}</div>` : ""}<p class="note">${P.length ? "Next I'll list the other sites to take it down from." : ""}</p><div class="chips"><button id="mNo">Cancel</button><button class="yel" id="mYes">Mark sold</button></div>`,
+      async () => { const td = Object.fromEntries(P.map(k => [k, k === on && !!SITES[k] && !SITES[k].local])); cur = {...cur, status: "sold", soldFor: Number($("soldAmt").value) || cur.price, soldAt: Date.now(), soldOn: on && on !== "other" ? on : "", takedown: td}; await save(cur); if (tdLeft(cur).length) takedownAsk(cur); else { toast("Nice. One less thing."); closeEditor(); } });
+    $("soldOn")?.addEventListener("click", e => { const b = e.target.closest("[data-on]"); if (!b) return; on = b.dataset.on; $("soldOn").querySelectorAll("[data-on]").forEach(x => x.classList.toggle("yel", x === b)); });
+    return; }
   if (s === "free") { cur = {...cur, status: "free", prevShip: cur.ship}; fixSite(cur); await save(cur); openEditor(cur); toast("Moved to the free pile. Post it free on Facebook or Craigslist."); return; }
   if (s === "draft" && cur.status === "free") { cur = {...cur, status: Object.keys(cur.posted || {}).length ? "posted" : "draft", ship: cur.prevShip || cur.ship}; await save(cur); openEditor(cur); return; }
   cur = {...cur, status: s, [s + "At"]: Date.now()}; await save(cur);
@@ -1533,6 +1538,7 @@ function renderPick(){
   $("pkWhy").textContent = k.ok ? `Confirmed${k.at ? " for " + fmtWhen(k.at) : ""}. Now send the address.` : (k.spot || "home") === "home" && !HOME ? "Add your pickup address in Setup. It's only shared after the buyer confirms." : "Your address is only shared after the buyer confirms a time.";
   if (k.ok && k.at) { const d = new Date(k.at), e = new Date(d.getTime() + 30 * 60000), z = x => x.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
     $("pkCal").href = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent("Pickup: " + (it.title || "item") + (k.name ? " (" + k.name + ")" : ""))}&dates=${z(d)}/${z(e)}&details=${encodeURIComponent("LiquiDate pickup. Price " + (money(it.price) || "free"))}`; $("pkCal").hidden = false; } else $("pkCal").hidden = true;
+  renderSlots(it, k);
 }
 function savePick(patch){ cur = {...cur, pick: {...(cur.pick || {}), ...patch}}; save(cur); renderPick(); }
 $("pkName").addEventListener("change", () => savePick({name: $("pkName").value.trim().slice(0, 40)}));
@@ -1566,22 +1572,24 @@ function floorOf(it){ return Number(it.floor) || Math.max(1, Math.round((it.fast
 $("floor").addEventListener("change", () => { if (!cur) return; flush(); cur = {...cur, floor: Math.max(0, Number($("floor").value) || 0)}; save(cur); renderReplies(); });
 $("chkMsg").onclick = () => {
   if (!cur) return; const t = $("buyerMsg").value.trim(), out = $("chkOut"); if (!t) { out.innerHTML = ""; return; }
+  if (offFromText(t)) return;
   const hits = FLAGS.filter(([re]) => re.test(t)).map(([, m]) => m);
   const nums = [...t.matchAll(/\$\s?(\d{1,6}(?:\.\d{2})?)|\b(\d{1,6})\s?(?:dollars|bucks|cash)\b|\b(?:do|take|offer|give you|pay)\s+\$?(\d{1,6})\b/gi)].map(m => Number(m[1] || m[2] || m[3])).filter(n => n > 0 && n < 1e6);
   const offer = nums.length ? Math.min(...nums) : 0, fl = floorOf(cur), p = Number(cur.price) || 0;
-  let cls = "ok", head = "Looks normal.", reply = "", reply2 = "";
+  let cls = "ok", head = "Looks normal.", reply = "", reply2 = "", nope = "";
   const scam = hits.filter(h => !/^Just/.test(h));
   // offer coach: counter halfway between their offer and your price, never under your floor or quick-sale price
   const q = Number(cur.tiers?.quick?.price) || 0, r5 = v => Math.round(v / 5) * 5 || Math.round(v), counter = Math.min(p, Math.max(fl, q, r5((offer + p) / 2)));
   let coach = "";
   if (scam.length) { cls = "bad"; head = "Likely scam. Don't reply with personal info, codes or links."; reply = "Sorry, cash or in-app payment at pickup only."; }
-  else if (offer && offer < fl) { cls = "warn"; head = `Lowball: ${money(offer)} is under your floor of ${money(fl)}.`; reply = `Thanks so much for the offer! I can't go quite that low, but I could do ${money(counter)} if that works for you.`; coach = `Coach: counter at ${money(counter)}${q ? ` (quick-sale price ${money(q)})` : ""}. It meets them partway without underselling.`; }
+  else if (offer && offer < fl) { cls = "warn"; head = `Lowball: ${money(offer)} is under your floor of ${money(fl)}.`; reply = `Thanks so much for the offer! I can't go quite that low, but I could do ${money(counter)} if that works for you.`; coach = `Coach: counter at ${money(counter)}${q ? ` (quick-sale price ${money(q)})` : ""}, or send a polite no.`; nope = `Thanks for the offer! I'm going to pass at ${money(offer)}, but I appreciate you asking. If my price changes, I'll let you know.`; }
   else if (offer && offer < p) { head = `Fair offer: ${money(offer)} is at or above your floor (${money(fl)}).`; const ask2 = r5((offer + p) / 2); coach = ask2 > offer && ask2 < p ? `Coach: take it if you want it gone, or counter at ${money(ask2)}. Buyers usually meet in the middle.${cur.tiers?.patient?.days ? ` Waiting for full price may take ~${cur.tiers.patient.days} days.` : ""}` : ""; reply = `Deal at ${money(offer)}. ${cur.ship === "local" || cur.status === "free" ? "When can you pick it up?" : "Send the offer through the listing and I'll accept."}`; if (coach) reply2 = `Thanks for the offer! Could you do ${money(ask2)}? If so, it's yours.`; }
-  else if (hits.length) { cls = "warn"; head = hits[0]; reply = `Yes, it's available.${cur.ship === "local" ? " When can you pick it up?" : ""}`; }
-  out.innerHTML = `<div class="scan ${cls}"><b>${esc(head)}</b>${scam.length > 1 || (scam.length && hits.length > 1) ? `<ul style="margin:6px 0 0 18px;padding:0">${hits.map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : scam.length ? `<div>${esc(scam[0])}</div>` : ""}${reply ? `<div class="chips" style="margin-top:8px"><button class="small" id="chkCopy">Copy reply</button></div>` : ""}</div>`;
+  else if (hits.length) { cls = "warn"; head = hits[0]; reply = cur.status === "sold" ? "Sorry, it's sold. Thanks for asking!" : cur.status === "pending" ? "Someone's coming to pick it up. If it falls through, I'll message you first." : `Yes, it's available.${cur.ship === "local" ? " When can you pick it up?" : ""}`; }
+  out.innerHTML = `<div class="scan ${cls}"><b>${esc(head)}</b>${scam.length > 1 || (scam.length && hits.length > 1) ? `<ul style="margin:6px 0 0 18px;padding:0">${hits.map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : scam.length ? `<div>${esc(scam[0])}</div>` : ""}${reply ? `<div class="chips" style="margin-top:8px"><button class="small" id="chkCopy">Copy reply</button>${nope ? `<button class="small" id="chkNope">Copy: polite no</button>` : ""}</div>` : ""}</div>`;
   if (coach) out.insertAdjacentHTML("beforeend", `<p class="why coach" style="margin:6px 0 0">${esc(coach)}</p><p class="note" style="margin:2px 0 0">${esc(reply2 || reply)}</p>${reply2 ? `<button class="small" id="chkCounter">Copy counteroffer</button>` : ""}`);
   if ($("chkCounter")) $("chkCounter").onclick = async () => toast(await copy(reply2) ? "Counteroffer copied." : "Couldn't copy.");
   if (reply) $("chkCopy").onclick = async () => toast(await copy(reply) ? "Reply copied." : "Couldn't copy.");
+  if (nope) $("chkNope").onclick = async () => toast(await copy(nope) ? "Polite no copied." : "Couldn't copy.");
 };
 
 /* ---------- weekly report ---------- */
@@ -1739,7 +1747,7 @@ function render(){
     : `<button class="small" id="bundleOn">Bundle cheap items</button><button class="small" id="spreadWk">Spread over the week</button>${(() => { const g = bundleIdea(by("draft")); return g ? `<button class="small yel" id="bundleIdea" data-ids="${esc(g.ids.join(","))}">Suggested: bundle ${g.ids.length} ${esc(g.cat)} items, about ${money(g.sum)}</button>` : ""; })()}`;
   $("list").innerHTML = rows.length ? rows.map(x => {
     const where = x.status === "pending" && x.pick?.at ? `Pickup ${fmtWhen(x.pick.at)}${x.pick.name ? " · " + x.pick.name : ""}${x.pick.ok ? " ✓" : " (not confirmed)"}` : x.status === "review" ? (ROLE === "member" ? "Waiting for OK" : "Needs your OK") : x.status === "changes" ? "Sent back: " + (x.reviewNote || "needs changes") : x.status === "sold" ? `Sold ${money(x.soldFor)}` : x.status === "gone" ? "Given away" : x.status === "posted" || x.status === "pending" ? "On " + Object.keys(x.posted||{}).map(k => SITES[k]?.name || k).join(", ") : x.status === "free" ? "Free pile" : x.status === "keep" ? "Keeping" : x.status === "inv" ? `Worth about ${money(x.price) || "?"}${x.low && x.high ? ` (${money(x.low)} to ${money(x.high)})` : ""}${x.ins?.repl ? ` · new ${money(x.ins.repl)}` : ""}` : "Best on " + (SITES[x.site]?.name || "");
-    const tags = [x.auction && x.status === "draft" ? "Auction pick" : "", x.ship === "local" ? "Pickup only" : "", x.ins?.room && !$("roomFilter").value ? x.ins.room : "", (x.multi || []).length > 1 && !x.multiDone ? `${x.multi.length} items in photo` : "", x.box ? "Original box" : "", x.bundleOf ? "Bundle" : "", x.status === "draft" && x.low_value === "bundle" ? "Bundle it?" : "", x.status === "draft" && x.low_value === "free" ? "Free pile?" : "", dropInfo(x) ? "Drop price" : "", x.postAt && x.status === "draft" ? "⏰ " + fmtWhen(x.postAt).replace(/:00/, "") : ""].filter(Boolean);
+    const tags = [x.auction && x.status === "draft" ? "Auction pick" : "", x.ship === "local" ? "Pickup only" : "", x.ins?.room && !$("roomFilter").value ? x.ins.room : "", (x.multi || []).length > 1 && !x.multiDone ? `${x.multi.length} items in photo` : "", x.box ? "Original box" : "", x.bundleOf ? "Bundle" : "", x.status === "draft" && x.low_value === "bundle" ? "Bundle it?" : "", x.status === "draft" && x.low_value === "free" ? "Free pile?" : "", dropInfo(x) ? "Drop price" : "", x.postAt && x.status === "draft" ? "⏰ " + fmtWhen(x.postAt).replace(/:00/, "") : "", ...offRecent(x).map(([k, o]) => `Off ${SITES[k]?.short || SITES[k]?.name || k}: ${OFFWHY[o.why] || o.why}`)].filter(Boolean);
     const img = typeof x.thumb === "string" && x.thumb.startsWith("data:image/") ? `<img alt="" src="${esc(x.thumb)}">` : `<div class="ph"></div>`;
     return `<button class="item${picked.has(x.id) ? " sel" : ""}" data-id="${esc(x.id)}">${img}<div><div class="t">${esc(x.title)}</div>${NAMES().length > 1 && (me === "*" || x.status === "review") ? `<span class="tg">${esc(ownerOf(x))}</span>` : ""}<div class="m">${tags.map(g => `<span class="tg">${esc(g)}</span>`).join("")}${esc(where)}</div>${["draft","posted","pending"].includes(x.status) ? `<span class="glance">${esc(siteOrder(x).map(k => `${{ebay:"eBay",reverb:"Reverb",facebook:"FB",craigslist:"CL"}[k]} ${money(sitePrice(x, k)) || "?"}`).join(" · "))}${x.liveAt ? " · live " + esc(ago(x.liveAt)) : ""}</span>` : ""}${["draft","posted","pending","free","review","changes"].includes(x.status) && x.logi ? `<span class="glance">${esc(logiLine(x))}${x.status !== "free" ? ` · keep ~${esc(money(netFor(x, siteOrder(x)[0] || x.site).keep))}` : ""}</span>` : ""}</div><div class="p">${x.status === "free" || x.status === "gone" ? "Free" : money(x.status === "sold" ? x.soldFor : x.price)}</div>${x.status === "inv" && !bundling ? `<div class="dec"><span role="button" tabindex="0" class="small go" data-dec="sell" data-did="${esc(x.id)}">Sell</span><span role="button" tabindex="0" class="small" data-dec="keep" data-did="${esc(x.id)}">Keep</span><span role="button" tabindex="0" class="small" data-dec="free" data-did="${esc(x.id)}">Donate / free</span></div>` : ""}</button>`;
   }).join("") : `<div class="empty">${{inv: "Nothing in your inventory yet. Go to Shoot and walk the pile.", keep: "Nothing marked to keep.", draft: "Nothing to sell yet. Pick Sell on items in Undecided.", posted: "Nothing listed yet.", pending: "No buyers on the way yet.", sold: "Nothing sold yet. Soon.", review: "Nothing waiting.", free: "Nothing in the free pile. Use Give away free on anything not worth selling."}[filter]}</div>`;
@@ -2207,10 +2215,11 @@ async function renderDupPh(){
 var MANAGE = {ebay: "https://www.ebay.com/sh/lst/active", reverb: "https://reverb.com/my/selling/listings", facebook: "https://www.facebook.com/marketplace/you/selling", craigslist: "https://accounts.craigslist.org/login/home"};
 function tdLeft(it){ return Object.entries(it.takedown || {}).filter(([, v]) => !v).map(([k]) => k); }
 function takedownAsk(it){
-  const left = Object.keys(it.takedown || {});
-  ask(`<h2 style="margin-top:0">Sold! Now take down the other listings</h2><p class="why">So nobody drives out for something that's gone. Tick each one as you remove it or mark it sold.</p>
+  const left = Object.keys(it.takedown || {}).filter(k => k !== it.soldOn || !it.takedown[k]);
+  ask(`<h2 style="margin-top:0">Sold${it.soldOn ? " on " + esc(SITES[it.soldOn]?.short || SITES[it.soldOn]?.name || "") : ""}! Now take down the other listings</h2><p class="why">So nobody drives out for something that's gone. Tick each one as you remove it or mark it sold.</p>
     <div id="tdRows">${left.map(k => `<label class="sw"><span><b>${esc(SITES[k]?.name || k)}</b><small><a href="${MANAGE[k] || SITES[k]?.url}" target="_blank" rel="noopener">Open my listings ›</a></small></span><input type="checkbox" role="switch" data-td="${k}" ${it.takedown[k] ? "checked" : ""}></label>`).join("")}</div>
-    <p class="note">Anyone who messages about it: copy the "Sold" reply.</p><div class="chips"><button class="go" id="mYes" style="width:auto">Done</button><button id="mNo">Remind me later</button></div>`, () => {});
+    <div class="chips"><button class="small" id="tdReply">Copy: sorry, it's sold</button></div><div class="chips"><button class="go" id="mYes" style="width:auto">Done</button><button id="mNo">Remind me later</button></div>`, () => {});
+  $("tdReply").onclick = async () => toast(await copy("Sorry, it's sold. Thanks for asking!") ? "Copied. Paste it to anyone still asking." : "Couldn't copy.");
   $("tdRows").addEventListener("change", async e => { const k = e.target.dataset.td; if (!k) return; const x = items.find(y => y.id === it.id) || it; const nx = {...x, takedown: {...(x.takedown || {}), [k]: e.target.checked}}; await save(nx); if (cur?.id === nx.id) cur = nx; it = nx; if (!tdLeft(nx).length) { $("modal").hidden = true; toast("All listings are down. Nice and tidy."); if (cur) closeEditor(); else render(); } });
 }
 // Reminder: sold items with listings still up. Shows on Inventory, and louder after 24 hours.
@@ -2263,11 +2272,11 @@ function renderPkSoon(){
   b.hidden = !soon; if (!soon) return; b.dataset.id = soon.id;
   const mins = Math.round((pickWhen(soon) - now) / 60e3);
   b.innerHTML = `<span><b>Pickup ${mins > 0 ? `in ${mins < 90 ? mins + " min" : Math.round(mins / 60) + " h"}` : "now"}:</b> ${esc(soon.title.slice(0, 40))}${soon.pick.name ? " with " + esc(soon.pick.name) : ""}. Tap to send a quick "still on?" so you're not left waiting.</span>`;
-  pkNotified ||= {}; if (mins <= 60 && mins > 0 && !pkNotified[soon.id] && "Notification" in window && Notification.permission === "granted") { pkNotified[soon.id] = 1; try { new Notification("Pickup soon", {body: `${soon.title.slice(0, 50)} at ${fmtWhen(soon.pick.at)}. Send a quick check-in.`, icon: "icons/icon-192.png"}); } catch {} }
+  if (mins <= 60 && mins > 0) notify("pickup", soon.id + "@" + soon.pick.at, "Pickup soon", `${soon.title.slice(0, 50)} at ${fmtWhen(soon.pick.at)}. Send a quick check-in.`);
 }
 $("pkSoon").onclick = () => { const it = items.find(x => x.id === $("pkSoon").dataset.id); if (it) openEditor(it); };
 setInterval(renderPkSoon, 60e3); setTimeout(renderPkSoon, 500);
-$("pkConfirm").addEventListener("click", () => { try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch {} });
+$("pkConfirm").addEventListener("click", () => alertHint("pickup"));
 /* ---------- feedback: a note plus the version and screen, sent through the phone's share sheet (text, email, anything) ---------- */
 $("fbBtn").onclick = () => {
   const screen = cur ? `Item: ${cur.title?.slice(0, 40)} (${cur.status})` : (document.querySelector(".view:not([hidden])")?.id || "").replace(/^v/, "");
@@ -2328,7 +2337,7 @@ function renderSched(){
   $("schedNow").textContent = it.postAt ? `Scheduled for ${fmtWhen(it.postAt)}. I'll remind you then and have it ready to copy.` : "Evenings and weekend mornings get the most buyers.";
   for (const b of $("schedChips").querySelectorAll("[data-sched]")) b.classList.toggle("yel", !!it.postAt && b.dataset.sched !== "clear" && Math.abs((presetAt(b.dataset.sched)?.getTime() || 0) - it.postAt) < 60e3);
 }
-async function setPostAt(t){ cur = {...cur, postAt: t || null}; await save(cur); renderSched(); toast(t ? `Scheduled for ${fmtWhen(t)}.` : "Not scheduled. Post it whenever you like."); try { if (t && "Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch {} }
+async function setPostAt(t){ cur = {...cur, postAt: t || null}; await save(cur); renderSched(); toast(t ? `Scheduled for ${fmtWhen(t)}.` : "Not scheduled. Post it whenever you like."); if (t) alertHint("post"); }
 $("schedChips").addEventListener("click", e => { const b = e.target.closest("[data-sched]"); if (!b || !cur) return; flush(); setPostAt(b.dataset.sched === "clear" ? null : presetAt(b.dataset.sched).getTime()); });
 $("schedAt").addEventListener("change", () => { const t = new Date($("schedAt").value).getTime(); if (isFinite(t)) setPostAt(t); });
 $("availFrom").addEventListener("change", async () => { cur = {...cur, availFrom: $("availFrom").value || ""}; await save(cur); toast(cur.availFrom ? "Added to the listing: available from that date." : "Available now."); });
@@ -2339,7 +2348,7 @@ function renderDue(){
   const due = items.filter(x => x.status === "draft" && x.postAt && x.postAt <= Date.now()).sort((a, c) => a.postAt - c.postAt);
   const db = $("dueBar"); if (!db) return; db.hidden = !due.length; if (!due.length) return;
   db.dataset.id = due[0].id; db.innerHTML = `<span><b>Time to post${due.length > 1 ? ` (${due.length})` : ""}:</b> ${esc(due[0].title.slice(0, 40))}. Tap to open it ready to copy.</span>`;
-  dueNotified ||= {}; for (const x of due) if (!dueNotified[x.id] && "Notification" in window && Notification.permission === "granted") { dueNotified[x.id] = 1; try { new Notification("Time to post", {body: x.title.slice(0, 60), icon: "icons/icon-192.png"}); } catch {} }
+  for (const x of due) notify("post", x.id + "@" + x.postAt, "Time to post", x.title.slice(0, 60));
 }
 $("dueBar").onclick = () => { const it = items.find(x => x.id === $("dueBar").dataset.id); if (!it) return; openEditor(it); setTimeout(() => $("posts")?.scrollIntoView({behavior: "smooth", block: "start"}), 100); toast("Tap a site: the listing is copied and the sell page opens."); };
 setInterval(renderDue, 60e3);
@@ -2610,4 +2619,101 @@ $("tvBtn").onclick = sheetView;
     sync();
   });
 })();
+/* ---------- pickup slots: offer up to 3 times, the buyer picks one, the address goes out only after that ---------- */
+function slotLabel(t){ const d = new Date(t), now = new Date(), tm = new Date(now); tm.setDate(now.getDate() + 1);
+  const day = d.toDateString() === now.toDateString() ? "Today" : d.toDateString() === tm.toDateString() ? "Tomorrow" : d.toLocaleDateString([], {weekday: "short"});
+  return `${day} ${d.toLocaleTimeString([], {hour: "numeric", minute: d.getMinutes() ? "2-digit" : undefined})}`; }
+function slotChoices(){ const out = []; for (let d = 0; d < 4 && out.length < 10; d++) for (const h of [10, 13, 18, 19]) { const t = new Date(); t.setDate(t.getDate() + d); t.setHours(h, 0, 0, 0); if (t.getTime() > Date.now() + 45 * 60e3) out.push(t.getTime()); } return out.slice(0, 10); }
+function renderSlots(it, k){
+  const row = $("pkSlots"); if (!row) return; const sel = (k.slots || []).filter(t => t > Date.now() - 3600e3);
+  row.hidden = $("pkSlotsWhy").hidden = !!k.ok; if (k.ok) return;
+  const all = [...new Set([...sel, ...slotChoices()])].sort((a, b) => a - b);
+  row.innerHTML = all.map(t => { const i = sel.indexOf(t); return `<button class="small${i >= 0 ? " yel" : ""}" data-slot="${t}">${i >= 0 ? i + 1 + ") " : ""}${esc(slotLabel(t))}</button>`; }).join("");
+}
+$("pkSlots").addEventListener("click", e => { const b = e.target.closest("[data-slot]"); if (!b || !cur) return; const t = Number(b.dataset.slot), s = [...(cur.pick?.slots || [])];
+  const i = s.indexOf(t); if (i >= 0) s.splice(i, 1); else { if (s.length >= 3) { toast("Three choices is plenty. Tap one to remove it first."); return; } s.push(t); }
+  s.sort((a, c) => a - c); savePick({slots: s, ...(s.length === 1 ? {at: localDT(new Date(s[0]))} : {})}); });
+{ const prop = $("pkPropose").onclick, conf = $("pkConfirm").onclick;
+  $("pkPropose").onclick = async () => { const k = cur.pick || {}, s = k.slots || []; if (s.length < 2) return prop();
+    const t = `Hi${k.name ? " " + k.name : ""}! Which time works to pick up the ${cur.title}? ${s.map((x, i) => `${i + 1}) ${slotLabel(x)}`).join("  ")}.${cur.status !== "free" && cur.price ? ` It's ${money(cur.price)}${payLinks(cur).length ? ", cash or " + payLinks(cur).map(x => x[0]).join(" or ") : ", cash"}.` : ""} Reply with the number and I'll send the ${(k.spot || "home") === "public" ? "meeting spot" : "address"}.`;
+    toast(await copy(t) ? "Copied. When they answer, tap Buyer confirmed and pick their time." : "Couldn't copy."); };
+  $("pkConfirm").onclick = () => { const s = cur.pick?.slots || []; if (s.length < 2) return conf();
+    ask(`<h2 style="margin-top:0">Which time did they pick?</h2><div class="hrow" id="slotPick">${s.map((x, i) => `<button class="small yel" data-sp="${x}">${i + 1}) ${esc(slotLabel(x))}</button>`).join("")}</div><div class="chips"><button id="mNo">Close</button></div>`);
+    $("slotPick").onclick = e => { const b = e.target.closest("[data-sp]"); if (!b) return; $("modal").hidden = true; savePick({at: localDT(new Date(Number(b.dataset.sp))), ok: Date.now()}); toast("Confirmed. Now copy the address for them."); }; };
+}
+
+/* ---------- buyer messages: check as soon as it's pasted ---------- */
+{ let t; $("buyerMsg").addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => $("chkMsg").click(), 500); }); }
+
+/* ---------- eBay label: package size and weight in the form eBay asks for ---------- */
+$("ebayLbl").onclick = async () => { const L = cur?.logi || {}, dims = String(L.box || "").split(/\s*[x×*]\s*/i).map(Number).filter(n => n > 0);
+  if (dims.length !== 3 || !L.lb) { toast("No box size or weight yet. Tap Size it from a photo, or type them in."); return; }
+  const lb = Math.floor(L.lb), oz = Math.round((L.lb - lb) * 16), w = oz === 16 ? `${lb + 1} lb 0 oz` : `${lb} lb ${oz} oz`;
+  const t = `Package: ${dims.join(" x ")} in\nWeight: ${w}${L.fragile ? "\nFragile: pack with 2 in of padding" : ""}`;
+  toast(await copy(t) ? `Copied: ${dims.join("x")} in, ${w}. Add 1 to 2 lb if you're unsure; eBay charges more if it's under-declared.` : "Couldn't copy."); };
+
+/* ---------- alerts: each kind is off until you turn it on, and only alerts once per thing ---------- */
+const ALERTS = {pickup: ["Pickup coming up", "An hour before a confirmed pickup"], takedown: ["Take down sold listings", "A sold item is still up on another site after 3 hours"], post: ["Time to post", "A listing you scheduled is due"], drop: ["Price drop due", "An item has sat a week without selling"], delisted: ["Listing came down", "Marked removed, expired or ended on another phone"]};
+const alertPrefs = () => { try { return JSON.parse(localStorage.getItem("liq-alerts") || "{}") || {}; } catch { return {}; } };
+const canNotify = () => "Notification" in window && Notification.permission === "granted";
+async function notify(type, key, title, body){
+  if (!alertPrefs()[type] || !canNotify()) return;
+  let sent = {}; try { sent = JSON.parse(localStorage.getItem("liq-alerted") || "{}") || {}; } catch {}
+  const id = type + ":" + key; if (sent[id]) return; sent[id] = Date.now();
+  for (const [k, v] of Object.entries(sent)) if (Date.now() - v > 30 * 864e5) delete sent[k];
+  try { localStorage.setItem("liq-alerted", JSON.stringify(sent)); } catch {}
+  const o = {body, icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: id};
+  try { const r = await navigator.serviceWorker?.getRegistration(); if (r) { await r.showNotification(title, o); return; } } catch {}
+  try { new Notification(title, o); } catch {}
+}
+// a one-time quiet hint instead of a permission popup
+function alertHint(type){ if (alertPrefs()[type] || localStorage.getItem("liq-alert-hint")) return; try { localStorage.setItem("liq-alert-hint", "1"); } catch {}
+  setTimeout(() => toast(`Want a heads-up for this? Turn on "${ALERTS[type][0]}" in Setup → Alerts.`), 2500); }
+function renderAlerts(){ const P = alertPrefs(), el = $("alertSw"); if (!el) return;
+  el.innerHTML = Object.entries(ALERTS).map(([k, [n, d]]) => `<label class="sw"><span><b>${esc(n)}</b><small>${esc(d)}</small></span><input type="checkbox" role="switch" data-al="${k}"${P[k] ? " checked" : ""}></label>`).join("");
+  const on = Object.values(P).some(Boolean); $("alertNote").textContent = !("Notification" in window) ? (IOS ? "On iPhone, alerts need LiquiDate added to your Home Screen (Share → Add to Home Screen), then open it from there." : "This browser can't show alerts.") : Notification.permission === "denied" && on ? "Alerts are blocked for LiquiDate in your phone's settings. Allow notifications there to get them." : "Alerts come while LiquiDate is open or was used recently. Nothing is sent from a server.";
+  $("alertSum").textContent = Object.values(P).filter(Boolean).length ? `${Object.values(P).filter(Boolean).length} on` : "all off"; }
+$("alertSw").addEventListener("change", async e => { const k = e.target.dataset.al; if (!k) return; const P = alertPrefs(); P[k] = e.target.checked;
+  if (P[k] && "Notification" in window && Notification.permission === "default") { try { await Notification.requestPermission(); } catch {} }
+  if (P[k] && !canNotify()) { P[k] = false; toast("Your phone didn't allow alerts for LiquiDate, so this stays off."); }
+  try { localStorage.setItem("liq-alerts", JSON.stringify(P)); } catch {} renderAlerts(); if (P[k]) { toast(`${ALERTS[k][0]}: on.`); checkAlerts(); } });
+function checkAlerts(){ if (!Object.values(alertPrefs()).some(Boolean)) return; const now = Date.now();
+  for (const x of items) {
+    if (x.status === "sold" && tdLeft(x).length && now - (x.soldAt || now) > 3 * 3600e3) notify("takedown", x.id, "Still listed after selling", `${x.title.slice(0, 50)} is still up on ${tdLeft(x).map(k => SITES[k]?.short || SITES[k]?.name).join(", ")}.`);
+    for (const [k, o] of offRecent(x)) if (o.by !== DEV) notify("delisted", x.id + k + o.at, `Off ${SITES[k]?.name || k}: ${OFFWHY[o.why] || o.why}`, x.title.slice(0, 60));
+    if (x.status === "posted") { const d = dropInfo(x); if (d) notify("drop", x.id + "@" + (x.lastDrop || 0), "Time for a price drop?", `${x.title.slice(0, 50)}: try ${money(d.to)}.`); }
+  } }
+renderAlerts(); setInterval(checkAlerts, 5 * 60e3); setTimeout(checkAlerts, 3000); document.addEventListener("visibilitychange", () => { if (!document.hidden) checkAlerts(); });
+
+/* ---------- delisted: a listing came down on one site, and why ---------- */
+var OFFWHY = {expired: "expired", removed: "removed by the site", ended: "I ended it", sold: "sold there", other: "other reason"};
+var DEV = (() => { try { let d = localStorage.getItem("liq-dev"); if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem("liq-dev", d); } return d; } catch { return "x"; } })();
+function offRecent(x){ return Object.entries(x.off || {}).filter(([k, o]) => !x.posted?.[k] && Date.now() - (o.at || 0) < 7 * 864e5 && !["sold", "gone"].includes(x.status)); }
+async function markOff(k, why, note = ""){
+  if (why === "sold") { $("modal").hidden = true; cur = {...cur, soldOn: k}; renderStatus(); $("statusBtns").querySelector('[data-s="sold"]')?.click(); return; }
+  const posted = {...(cur.posted || {})}; delete posted[k];
+  cur = {...cur, posted, off: {...(cur.off || {}), [k]: {at: Date.now(), why, note: String(note).slice(0, 140), by: DEV}}, ...(cur.status === "posted" && !Object.keys(posted).length ? {status: "draft"} : {})};
+  await save(cur); openEditor(cur);
+  toast(why === "removed" ? `Marked as removed from ${SITES[k]?.name}. Check the site's message for what to fix before relisting.` : why === "expired" ? `Marked expired on ${SITES[k]?.name}. Tap the site to relist it.` : `Marked off ${SITES[k]?.name}.`);
+}
+function offAsk(k){
+  ask(`<h2 style="margin-top:0">Did the ${esc(SITES[k]?.name || k)} listing come down?</h2><p class="why" style="margin:0">Pick why. It shows on the item so you know to relist or fix it.</p>
+    <div class="hrow" id="offWhy">${Object.entries(OFFWHY).map(([w, l]) => `<button class="small${w === "sold" ? " yel" : ""}" data-w="${w}">${esc(l[0].toUpperCase() + l.slice(1))}</button>`).join("")}</div>
+    <div class="chips"><button id="mNo">Close</button></div>`);
+  $("offWhy").onclick = e => { const b = e.target.closest("[data-w]"); if (!b) return; $("modal").hidden = true; markOff(k, b.dataset.w); };
+}
+// Site emails and app notices pasted into the message box: which site, and why it came down
+const OFFRE = [
+  ["removed", /\b(removed|taken down|took down|deleted|rejected|flagged|blocked)\b[^.]{0,80}\b(listing|post(ing)?|item|ad)\b|\b(listing|post(ing)?|item|ad)\b[^.]{0,80}\b(was|has been|been) (removed|flagged|rejected|taken down)|\b(violat\w*|commerce polic\w*|against our (rules|policies)|prohibited|community standards)\b/i],
+  ["sold", /\b(you sold|item sold|has sold|your item sold|congrats[^.]{0,30}sold|order (confirmed|received)|ship (it|your item) by)\b/i],
+  ["expired", /\b(expired|has expired|will expire|listing (has )?ended|didn'?t sell|did not sell|unsold|renew (your|it|this)|time to relist)\b/i],
+];
+function offFromText(t){
+  const why = OFFRE.find(([, re]) => re.test(t))?.[0]; if (!why) return false;
+  const named = Object.keys(SITES).filter(k => new RegExp(k === "facebook" ? "facebook|marketplace" : k, "i").test(t)), P = Object.keys(cur.posted || {});
+  const k = named.find(x => P.includes(x)) || named[0] || (P.length === 1 ? P[0] : ""); if (!k || !SITES[k]) return false;
+  $("chkOut").innerHTML = `<div class="scan warn"><b>Looks like ${esc(SITES[k].name)}: ${esc(OFFWHY[why])}.</b>${why === "removed" ? `<div>Sites usually say which rule it broke. Fix that wording or photo before you relist.</div>` : ""}<div class="chips" style="margin-top:8px"><button class="small yel" id="offYes">${why === "sold" ? "Mark sold" : "Mark it delisted"}</button></div></div>`;
+  $("offYes").onclick = () => markOff(k, why, t);
+  return true;
+}
 }

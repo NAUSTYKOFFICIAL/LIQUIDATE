@@ -1956,13 +1956,33 @@ function renderAcct(){
   const others = (c.list || []).filter(m => m.status === "approved" && m.id !== c.hh);
   const sync = !syncState.online ? "Offline. Changes are saved on this phone and sync when you're back online." : syncState.pending ? `Syncing ${syncState.pending} change${syncState.pending === 1 ? "" : "s"}…` : "Everything is synced.";
   box.innerHTML = `<h3>Account</h3><p class="note" style="float:right;margin:2px 0 0">v ${esc(String(window.LIQ_CONFIG?.version || "dev").slice(0, 7))}</p><p class="why" style="margin-top:2px">${esc(c.email)}<br>${ROLE === "owner" ? "Owner" : "Member"} of <b>${esc(c.hhName || "household")}</b></p><p class="note" id="syncState" style="margin:4px 0">${esc(sync)}</p>${iosTip}
-    <div class="chips">${inst}${others.map(m => `<button class="small" data-sw="${esc(m.id)}">Switch to ${esc(m.name)}</button>`).join("")}<button class="small" id="acNew">Join or start another household</button>${ROLE === "member" ? `<button class="small" id="acLeave">Leave household</button>` : ""}<button class="small" id="acOut">Sign out</button></div>${(() => { let L = []; try { L = JSON.parse(localStorage.getItem("liq-errors") || "[]"); } catch {} return L.length ? `<details class="more" style="margin-top:8px"><summary>Recent problems (${L.length})</summary><ol style="margin:6px 0 0 18px;padding:0;font-size:13px">${L.map(x => `<li>${esc(new Date(x.t).toLocaleString())} · v${esc(String(x.v).slice(0, 7))}: ${esc(x.m)}</li>`).join("")}</ol><button class="small" id="acClrErr" style="margin-top:6px">Clear</button></details>` : ""; })()}`;
+    <div class="chips">${inst}${others.map(m => `<button class="small" data-sw="${esc(m.id)}">Switch to ${esc(m.name)}</button>`).join("")}<button class="small" id="acNew">Join or start another household</button>${ROLE === "member" ? `<button class="small" id="acLeave">Leave household</button>` : ""}<button class="small" id="acOut">Sign out</button></div>
+    <div class="chips" style="margin-top:6px">${ROLE === "owner" ? `<button class="small" id="acInvite">Invite someone to LiquiDate</button>` : ""}<button class="small" id="acTerms">Terms and privacy</button><button class="small" id="acDel">Delete my account</button></div><p class="note" id="acInvNote" hidden></p>${(() => { let L = []; try { L = JSON.parse(localStorage.getItem("liq-errors") || "[]"); } catch {} return L.length ? `<details class="more" style="margin-top:8px"><summary>Recent problems (${L.length})</summary><ol style="margin:6px 0 0 18px;padding:0;font-size:13px">${L.map(x => `<li>${esc(new Date(x.t).toLocaleString())} · v${esc(String(x.v).slice(0, 7))}: ${esc(x.m)}</li>`).join("")}</ol><button class="small" id="acClrErr" style="margin-top:6px">Clear</button></details>` : ""; })()}`;
 }
 $("acctBox")?.addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.id === "acInstall" && window.liqInstall) { window.liqInstall.prompt(); try { await window.liqInstall.userChoice; } catch {} window.liqInstall = null; renderAcct(); }
   if (b.id === "acSignIn") PL.signIn?.();
   if (b.id === "acOut") PL.signOut?.();
+  if (b.id === "acTerms") window.open("terms.html", "_blank", "noopener");
+  if (b.id === "acInvite") {
+    b.disabled = true;
+    try {
+      const link = await PL.appInviteLink(), n = $("acInvNote");
+      n.hidden = false; n.innerHTML = `One-time invite, good for 14 days. It lets one person create their own account (their own items, not your household).<br><input readonly value="${esc(link)}" id="acInvLink" style="width:100%;margin-top:4px">`; $("acInvLink").addEventListener("focus", e => e.target.select());
+      if (navigator.share) { try { await navigator.share({title: "LiquiDate invite", text: "Here's your invite to LiquiDate:", url: link}); } catch {} }
+      else { try { await navigator.clipboard.writeText(link); toast("Invite link copied"); } catch {} }
+    } catch (err) { toast(err?.message || "Couldn't make an invite"); }
+    b.disabled = false;
+  }
+  if (b.id === "acDel") {
+    ask(`<h2 style="margin-top:0">Delete your account?</h2><p class="why">This permanently deletes your login, your AI key, ${ROLE === "owner" ? "this household with everyone's items and photos in it" : "your items and photos in this household"}, and any other household you own. It can't be undone. Save a backup first if you want one.</p><label class="f" for="delTyped">Type DELETE to confirm</label><input id="delTyped" autocomplete="off" autocapitalize="characters"><div class="chips" style="margin-top:10px"><button class="small" id="delGo" style="background:var(--alert);color:#fff">Delete everything</button><button id="mNo">Cancel</button></div>`);
+    $("delGo").onclick = async () => {
+      if ($("delTyped").value.trim().toUpperCase() !== "DELETE") { toast("Type DELETE to confirm"); return; }
+      $("delGo").disabled = true; $("delGo").textContent = "Deleting…";
+      try { await PL.deleteAccount(); } catch (err) { $("delGo").disabled = false; $("delGo").textContent = "Delete everything"; toast(err?.message || "Couldn't delete. Try again."); }
+    };
+  }
   if (b.id === "acClrErr") { localStorage.removeItem("liq-errors"); renderAcct(); }
   if (b.id === "acLeave") PL.leave?.();
   if (b.id === "acNew") PL.newHousehold?.();

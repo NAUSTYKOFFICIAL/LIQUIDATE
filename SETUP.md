@@ -35,8 +35,10 @@ You make three free accounts. None of them asks for a credit card. Claude can do
 - **iPhone (Safari):** open the link, then Share → **Add to Home Screen**. Open the new icon and sign in there. iPhone keeps the home-screen app separate from Safari, so you sign in once more inside it.
 - **Family:** in Setup → Family, they scan your QR code (or you send the invite link). They create their own account and tap **Ask to join**. You tap **Approve**. Their listings land in **Needs your OK**.
 
+## Who can sign up
+Sign-up is invite-only once `schema.sql` has been run. A new account needs either a one-time invite link (Setup → Account → **Invite someone to LiquiDate**, owners only, good for 14 days) or a household join link. Accounts that already exist are not affected. To open sign-up to anyone, run `insert into app_settings values ('signup', 'open') on conflict (k) do update set v = 'open';` in the SQL Editor. Run `select email, created_at from auth.users order by created_at;` to see every account.
+
 ## Optional hardening once everyone's in
-- **Authentication → Sign In / Providers → Allow new users to sign up: off.** This stops strangers from making accounts. Turn it back on when you invite someone new.
 - **Edge Functions → Secrets:** add family emails to `ALLOWED_EMAILS` (comma list, for example `you@example.com,partner@example.com`) if they should use your key. Don't use `@gmail.com`-style domain entries, because anyone can sign up with such an address. Set `AI_DAILY_LIMIT` (default 300 requests per person per day).
 
 ## Keeping friends' copies up to date

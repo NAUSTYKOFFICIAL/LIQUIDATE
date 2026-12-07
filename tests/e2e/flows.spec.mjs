@@ -69,6 +69,7 @@ test("shoot, list and sell one item end to end, surviving app restarts", async (
   // list: Sell it, tap a site to copy its listing, mark it posted
   await page.click('#statusBtns [data-s="sell"]');
   await expect(page.locator("#edHead")).toHaveText("Ready to post");
+  await page.click("#posts .pmore summary");
   await page.click('#posts [data-copy="body"]');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Fender Blues Junior");
   await page.locator("#posts [data-mark]").first().click();

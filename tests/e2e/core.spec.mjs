@@ -279,7 +279,7 @@ test("guided camera walks each shot, retakes, skips, and sealed-new flows to the
   await expect(page.locator("#cond")).toHaveValue("New, sealed");
   await expect(page.locator("#boxInc")).toBeChecked();
   await expect(page.locator("#laterBox")).toBeVisible();
-  await expect(page.locator("#laterBox")).toContainText("Before you post");
+  await expect(page.locator("#laterBox")).toContainText("More angles");
   await page.click('#laterBox [data-later="Back"]');
   await expect(page.locator('#laterBox [data-later="Back"]')).toHaveCount(0);
   await page.click("#laterSkip");

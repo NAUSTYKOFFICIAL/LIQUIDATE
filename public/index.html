@@ -362,6 +362,10 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
 .pslide input::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-9px;border-radius:50%;background:var(--chrome);border:2px solid #fff;box-shadow:0 2px 6px #0008}.pslide input::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#e7ecf1;border:2px solid #fff}
 .pslide .plab{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:2px}
 #codesLine{flex-wrap:wrap;overflow:visible}#codesLine>*{white-space:normal;flex:0 1 auto;max-width:100%}
+.phrow{margin-top:8px}.phrow>label.btn{width:100%;justify-content:center;min-height:48px}.phrow #fPhoto{margin-top:8px}
+#postAll{flex-direction:column;align-items:flex-start;gap:2px;text-align:left}#postAll small{font-size:13px;font-weight:600;font-style:normal;opacity:.85}
+.prows{display:flex;flex-direction:column;gap:6px;margin-top:8px}.prows .post{display:flex;gap:8px;align-items:center;margin:0}.prows .post a.btn{flex:1;min-height:44px;font-size:16px}.prows .post .small{flex:none;min-height:44px}
+.pmore{margin-top:10px}.pwhy{margin:6px 0 0;padding-left:18px;font-size:14px;color:var(--mute)}.pwhy li{margin:3px 0}
 </style>
 </head>
 <body>
@@ -582,12 +586,13 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
     <div class="edpics" id="edPics"></div>
     <div class="nudge" id="laterBox" hidden></div>
     <div class="nudge" id="flawBox" hidden></div>
-    <div class="chips" style="margin-top:8px"><label class="btn small yel" style="position:relative">Add photos<input id="addPh" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0"></label><label class="btn small" style="position:relative">Take a photo<input id="addCam" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label><button class="small" id="splitBtn">Split into separate items</button><label class="btn small" id="clipBtn" style="position:relative" hidden>🎬 Record a demo clip<input id="clipIn" type="file" accept="video/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label></div>
-    <details class="fold" id="fPhoto" style="margin-top:8px"><summary><b>Photo tools</b> <span class="why">clean up, white background</span></summary>
+    <div class="phrow"><label class="btn small yel" style="position:relative">Add photos<input id="addPh" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0"></label>
+    <details class="fold" id="fPhoto"><summary><b>More photo options</b></summary>
+    <div class="chips"><label class="btn small" style="position:relative">Take a photo<input id="addCam" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label><button class="small" id="splitBtn">Split into separate items</button><label class="btn small" id="clipBtn" style="position:relative" hidden>🎬 Record a demo clip<input id="clipIn" type="file" accept="video/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label></div>
     <div class="chips" id="phFix" style="margin-top:12px" hidden><button class="small" id="brighten">Clean up photos</button><button class="small" id="whiteBg">White background on cover photo</button><button class="small" id="unbright" hidden>Undo cleanup</button></div>
     <label class="why" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="autoClean"> Auto-clean new photos (brighten, straighten, crop)</label>
-    </details>
-    <button class="yel" id="savePh" style="width:100%;margin-top:14px" hidden></button>
+    <button class="small" id="savePh" style="margin-top:8px" hidden></button>
+    </details></div>
     <h2>Post it</h2>
     <details class="fold" id="fSched"><summary><b>Post later…</b> <span class="why" id="schedSum"></span></summary>
     <div class="nudge" id="schedBox"><b>Post on…</b> <span class="why" id="schedNow"></span>

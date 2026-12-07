@@ -7,10 +7,12 @@
 //   GEMINI_MODELS      optional comma list, tried in order when one is busy or retired
 //   CLAUDE_MODEL       optional, default claude-haiku-5-5
 //   AI_DAILY_LIMIT     optional per-person requests per day, default 300
-//   ALLOWED_EMAILS     comma list of emails or @domains allowed to use the SERVER key above.
+//   ALLOWED_EMAILS     comma list of emails allowed to use the SERVER key above, e.g. "me@gmail.com".
 //                      Everyone else must connect their own AI key in Setup (stored encrypted in
-//                      Supabase Vault, read here with the built-in service role key). Leave it
-//                      empty only if you want every signed-in household member to use your key.
+//                      Supabase Vault, read here with the built-in service role key).
+//                      Empty or missing = nobody uses the server key (safe default: sign-up is open,
+//                      so a stranger's account can't spend your key). "*" = every signed-in person.
+//                      Avoid "@gmail.com"-style domain entries: anyone can sign up with such an address.
 // This file is plain JavaScript inside a .ts file so the same code runs in tests under Node.
 
 const CORS = {
@@ -48,7 +50,8 @@ export function validate(body) {
 }
 
 export function emailAllowed(email, list) {
-  if (!list || !list.trim()) return true;
+  if (!list || !list.trim()) return false;
+  if (list.trim() === "*") return true;
   const e = String(email || "").toLowerCase();
   return list.toLowerCase().split(",").map(s => s.trim()).filter(Boolean).some(r => r.startsWith("@") ? e.endsWith(r) : e === r);
 }

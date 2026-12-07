@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>/* Setup QR codes for apps point here (?app=…): send the phone that scanned to its own app store. Only known apps. */
-(function(){var p=(location.search.match(/[?&]app=([\w.]+)/)||[])[1],I={"com.ebay.mobile":"282614216","com.reverb.app":"674604876","com.facebook.katana":"284882215","com.google.android.gm":"422689480"};if(!p||!I[p])return;var ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);location.replace(ios?"https://apps.apple.com/app/id"+I[p]:"https://play.google.com/store/apps/details?id="+p);})();</script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' data: blob: https: wss:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<script src="go.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>LiquiDate: snap and sell</title>
 <meta name="description" content="Snap photos of used stuff, get listings written, and sell it fast.">
@@ -147,6 +148,11 @@ button[disabled]{opacity:.5}
 .werr{margin-top:10px;padding:12px 14px;border-radius:14px;border:2px solid #e5484d;background:color-mix(in srgb,#e5484d 14%,var(--surface));font-weight:600;line-height:1.4}.werr small{display:block;font-weight:400;color:var(--mute);margin-top:4px;word-break:break-word}
 .edpics{display:flex;gap:8px;overflow-x:auto;margin-top:12px;padding-bottom:4px}.edpics figure{margin:0;position:relative;flex:0 0 auto}.edpics img{width:84px;height:84px;object-fit:cover;border-radius:12px;display:block}.edpics button{position:absolute;top:4px;right:4px;min-height:28px;min-width:28px;padding:0;border-radius:14px;font-size:14px;line-height:1}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--hot) 60%,transparent)}50%{box-shadow:0 0 0 8px transparent}}.pulse{animation:pulse 1s 4}
+.pvrows{display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto}.pvrow{display:flex;align-items:center;gap:8px}.pvrow img,.pvnum{width:64px;height:64px;object-fit:cover;border-radius:8px;flex:none;display:grid;place-items:center;background:var(--line)}.pvrow .pvl{flex:1;min-width:0;min-height:44px}.pvrow .pvk{width:24px;height:24px;flex:none}
+.cntrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0 8px;font-size:14px;color:var(--mute)}.cntrow span{flex:1 1 100%}.cntrow .cnt{min-width:28px;text-align:center;font-size:20px;color:var(--ink)}.cntrow button{min-height:40px;min-width:44px}.cntnote{margin:0 0 8px}.bsouter{text-align:center;touch-action:none}#bsWrap{display:inline-block;max-width:100%;vertical-align:top}#bsWrap img{max-height:min(56vh,640px);width:auto;max-width:100%;margin:0 auto}
+#bsWrap .bpr{display:block;color:#fff;font-weight:800;font-size:14px;box-sizing:border-box;pointer-events:auto;touch-action:none}#bsWrap .bpr span{position:absolute;top:2px;left:4px;text-shadow:0 1px 2px #000}
+#bsWrap .bpr.sel{border:3px solid #ffd23f;background:rgba(255,210,63,.18)}#bsWrap .h{position:absolute;width:26px;height:26px;border-radius:50%;background:#ffd23f;border:2px solid #000;touch-action:none}#bsWrap .h.tl{top:-13px;left:-13px}#bsWrap .h.tr{top:-13px;right:-13px}#bsWrap .h.bl{bottom:-13px;left:-13px}#bsWrap .h.br{bottom:-13px;right:-13px}
+.bsbar button{white-space:nowrap}.bsbar{flex-wrap:nowrap;position:sticky;top:0;z-index:2;background:var(--surface);margin:0;padding:4px 0}
 .srows{display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow-y:auto}.srow{display:flex;gap:6px;align-items:center}.srow input[type=text]{flex:1;min-width:0;min-height:44px}.srow .chk{margin:0;white-space:nowrap;font-size:14px}.srow button{min-height:40px;min-width:40px;padding:0}
 .gcat{margin-top:8px;min-height:40px;font-size:14px;padding:6px 10px}
 .hintbox{margin:8px 0;padding:8px 10px;border:1px dashed var(--line,#999);border-radius:10px}.hintbox summary{font-weight:700;cursor:pointer}.hintbox input{width:100%}#hintMic.rec{background:var(--alert);border-color:var(--alert);animation:pulse 1s infinite}
@@ -178,7 +184,8 @@ details.fold{margin:0 0 8px;border:1px solid var(--line);background:var(--panel)
 body.ai-busy .aiwait{opacity:.5}
 .toast{pointer-events:none;position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:600;max-width:92vw;z-index:30;box-shadow:0 8px 24px #0004}
 .modal{position:fixed;inset:0;background:#0007;display:grid;place-items:center;z-index:40;padding:16px}
-.modal>div{background:var(--surface);border-radius:20px;padding:20px;max-width:420px;width:100%;max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+.modal>div{position:relative;background:var(--surface);border-radius:20px;padding:20px;max-width:420px;width:100%;max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+.mx{position:absolute;top:10px;right:10px;min-width:44px;min-height:44px;padding:0;border-radius:50%;font-size:18px;z-index:3}#modalBody h2{padding-right:48px}
 @supports not (height:100dvh){.modal>div{max-height:calc(100vh - 32px)}}
 .grp{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:12px;margin-top:10px;box-shadow:var(--shadow)}
 .gh{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:8px}
@@ -197,6 +204,7 @@ details.more[open]{padding-bottom:14px}
 .auc{background:var(--hot);color:var(--hotInk);border-radius:16px;padding:14px;margin-top:12px}
 .auc b{font-size:17px;display:block}.auc dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:8px 0 0}.auc dt{font-weight:800}.auc dd{margin:0}
 .replies{display:grid;gap:8px}
+.hrow{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px;margin-top:8px}.hrow>*{flex:none}.hrow::-webkit-scrollbar{display:none}
 .reply{display:block;text-align:left;font-weight:400;min-height:0;padding:10px 12px;width:100%}
 .reply b{display:block;font-size:14px}.reply span{font-size:14px;color:var(--mute)}
 .nt{width:100%;border-collapse:collapse;margin-top:8px}
@@ -318,6 +326,19 @@ button,a.btn,label.btn{background:#2f353e;border-color:#3a414b;color:var(--ink)}
 .werr{border-color:var(--alert)}
 a{color:#7cc0ff}
 .wdots i.on{background:var(--blue)}
+
+/* ===== Declutter: option lists are one row you swipe sideways; short one-line buttons; see the item you're on ===== */
+.chips,.condrow{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+.chips::-webkit-scrollbar,.condrow::-webkit-scrollbar{display:none}
+.chips>*,.condrow>*{flex:none;white-space:nowrap}
+.chips>.note{white-space:normal;flex:1 0 160px}
+.chips>input,.chips>select{width:auto}
+.condrow{margin:0 0 8px}.condrow .clab{position:sticky;left:0;z-index:1;background:var(--bg);padding-right:6px}
+.tag{min-height:150px;padding-top:24px;padding-bottom:22px}.tag span:empty{display:none}
+.shotbar{gap:8px}.shotinfo{padding:8px 10px;display:flex;align-items:center;gap:10px;min-width:0}.shottxt{min-width:0}.shottxt b{display:block;font-size:16px}.shottxt span{font-size:13px;color:var(--mute)}
+.curpics{display:flex;gap:4px;flex:none;max-width:60%;overflow-x:auto;scrollbar-width:none}.curpics:empty{display:none}.curpics img{width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:none}
+button.small,a.btn.small,label.btn.small,.row>button,.row>.btn,.post .btn,.post button,.chips button,.chips .btn{white-space:nowrap}
+.shotbtns{flex-wrap:nowrap}.shotbar .shotbtns button{min-height:52px;font-size:16px;padding:0 12px;white-space:nowrap}.shotbtns .small{flex:none}.shotbtns .yel{flex:1}
 </style>
 </head>
 <body>
@@ -347,7 +368,7 @@ a{color:#7cc0ff}
   <label class="tag" id="capture">
     <input id="cam" type="file" accept="image/*" capture="environment">
     <strong id="shotBig">Take photo</strong>
-    <span id="shotSub">Walk the pile and shoot. Tap Next item between things. Review and post later.</span>
+    <span id="shotSub"></span>
     <div class="sticker"><div>$?<small>tap</small></div></div>
   </label>
   <button class="yel" id="shotTalk" hidden style="width:100%;margin-top:8px;min-height:56px">🎤 Talk: say what this item is</button>
@@ -356,15 +377,15 @@ a{color:#7cc0ff}
     <button class="small" data-cond="New, sealed">New, sealed</button><button class="small" data-cond="New">New, open box</button><button class="small" data-cond="Like new">Like new</button><button class="small" data-cond="Good">Used, works</button><button class="small" data-cond="Fair">Wear or flaws</button><button class="small" data-cond="For parts / not working">Broken</button>
   </div>
   <div id="shotBar" class="shotbar">
-    <div class="shotinfo"><b id="shotNow">Item 1</b><span id="shotCount"></span></div>
+    <div class="shotinfo"><div class="curpics" id="curPics"></div><div class="shottxt"><b id="shotNow">Item 1</b><span id="shotCount"></span></div></div>
     <div class="shotbtns">
-      <button class="small" id="retake" disabled>↺ Retake last</button>
-      <button class="small" id="skipShot">Skip this shot</button>
+      <button class="small" id="retake" disabled aria-label="Retake last photo">↺ Retake</button>
+      <button class="small" id="skipShot">Skip</button>
       <button class="yel" id="nextItem">Done with item ›</button>
     </div>
     <div class="notebar" style="flex-basis:100%"><input type="text" id="shotNote" placeholder="Note for this item. Tap the mic to talk." aria-label="Note for this item"><button class="small mic" id="micBtn" aria-label="Talk a note" hidden>🎤</button></div>
   </div>
-  <details class="fold" id="fShoot" style="margin-top:8px"><summary><b>More options</b> <span class="why">room sweep, box, room, size</span></summary>
+  <details class="fold" id="fShoot" style="margin-top:8px"><summary><b>More options</b> <span class="why">sweep, box, size</span></summary>
     <label class="chk" style="flex-basis:100%"><input type="checkbox" id="sweepOn"> <b>Room sweep:</b> shoot everything in a row, the AI sorts photos into items</label>
     <label class="chk" style="flex-basis:100%"><input type="checkbox" id="shotBox"> Original box included for this item</label>
     <div class="roombar" style="flex-basis:100%"><label for="shotRoom">Room</label><input type="text" id="shotRoom" list="roomList" placeholder="e.g. Garage, Office, Kids' room"></div>
@@ -452,6 +473,11 @@ a{color:#7cc0ff}
   </div>
   <div class="card" style="margin-bottom:10px"><h3>Pickup address</h3><p class="why" style="margin-top:2px">Kept on this phone only. Sent to a buyer only after they confirm a pickup time.</p>
     <input type="text" id="homeAddr" placeholder="Street address, or leave blank" autocomplete="street-address">
+  </div>
+  </details>
+  <details class="fold" id="fAlerts"><summary><b>Alerts</b> <span class="why" id="alertSum">all off</span></summary>
+  <div class="card" style="margin-bottom:10px"><h3>Alerts</h3><p class="why" style="margin-top:2px">Each one is off until you turn it on.</p>
+    <div id="alertSw" class="sws"></div><p class="note" id="alertNote" style="margin-top:6px"></p>
   </div>
   </details>
   <details class="fold" id="fData"><summary><b>Backups and data</b></summary>
@@ -596,7 +622,7 @@ a{color:#7cc0ff}
         </div>
         <label class="f" for="lCarrier">How to ship</label><input type="text" id="lCarrier" placeholder="e.g. USPS Ground Advantage, eBay label">
         <label class="f" for="lPack">Packing notes</label><input type="text" id="lPack" placeholder="e.g. Fragile, double box">
-        <div class="chips" style="margin-top:8px"><a class="btn small" href="https://www.pirateship.com/" target="_blank" rel="noopener">Cheap labels (Pirate Ship)</a><a class="btn small" href="https://postcalc.usps.com/" target="_blank" rel="noopener">USPS price check</a><a class="btn small" href="https://www.ups.com/ship/guided/origin" target="_blank" rel="noopener">UPS price check</a></div>
+        <div class="chips" style="margin-top:8px"><button class="small" id="ebayLbl">Copy for eBay label</button><a class="btn small" href="https://www.pirateship.com/" target="_blank" rel="noopener">Cheap labels (Pirate Ship)</a><a class="btn small" href="https://postcalc.usps.com/" target="_blank" rel="noopener">USPS price check</a><a class="btn small" href="https://www.ups.com/ship/guided/origin" target="_blank" rel="noopener">UPS price check</a></div>
         <label class="f" for="lAddr">Buyer's address, for a Pirate Ship label</label>
         <textarea id="lAddr" style="min-height:76px" placeholder="Only for sales where the site doesn't give you a label (Craigslist, Facebook local, direct). Paste name, street, City ST ZIP."></textarea>
         <div class="chips" style="margin-top:8px"><button class="small" id="psFile">Make Pirate Ship file</button></div>
@@ -615,8 +641,8 @@ a{color:#7cc0ff}
     <details class="more"><summary>Quick replies to buyers</summary>
       <p class="why">Tap to copy, then paste into the buyer's message.</p>
       <div class="row"><div><label class="f" for="floor">Lowest I'll take ($)</label><input type="number" id="floor" inputmode="decimal" min="0"></div><div></div></div>
-      <label class="f" for="buyerMsg">Check a buyer message</label>
-      <textarea id="buyerMsg" style="min-height:70px" placeholder="Paste what the buyer wrote. I'll flag scams and lowballs."></textarea>
+      <label class="f" for="buyerMsg">Check a buyer or site message</label>
+      <textarea id="buyerMsg" style="min-height:70px" placeholder="Paste what a buyer or the site wrote. I'll flag scams, lowballs and listings that came down."></textarea>
       <button class="small" id="chkMsg" style="margin-top:6px">Check it</button>
       <div id="chkOut"></div>
       <div id="replies" class="replies"></div>
@@ -625,6 +651,7 @@ a{color:#7cc0ff}
       <h3 style="margin:0">Pickup</h3>
       <label class="f" for="pkName">Buyer</label><input type="text" id="pkName" placeholder="Name">
       <label class="f" for="pkAt">When</label><input type="datetime-local" id="pkAt" style="width:100%;min-width:0;box-sizing:border-box">
+      <p class="why" id="pkSlotsWhy" style="margin:6px 0 0">Or tap up to 3 times. The buyer picks one.</p><div class="hrow" id="pkSlots"></div>
       <label class="f" for="pkSpot">Where</label><select id="pkSpot"><option value="home">My pickup address</option><option value="public">A public spot</option></select>
       <input type="text" id="pkPublic" placeholder="e.g. Police station safe-exchange lot" hidden style="margin-top:6px">
       <div class="chips" style="margin-top:8px"><button class="small" id="pkPropose">Copy: confirm time</button><button class="small yel" id="pkConfirm">Buyer confirmed</button></div>

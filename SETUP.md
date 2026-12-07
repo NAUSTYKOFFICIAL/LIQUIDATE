@@ -23,6 +23,7 @@ You make three free accounts. None of them asks for a credit card. Claude can do
 1. In Supabase, open **Edge Functions → Deploy a new function → Via Editor**.
 2. Name it `ai`. Replace the sample code with all of `supabase/functions/ai/index.ts`, then click **Deploy**.
 3. Open **Edge Functions → Secrets** (Manage secrets). Add `GEMINI_API_KEY` and paste the key from step 4.
+4. In the same place add `ALLOWED_EMAILS` with your own sign-in email (for example `you@example.com`). Only those accounts use your key. Everyone else, friends included, connects their own free key in Setup → Your AI. If `ALLOWED_EMAILS` is missing, nobody uses your key.
 
 ## 6. Connect the app
 1. In Supabase, open **Project Settings → API** (or **Data API**). Copy the **Project URL** and the **anon public** key (or the **publishable** key). Both are safe to share. The database rules protect your data, not these keys.
@@ -36,7 +37,10 @@ You make three free accounts. None of them asks for a credit card. Claude can do
 
 ## Optional hardening once everyone's in
 - **Authentication → Sign In / Providers → Allow new users to sign up: off.** This stops strangers from making accounts. Turn it back on when you invite someone new.
-- **Edge Functions → Secrets:** set `ALLOWED_EMAILS` (for example `you@example.com,@yourfamily.com`) so only those emails can use AI. Set `AI_DAILY_LIMIT` (default 300 requests per person per day).
+- **Edge Functions → Secrets:** add family emails to `ALLOWED_EMAILS` (comma list, for example `you@example.com,partner@example.com`) if they should use your key. Don't use `@gmail.com`-style domain entries, because anyone can sign up with such an address. Set `AI_DAILY_LIMIT` (default 300 requests per person per day).
+
+## Keeping friends' copies up to date
+Everyone opens the same web address, so a push to `main` reaches every phone. The app checks for a new version when it opens, when it comes back to the front, and hourly. A **New version ready** banner appears; one tap reloads. Home-screen icons refresh on their own on Android within a day or so. On iPhone an icon change needs the icon deleted and added to the Home Screen again (data is kept on the account).
 
 ## What's free and what isn't
 | Piece | Cost | Limits worth knowing |

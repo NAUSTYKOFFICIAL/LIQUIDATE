@@ -476,14 +476,23 @@ async function boot(){
   await afterAuth();
 }
 
-/* PWA: offline cache, keep storage, install prompt */
+/* PWA: offline cache, keep storage, install prompt.
+   Updates: the phone checks for a new version when the app opens, every time it comes back to the
+   front, and hourly while open. A new version shows the "New version ready" banner (app.js). */
 if ("serviceWorker" in navigator && location.protocol === "https:" || location.hostname === "localhost" && "serviceWorker" in navigator && !CFG.noSw) {
-  navigator.serviceWorker.register("sw.js").then(reg => {
-    reg.addEventListener("updatefound", () => { const w = reg.installing; w?.addEventListener("statechange", () => { if (w.state === "installed" && navigator.serviceWorker.controller) window.dispatchEvent(new CustomEvent("liq-update")); }); });
+  const ready = () => { window.liqUpdateReady = true; window.dispatchEvent(new CustomEvent("liq-update")); };
+  navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(reg => {
+    if (reg.waiting && navigator.serviceWorker.controller) ready();
+    reg.addEventListener("updatefound", () => { const w = reg.installing; w?.addEventListener("statechange", () => { if ((w.state === "installed" || w.state === "activated") && navigator.serviceWorker.controller && !window.liqUpdateReady) ready(); }); });
+    let last = Date.now();
+    const check = () => { if (Date.now() - last < 60_000 || !navigator.onLine) return; last = Date.now(); reg.update().catch(() => {}); };
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+    window.addEventListener("focus", check); window.addEventListener("online", check);
+    setInterval(() => { last = 0; check(); }, 3_600_000);
   }).catch(() => {});
 }
 try { navigator.storage?.persist?.(); } catch {}
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.liqInstall = e; window.dispatchEvent(new CustomEvent("liq-installable")); });
 
-boot().catch(e => { console.error(e); gate(`<h2>Something went wrong</h2><p class="sub">${esc(friendly(e))}</p><button class="go" onclick="location.reload()">Reload</button>`); });
+boot().catch(e => { console.error(e); gate(`<h2>Something went wrong</h2><p class="sub">${esc(friendly(e))}</p><button class="go" id="gReload">Reload</button>`); document.getElementById("gReload")?.addEventListener("click", () => location.reload()); });
 })();

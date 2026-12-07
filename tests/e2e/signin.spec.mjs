@@ -30,7 +30,7 @@ test("forgot password: reset link sets a new password, old one stops working", a
 });
 
 test("second user: wizard, AI not connected until their own key, own sites, can't see the owner's items or key", async ({ browser }) => {
-  // Sam: server key is his alone
+  // Sam: server key is theirs alone
   const a = await browser.newPage(); const errsA = watchErrors(a);
   const sam = await owner(a, "sam");
   await mock("/_ai", {byoOnly: true, serverEmail: sam});

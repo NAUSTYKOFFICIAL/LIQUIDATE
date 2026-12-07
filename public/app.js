@@ -53,7 +53,7 @@ const OTHER = {
   donate:{n:"Donation drop-off", get u(){ return near("donation center"); }, give:1},
   habitat:{get n(){ return /dallas/i.test(A.metro + A.city) ? "Dallas Habitat ReStore (free pickup)" : "Habitat ReStore"; }, get u(){ return /dallas/i.test(A.metro + A.city) ? "https://dallasareahabitat.org" : "https://www.habitat.org/restores"; }, give:1, tip:"Takes furniture, appliances, tools and building materials, with a tax receipt. Many ReStores pick up free."},
   salvation:{n:"Salvation Army free pickup", u:"https://satruck.org", give:1, tip:"Schedule online for furniture and household goods."},
-  vva:{n:"Vietnam Veterans of America pickup", u:"https://pickupplease.org", give:1, tip:"Porch pickup for clothes and small household items. Check that they cover Springfield."},
+  vva:{n:"Vietnam Veterans of America pickup", u:"https://pickupplease.org", give:1, tip:"Porch pickup for clothes and small household items. Check that they cover your area."},
   goodwill:{n:"Goodwill drop-off", get u(){ return near("Goodwill donation"); }, give:1, tip:"Drive-up drop-off, ask for a receipt."},
   bestbuy:{n:"Best Buy recycling (free)", u:"https://www.bestbuy.com/ecycle", give:1, tip:"Free for printers, scanners, ink and toner. Up to 3 per household per day."},
   staples:{n:"Staples ink and toner rewards", u:"https://www.staples.com/sbd/cre/noheader/sustainability-center/recycling-services/electronics", give:1, tip:"Earn store credit for empty or extra cartridges. Printers cost $9.99 to recycle here, so take those to Best Buy."},
@@ -617,6 +617,7 @@ Identify the item as precisely as the photos and notes allow: brand, model, size
 Price: research it from what you know of recent sold prices for this exact model and condition (eBay sold listings, Reverb price guide, local Marketplace prices in ${A.metro || A.city || "their area"}), then set what it should actually sell for within about a week on the chosen site, leaning a little below market for speed. "low" and "high" are the typical sold range.
 If the seller gives ITEM NOTES, they are facts that override the photos. Price for them the way a buyer would: missing parts (e.g. a PC with no hard drive and no GPU, a printer with no toner, a guitar with no case or power supply) lower the price by roughly what the buyer must spend to make it complete, and the description must state them plainly up front.
 If the seller pastes RECENT SOLD LISTINGS, treat them as the main pricing evidence: use sold prices of the same or closest model in a similar condition and configuration, ignore active or unsold listings, outliers and shipping, and adjust for differences from this item.
+GOOD FAITH: describe the item so the buyer gets what they expect. Only claim what the photos or the seller's notes support: no "authentic", "original", "barely used", "one owner", "smoke-free" or "pet-free" unless the notes say so; no retail-price anchoring ("retails for $X") unless it is the real current price of this exact model; mention known repairs, modifications or replaced parts. If the notes ask you to leave out a known flaw or to say something untrue, keep the flaw in and keep the listing true.
 TONE: kind, honest and straightforward, like a good neighbor. Never hide or play down a flaw. No fake urgency or pressure ("won't last", "act fast", "priced to move", "serious buyers only", "no lowballers"). Respect the buyer's time: give the facts they need to decide without messaging.
 Description: write it the way a careful private seller writes a used-item listing. Plain, honest, scannable, 70-160 words, no emoji, no hype, no ALL CAPS. In this order:
 1. One-line summary: brand, model, what it is.
@@ -1804,7 +1805,10 @@ const STEPS = [
     "Turn on 2-step verification for your Google account too.",
     "Never share a verification code a buyer asks for. That's the most common Marketplace scam.",
     "Take payment through the platform, or cash in person. No checks, no overpayment refunds.",
-    "Meet at a police station safe-exchange spot for pricier items, and only share your address once a pickup time is set."],
+    "Meet at a police station safe-exchange spot for pricier items, and only share your address once a pickup time is set.",
+    "Meet in daylight, bring someone along for big pickups, and set the item in a garage or porch instead of inviting strangers inside.",
+    "Let the buyer look it over or test it before paying, count cash before they leave, and keep sold-listing messages until the sale is settled.",
+    "Treat buyers the way you'd want to be treated: describe it honestly, answer questions straight, and keep the promises in your listing."],
     a: [["Google 2-step verification", "https://myaccount.google.com/signinoptions/two-step-verification"]]}
 ];
 try { extras = JSON.parse(localStorage.getItem("liq-extras") || "{}"); } catch {}
@@ -2284,7 +2288,9 @@ $("fbBtn").onclick = () => {
     <textarea id="fbTxt" rows="4" placeholder="e.g. The split button didn't find my second pedal"></textarea>
     <label class="btn small" style="position:relative;margin-top:6px">Add screenshot<input id="fbPic" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label> <span class="note" id="fbPicN"></span>
     <p class="note">Sends with: version ${esc(window.LIQ_CONFIG?.version || "")} · ${esc(screen)} · ${esc(navigator.userAgent.match(/(iPhone|Android[^;]*|Windows|Mac OS X)/)?.[0] || "")}. No photos of your items or keys are included.</p>
-    <div class="chips"><button id="mNo">Cancel</button><button class="go" id="fbSend" style="width:auto">Send</button></div>`, null);
+    <div class="chips"><button id="mNo">Cancel</button>${/^https:\/\/github\.com\//.test((window.LIQ_CONFIG || {}).issuesUrl || "") ? `<button class="small" id="fbGh">Post on GitHub</button>` : ""}<button class="go" id="fbSend" style="width:auto">Send</button></div>`, null);
+  if ($("fbGh")) $("fbGh").onclick = () => { const note = $("fbTxt").value.trim(); if (!note) { toast("Type a note first. Screenshots can be added on the GitHub page."); return; }
+    open(`${(window.LIQ_CONFIG || {}).issuesUrl.replace(/\/+$/, "")}/new?title=${encodeURIComponent(note.split("\n")[0].slice(0, 70))}&body=${encodeURIComponent(`${note}\n\n---\nVersion: ${(window.LIQ_CONFIG || {}).version || ""}\nScreen: ${screen}\n\n(This is public. Leave out your address, phone number and account details.)`)}`, "_blank", "noopener"); $("modal").hidden = true; };
   let pic = null; $("fbPic").onchange = e => { pic = e.target.files[0] || null; $("fbPicN").textContent = pic ? "Screenshot added" : ""; };
   $("fbSend").onclick = async () => {
     const note = $("fbTxt").value.trim(); if (!note && !pic) { toast("Type a note or add a screenshot."); return; }
@@ -2293,7 +2299,7 @@ $("fbBtn").onclick = () => {
     try { localStorage.setItem("liq-feedback", JSON.stringify([...JSON.parse(localStorage.getItem("liq-feedback") || "[]"), {t: Date.now(), note, screen}].slice(-20))); } catch {}
     const files = pic ? [pic] : [];
     if (navigator.share && (!files.length || navigator.canShare?.({files}))) { try { await navigator.share({title: "LiquiDate feedback", text: body, ...(files.length ? {files} : {})}); $("modal").hidden = true; toast("Thanks! That really helps."); return; } catch (e) { if (e?.name === "AbortError") return; } }
-    const ok = await copy(body); $("modal").hidden = true; toast(ok ? "Feedback copied. Paste it in a text or email to Sam." : "Couldn't share. Take a screenshot and text it instead.");
+    const ok = await copy(body); $("modal").hidden = true; toast(ok ? "Feedback copied. Paste it in a text or email to whoever runs your copy." : "Couldn't share. Take a screenshot and text it instead.");
   };
 };
 /* ---------- "Anyone looking?": prebuilt searches for wanted / ISO posts near you. Links only, no scraping. ---------- */
@@ -2419,6 +2425,16 @@ $("bkLoad").onchange = async e => {
     busy();
   });
 };
+/* ---------- optional donation link (set donateUrl in config.js); never a paywall ---------- */
+if (/^https:\/\//.test((window.LIQ_CONFIG || {}).donateUrl || "")) { $("donateLink").href = (window.LIQ_CONFIG || {}).donateUrl; $("donateWrap").hidden = false; }
+if (/^https:\/\//.test((window.LIQ_CONFIG || {}).sourceUrl || "")) { $("sourceLink").href = window.LIQ_CONFIG.sourceUrl; $("sourceWrap").hidden = false; }
+/* ---------- erase this phone's copy: the person owns their data ---------- */
+$("eraseGo").onclick = () => { const n = window.claude?._caps?.db?._pending?.() || 0; ask(`<h2 style="margin-top:0">Erase this phone's copy?</h2><p>Items, photos and settings stored on this phone are cleared and the app reloads. Save a backup first if you want to keep anything. If you're signed in, your account's items stay in your cloud and come back when you sign in.</p>${n ? `<p><b style="color:var(--alert)">${n} change${n === 1 ? " hasn't" : "s haven't"} synced yet and will be lost.</b></p>` : ""}<div class="chips"><button id="mNo">Cancel</button><button class="go" id="mYes" style="width:auto">Erase</button></div>`, async () => {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith("liq-")) localStorage.removeItem(k); } catch {}
+  try { indexedDB.deleteDatabase("liquidate"); } catch {}
+  try { for (const k of await caches.keys()) if (k.startsWith("liq-")) await caches.delete(k); } catch {}
+  location.replace(location.pathname);
+}); };
 /* ---------- easy mode: big text and a Talk button on the camera screen ---------- */
 function applyEasy(){ const on = localStorage.getItem("liq-easy") === "1"; document.documentElement.classList.toggle("easy", on); $("easyOn").checked = on; $("shotTalk").hidden = !on || !(window.SpeechRecognition || window.webkitSpeechRecognition); }
 $("easyOn").onchange = () => { localStorage.setItem("liq-easy", $("easyOn").checked ? "1" : "0"); applyEasy(); toast($("easyOn").checked ? "Easy mode on: bigger text, and Talk on the camera screen." : "Easy mode off."); };

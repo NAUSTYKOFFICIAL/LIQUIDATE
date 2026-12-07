@@ -470,12 +470,12 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
 <div class="wiz" id="wiz" hidden role="dialog" aria-modal="true" aria-label="Quick setup"><div class="wizcard"><div class="wizhead"><div class="wdots" id="wizDots"></div><button class="small" id="wizX" aria-label="Close setup">Skip</button></div><div id="wizBody"></div></div></div>
 <section class="view" id="vSetup" hidden>
   <h2 style="margin-top:8px">Set up your accounts</h2>
-  <p class="sub">Optional. You can start shooting now and finish this later. About 15 minutes, once. You sign in inside each official app or site. This app never sees or stores your selling-site passwords.</p>
+  <p class="sub">Optional, about 15 minutes. Your site passwords stay with each site.</p>
   <button class="go" id="goShoot" style="margin:0 0 12px">Start shooting ›</button>
   <div class="card" style="margin-bottom:10px" id="acctBox"></div>
   <div class="card" style="margin-bottom:10px" id="aiBox" hidden></div>
   <button class="small" id="wizOpen" style="margin-bottom:8px">Quick setup: my sites and AI</button>
-  <div class="card" style="margin-bottom:10px"><h3>Where you sell</h3><p class="why" style="margin-top:2px">Only the sites that are on show in Post to and in the setup steps.</p><div id="siteSw" class="sws"></div></div>
+  <div class="card" style="margin-bottom:10px"><h3>Where you sell</h3><div id="siteSw" class="sws"></div></div>
   <details class="fold" id="fSteps"><summary><b>Selling accounts</b> <span class="why" id="foldSteps"></span></summary>
   <div class="card"><b id="setupCount">0 of 0 done</b><div class="prog"><i id="setupBar" style="width:0"></i></div><span class="why" id="setupHint"></span></div>
   <div class="steps" id="steps"></div>

@@ -50,6 +50,7 @@ test("delete my account removes the login, household and items", async ({ page }
   await writeOne(page); await closeEditor(page);
   await expect.poll(async () => (await state()).docs.length).toBeGreaterThan(0);
   await go(page, "vSetup");
+  await page.click("#acMore summary");
   await page.click("#acDel");
   await page.click("#delGo");                              // not typed yet: nothing happens
   await expect(page.locator("#modal")).toBeVisible();
@@ -67,6 +68,7 @@ test("terms and privacy page opens from Setup and loads cleanly", async ({ page 
   const errs = watchErrors(page);
   await owner(page);
   await go(page, "vSetup");
+  await page.click("#acMore summary");
   const [tp] = await Promise.all([page.context().waitForEvent("page"), page.click("#acTerms")]);
   await tp.waitForLoadState();
   await expect(tp.locator("h1")).toHaveText("Terms of Use and Privacy");

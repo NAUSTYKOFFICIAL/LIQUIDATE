@@ -2304,7 +2304,33 @@ $("goShoot").onclick = () => { showView("vShoot"); scrollTo(0, 0); };
 })();
 
 /* ---------- accounts and households (standalone app) ---------- */
+// Invite a friend: a one-time link and QR. The friend scans or taps it, the invite code is filled in, and they create their own account.
+function renderInvCard(){
+  let c = $("invCard");
+  const show = PL.mode === "account" && ROLE === "owner" && !!PL.appInviteLink;
+  if (!show) { if (c) c.hidden = true; return; }
+  if (!c) { c = document.createElement("div"); c.className = "card"; c.id = "invCard"; c.style.marginBottom = "10px"; $("acctBox")?.before(c); c.addEventListener("click", e => { if (e.target.closest("#invGo")) showInvite(); }); }
+  c.hidden = false;
+  c.innerHTML = `<h3>Invite a friend</h3><p class="why" style="margin-top:2px">They scan a QR or tap a link and make their own account. No codes to type.</p><button class="go small" id="invGo" style="width:auto">Invite a friend</button>`;
+}
+async function showInvite(){
+  const b = $("invGo"); if (b) b.disabled = true;
+  let link = "";
+  try { link = await PL.appInviteLink(); } catch (err) { toast(err?.message || "Couldn't make an invite. Try again."); if (b) b.disabled = false; return; }
+  if (b) b.disabled = false;
+  const msg = `You're invited to LiquiDate, the app I use to sell my stuff. Tap to make your account: ${link}`;
+  ask(`<h2 style="margin-top:0">Invite a friend</h2>${qrSvg(link)}<p class="why" style="text-align:center">In person: they point their phone camera at this. Not here: text them the link.</p>
+    <div class="chips" style="justify-content:center">${navigator.share ? `<button class="small yel" id="invShare">Text or share the link</button>` : ""}<button class="small" id="invCopy">Copy link</button><a class="btn small" href="sms:?&body=${encodeURIComponent(msg)}">Text it</a></div>
+    <input readonly id="acInvLink" value="${esc(link)}" aria-label="Invite link" style="width:100%;margin:8px 0 0">
+    <p class="note">Works once, for 14 days. They get their own items, not your household. To share your household too, use Family in Setup.</p>
+    <div class="chips"><button id="mNo">Done</button><button class="small" id="invMore">Another invite</button><button id="mYes" hidden></button></div>`, () => {});
+  const m = $("modalBody"); m.querySelector("#acInvLink").addEventListener("focus", e => e.target.select());
+  m.querySelector("#invCopy").onclick = async () => toast(await copy(msg) ? "Invite copied. Paste it in a text." : "Couldn't copy.");
+  const sh = m.querySelector("#invShare"); if (sh) sh.onclick = async () => { try { await navigator.share({title: "LiquiDate invite", text: msg.replace(link, "").trim(), url: link}); } catch {} };
+  m.querySelector("#invMore").onclick = () => showInvite();
+}
 function renderAcct(){
+  renderInvCard();
   const c = PL.ctx || {}, box = $("acctBox"); if (!box) return;
   const inst = window.liqInstall ? `<button class="small yel" id="acInstall">Install app</button>` : "";
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
@@ -2322,16 +2348,7 @@ $("acctBox")?.addEventListener("click", async e => {
   if (b.id === "acSignIn") PL.signIn?.();
   if (b.id === "acOut") PL.signOut?.();
   if (b.id === "acTerms") window.open("terms.html", "_blank", "noopener");
-  if (b.id === "acInvite") {
-    b.disabled = true;
-    try {
-      const link = await PL.appInviteLink(), n = $("acInvNote");
-      n.hidden = false; n.innerHTML = `One-time invite, good for 14 days. It lets one person create their own account (their own items, not your household).<br><input readonly value="${esc(link)}" id="acInvLink" style="width:100%;margin-top:4px">`; $("acInvLink").addEventListener("focus", e => e.target.select());
-      if (navigator.share) { try { await navigator.share({title: "LiquiDate invite", text: "Here's your invite to LiquiDate:", url: link}); } catch {} }
-      else { try { await navigator.clipboard.writeText(link); toast("Invite link copied"); } catch {} }
-    } catch (err) { toast(err?.message || "Couldn't make an invite"); }
-    b.disabled = false;
-  }
+  if (b.id === "acInvite") { showInvite(); return; }
   if (b.id === "acDel") {
     ask(`<h2 style="margin-top:0">Delete your account?</h2><p class="why">This permanently deletes your login, your AI key, ${ROLE === "owner" ? "this household with everyone's items and photos in it" : "your items and photos in this household"}, and any other household you own. It can't be undone. Save a backup first if you want one.</p><label class="f" for="delTyped">Type DELETE to confirm</label><input id="delTyped" autocomplete="off" autocapitalize="characters"><div class="chips" style="margin-top:10px"><button class="small" id="delGo" style="background:var(--alert);color:#fff">Delete everything</button><button id="mNo">Cancel</button></div>`);
     $("delGo").onclick = async () => {

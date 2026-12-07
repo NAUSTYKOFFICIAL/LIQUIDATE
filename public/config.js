@@ -7,7 +7,7 @@ window.LIQ_CONFIG = {
   // Optional "Support LiquiDate" link on the Setup screen, e.g. a Ko-fi, GitHub Sponsors or PayPal.me page. Leave empty to hide it.
   donateUrl: "",
   // Optional: a GitHub issues page (https://github.com/OWNER/REPO/issues) so Feedback can also post there. Leave empty to hide.
-  issuesUrl: "",
+  issuesUrl: "https://github.com/NAUSTYKOFFICIAL/LIQUIDATE/issues",
   // The app's source code (AGPL-3.0 asks that people using the site can get it). Shown on the Setup screen when set.
-  sourceUrl: ""
+  sourceUrl: "https://github.com/NAUSTYKOFFICIAL/LIQUIDATE"
 };

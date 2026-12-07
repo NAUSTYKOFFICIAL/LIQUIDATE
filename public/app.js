@@ -2374,4 +2374,101 @@ function applyFolds(){ const on = foldOpen(); if ($("expandOn")) $("expandOn").c
 $("expandOn").onchange = () => { localStorage.setItem("liq-expand", $("expandOn").checked ? "1" : "0"); applyFolds(); if (!$("expandOn").checked) for (const d of document.querySelectorAll("details.fold")) if (d.id !== "fDisp") d.open = false; toast($("expandOn").checked ? "Every section opens by default." : "Back to the simple view."); };
 applyFolds();
 new MutationObserver(() => { if (foldOpen()) for (const d of document.querySelectorAll("details.fold:not([open]), details.more:not([open])")) d.open = true; }).observe(document.body, {childList: true, subtree: true});
+
+/* ---------- spreadsheet view: every listing in one sortable table, plus Excel and Google Sheets export ---------- */
+const TV_ST = {inv: "Undecided", keep: "Keeping", draft: "To post", review: "Needs OK", changes: "Sent back", posted: "Listed", pending: "Buyer coming", sold: "Sold", free: "Free pile", gone: "Given away", bundled: "In a bundle"};
+const TV_COLS = [
+  {k: "title", h: "Item", w: 40, v: x => x.title || ""},
+  {k: "status", h: "Status", w: 13, v: x => TV_ST[x.status] || x.status || ""},
+  {k: "price", h: "Asking", w: 10, n: 1, v: x => Number(x.price) || ""},
+  {k: "low", h: "Low", w: 9, n: 1, v: x => Number(x.low) || ""},
+  {k: "high", h: "High", w: 9, n: 1, v: x => Number(x.high) || ""},
+  {k: "sold", h: "Sold for", w: 10, n: 1, v: x => x.status === "sold" ? Number(x.soldFor) || "" : ""},
+  {k: "site", h: "Best site", w: 14, v: x => SITES[x.site]?.name || x.site || ""},
+  {k: "on", h: "Listed on", w: 22, v: x => Object.keys(x.posted || {}).map(k => SITES[k]?.name || k).join(", ")},
+  {k: "cond", h: "Condition", w: 14, v: x => x.cond || ""},
+  {k: "cat", h: "Category", w: 18, v: x => x.cat || ""},
+  {k: "ship", h: "Delivery", w: 12, v: x => x.ship === "local" ? "Pickup only" : "Will ship"},
+  {k: "room", h: "Room", w: 12, v: x => x.ins?.room || ""},
+  {k: "owner", h: "Owner", w: 12, v: x => ownerOf(x) || ""},
+  {k: "pics", h: "Photos", w: 8, n: 1, v: x => Math.max((x.pics || []).length, (photoMem[x.id] || []).length) || ""},
+  {k: "added", h: "Added", w: 11, v: x => day(x.created)},
+  {k: "updated", h: "Updated", w: 11, v: x => day(x.updated)},
+  {k: "soldAt", h: "Sold date", w: 11, v: x => day(x.soldAt)},
+  {k: "desc", h: "Description", w: 60, v: x => (x.desc || "").slice(0, 2000), file: 1}
+];
+const TV_GROUPS = {all: ["All items", () => true], active: ["Still for sale", x => !["sold", "gone", "keep"].includes(x.status)], ...Object.fromEntries(Object.entries(TV_ST).map(([k, l]) => [k, [l, x => x.status === k]]))};
+let tvSort = {k: "updated", d: -1}, tvGroup = "all", tvQ = "";
+function tvRows(){
+  const q = tvQ.trim().toLowerCase(), col = TV_COLS.find(c => c.k === tvSort.k) || TV_COLS[0];
+  const rows = mine().filter(TV_GROUPS[tvGroup]?.[1] || (() => true)).filter(x => !q || [x.title, x.cat, x.cond, x.ins?.room, x.ins?.brand, x.ins?.model, TV_ST[x.status]].join(" ").toLowerCase().includes(q));
+  return rows.sort((a, b) => { const A = col.v(a), B = col.v(b); if (A === "" && B !== "") return 1; if (B === "" && A !== "") return -1; return (col.n ? (A || 0) - (B || 0) : String(A).localeCompare(String(B), undefined, {numeric: true, sensitivity: "base"})) * tvSort.d; });
+}
+const tvMatrix = (rows, all) => { const cols = TV_COLS.filter(c => all || !c.file); return [cols.map(c => c.h), ...rows.map(x => cols.map(c => c.v(x)))]; };
+function sheetView(){
+  let el = $("tblView");
+  if (!el) {
+    el = document.createElement("section"); el.id = "tblView"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Spreadsheet view");
+    el.innerHTML = `<div class="tvbar"><b class="tvh">Spreadsheet</b><button class="small" id="tvClose">Close</button></div>
+      <div class="tvtools"><select id="tvGroup" aria-label="Which items">${Object.entries(TV_GROUPS).map(([k, [l]]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select><input type="search" id="tvQ" placeholder="Search" aria-label="Search items"></div>
+      <div class="tvexp"><button class="small yel" id="tvXlsx">Excel file</button><button class="small yel" id="tvGs">Google Sheets</button><button class="small" id="tvCsv">CSV</button></div>
+      <p class="tvsum" id="tvSum"></p><div class="tvwrap"><table id="tvTable"></table></div>`;
+    document.body.append(el);
+    $("tvClose").onclick = () => { el.hidden = true; document.body.style.overflow = ""; };
+    $("tvGroup").onchange = e => { tvGroup = e.target.value; tvDraw(); };
+    $("tvQ").oninput = e => { tvQ = e.target.value; tvDraw(); };
+    $("tvTable").onclick = e => {
+      const th = e.target.closest("th[data-k]"); if (th) { const k = th.dataset.k; tvSort = {k, d: tvSort.k === k ? -tvSort.d : (TV_COLS.find(c => c.k === k)?.n || ["added", "updated", "soldAt"].includes(k) ? -1 : 1)}; tvDraw(); return; }
+      const tr = e.target.closest("tr[data-id]"); if (!tr) return; const it = items.find(x => x.id === tr.dataset.id); if (!it) return;
+      el.hidden = true; document.body.style.overflow = ""; flush(); openEditor(it);
+    };
+    $("tvXlsx").onclick = async () => { const rows = tvRows(); if (!rows.length) { toast("Nothing to export here."); return; } const res = await saveOrShare(`liquidate-listings-${day(Date.now())}.xlsx`, xlsxBlob(tvMatrix(rows, true), TV_COLS)); if (res !== "cancel") toast(`${rows.length} items saved as an Excel file. It also opens in Google Sheets.`); };
+    $("tvCsv").onclick = async () => { const rows = tvRows(); if (!rows.length) { toast("Nothing to export here."); return; } const res = await saveOrShare(`liquidate-listings-${day(Date.now())}.csv`, new Blob(["﻿" + toCsv(tvMatrix(rows, true))], {type: "text/csv"})); if (res !== "cancel") toast(`${rows.length} items saved as CSV.`); };
+    $("tvGs").onclick = async () => {
+      const rows = tvRows(); if (!rows.length) { toast("Nothing to export here."); return; }
+      const tsv = tvMatrix(rows, true).map(r => r.map(v => String(v ?? "").replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
+      const ok = copy(tsv); window.open("https://sheets.new", "_blank", "noopener");
+      toast((await ok) ? `Copied ${rows.length} items. In the new Google Sheet, tap cell A1 and Paste.` : "Couldn't copy here. Use Excel file instead, then open it in Google Sheets.");
+    };
+  }
+  el.hidden = false; document.body.style.overflow = "hidden"; tvDraw();
+}
+function tvDraw(){
+  const rows = tvRows(), cols = TV_COLS.filter(c => !c.file && (c.k !== "owner" || NAMES().length > 1));
+  const sum = f => rows.reduce((a, x) => a + (Number(f(x)) || 0), 0);
+  $("tvSum").innerHTML = `<b>${rows.length}</b> item${rows.length === 1 ? "" : "s"} · asking <b>${esc(money(sum(x => x.status === "sold" || x.status === "gone" ? 0 : x.price)) || "$0")}</b> · sold <b>${esc(money(sum(x => x.status === "sold" ? x.soldFor : 0)) || "$0")}</b>. Tap a column to sort, a row to open it.`;
+  const img = x => typeof x.thumb === "string" && x.thumb.startsWith("data:image/") ? `<img alt="" src="${esc(x.thumb)}">` : `<span class="tvph"></span>`;
+  $("tvTable").innerHTML = `<thead><tr><th class="tvimg"></th>${cols.map(c => `<th data-k="${c.k}"${c.n ? ' class="num"' : ""} aria-sort="${tvSort.k === c.k ? (tvSort.d > 0 ? "ascending" : "descending") : "none"}">${esc(c.h)}${tvSort.k === c.k ? (tvSort.d > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
+    <tbody>${rows.length ? rows.map(x => `<tr data-id="${esc(x.id)}"><td class="tvimg">${img(x)}</td>${cols.map(c => { const v = c.v(x); return `<td${c.n ? ' class="num"' : ""}${c.k === "title" ? ' class="tvt"' : ""}>${esc(c.n && v !== "" && c.k !== "pics" ? money(v) : v)}</td>`; }).join("")}</tr>`).join("") : `<tr><td colspan="${cols.length + 1}" class="tvnone">No items match.</td></tr>`}</tbody>`;
+}
+/* Minimal .xlsx writer (one sheet, bold frozen header, filters, money format). Zip entries are stored, not compressed. */
+function xlsxBlob(matrix, cols){
+  const enc = new TextEncoder(), x = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
+  const ref = (r, c) => { let s = ""; c++; while (c) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = (c - m - 1) / 26; } return s + (r + 1); };
+  const money1 = new Set(cols.map((c, i) => c.n && c.k !== "pics" ? i : -1));
+  const sheetRows = matrix.map((row, r) => `<row r="${r + 1}">${row.map((v, c) => v === "" || v == null ? "" : typeof v === "number" && r ? `<c r="${ref(r, c)}"${money1.has(c) ? ' s="2"' : ""}><v>${v}</v></c>` : `<c r="${ref(r, c)}" t="inlineStr"${r ? "" : ' s="1"'}><is><t xml:space="preserve">${x(v)}</t></is></c>`).join("")}</row>`).join("");
+  const last = ref(Math.max(0, matrix.length - 1), matrix[0].length - 1);
+  const files = {
+    "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
+    "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Listings" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Listings!$A$1:$${last.replace(/\d+$/, "")}$${matrix.length}</definedName></definedNames></workbook>`,
+    "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+    "xl/styles.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFD400"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
+    "xl/worksheets/sheet1.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" xSplit="1" topLeftCell="B2" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><cols>${cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.w || 12}" customWidth="1"/>`).join("")}</cols><sheetData>${sheetRows}</sheetData><autoFilter ref="A1:${last}"/></worksheet>`
+  };
+  const crcT = xlsxBlob.t ||= Array.from({length: 256}, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+  const crc = b => { let c = 0xFFFFFFFF; for (const v of b) c = crcT[(c ^ v) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const parts = [], central = []; let off = 0;
+  const hdr = (sig, fields) => { const b = new DataView(new ArrayBuffer(4 + fields.reduce((a, [s]) => a + s, 0))); b.setUint32(0, sig, true); let p = 4; for (const [s, v] of fields) { s === 2 ? b.setUint16(p, v, true) : b.setUint32(p, v, true); p += s; } return new Uint8Array(b.buffer); };
+  for (const [name, text] of Object.entries(files)) {
+    const nm = enc.encode(name), data = enc.encode(text), c = crc(data);
+    const common = [[2, 20], [2, 0x0800], [2, 0], [2, 0], [2, 0x21], [4, c], [4, data.length], [4, data.length], [2, nm.length], [2, 0]];
+    const local = hdr(0x04034b50, common); parts.push(local, nm, data);
+    central.push(hdr(0x02014b50, [[2, 20], ...common, [2, 0], [2, 0], [2, 0], [4, 0], [4, off]]), nm);
+    off += local.length + nm.length + data.length;
+  }
+  const cSize = central.reduce((a, b) => a + b.length, 0), n = Object.keys(files).length;
+  return new Blob([...parts, ...central, hdr(0x06054b50, [[2, 0], [2, 0], [2, n], [2, n], [4, cSize], [4, off], [2, 0]])], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+$("tvBtn").onclick = sheetView;
 }

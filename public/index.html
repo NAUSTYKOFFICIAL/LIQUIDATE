@@ -74,6 +74,21 @@ h3{font-size:17px;margin:0}
 .invbar:not(:empty){background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:8px 0}.invbar .chips{margin-top:8px}
 .item .dec{grid-column:1/-1;display:flex;gap:6px;margin-top:8px}.item .dec .small{flex:1;display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;border:1.5px solid var(--line);font-weight:700;font-size:15px}.item .dec .go{background:var(--hot);color:#111;border-color:var(--hot)}
 .roombar{display:flex;align-items:center;gap:8px}.roombar label{font-size:13px;color:var(--mute)}.roombar input{flex:1;min-width:0;min-height:44px}
+#tblView{position:fixed;inset:0;z-index:26;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;padding:calc(8px + env(safe-area-inset-top)) max(3vw,10px) calc(8px + env(safe-area-inset-bottom))}#tblView[hidden]{display:none}
+.invhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.invhead h2{margin-bottom:6px}.invhead .small{min-height:40px}
+.tvbar{display:flex;align-items:center;justify-content:space-between;gap:8px}.tvh{font:900 20px Archivo,system-ui}
+.tvtools,.tvexp{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.tvtools select{flex:0 0 auto;width:auto;min-height:40px}.tvtools input{flex:1;min-width:120px;min-height:40px}.tvexp .small{flex:1;min-height:42px}
+.tvsum{font-size:13px;color:var(--mute);margin:8px 0 6px}
+.tvwrap{flex:1;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface);-webkit-overflow-scrolling:touch}
+#tvTable{border-collapse:separate;border-spacing:0;font-size:13px;min-width:100%}
+#tvTable th,#tvTable td{padding:6px 8px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);white-space:nowrap;text-align:left;vertical-align:middle}
+#tvTable th{position:sticky;top:0;z-index:2;background:var(--card);font-weight:800;cursor:pointer;user-select:none}
+#tvTable .num{text-align:right;font-variant-numeric:tabular-nums}
+#tvTable .tvt{max-width:46vw;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+#tvTable td.tvimg,#tvTable th.tvimg{position:sticky;left:0;z-index:1;background:var(--surface);padding:3px;width:40px}#tvTable th.tvimg{z-index:3;background:var(--card)}
+#tvTable img,#tvTable .tvph{display:block;width:34px;height:34px;object-fit:cover;border-radius:6px;background:var(--line)}
+#tvTable tbody tr{cursor:pointer}#tvTable tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--card) 60%,var(--surface))}#tvTable tbody tr:active td{background:var(--tag)}
+#tvTable .tvnone{text-align:center;color:var(--mute);padding:24px}
 #insReport{position:fixed;inset:0;z-index:60;background:#fff;color:#111;overflow-y:auto;padding:calc(12px + env(safe-area-inset-top)) 16px 40px}
 #insReport .tagsheet{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}#insReport .ptag{border:2px dashed #999;padding:10px;text-align:center;break-inside:avoid}#insReport .pp{font:italic 800 34px "Exo 2",system-ui;color:#0a7a45}#insReport .pt{font-weight:700;font-size:14px;margin:4px 0}#insReport .ptag .qr{width:70%;max-width:180px}#insReport .pc{font-size:11px;color:#444}
 #insReport h1{font-size:22px;margin:4px 0}#insReport h2{font-size:17px;margin:18px 0 6px;border-bottom:2px solid #111;padding-bottom:4px}
@@ -377,7 +392,7 @@ a{color:#7cc0ff}
 </section>
 
 <section class="view" id="vPile" hidden>
-  <h2 style="margin-top:8px">Your inventory</h2>
+  <div class="invhead"><h2 style="margin-top:8px">Your inventory</h2><button class="small yel" id="tvBtn">📊 Spreadsheet view</button></div>
   <div class="seg" id="tabs">
     <button data-f="inv" aria-pressed="true">Undecided</button>
     <button data-f="review" aria-pressed="false" hidden>Needs OK</button>

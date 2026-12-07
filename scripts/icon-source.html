@@ -1,0 +1,35 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@1,800;1,900&display=block" rel="stylesheet">
+<style>
+html,body{margin:0;width:512px;height:512px;overflow:hidden;background:#121418}
+.bg{position:absolute;inset:0;
+ background:
+  repeating-linear-gradient(0deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px),
+  repeating-linear-gradient(0deg,rgba(0,0,0,.08) 0 2px,transparent 2px 5px),
+  radial-gradient(120% 80% at 50% 0%,#3a424d 0%,#232830 45%,#111317 100%);}
+.bg::after{content:"";position:absolute;left:0;right:0;top:0;height:100%;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.07) 45%,transparent 60%)}
+.wrap{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;transform:scale(var(--s,1))}
+svg{display:block;filter:drop-shadow(0 10px 14px rgba(0,0,0,.6))}
+.wm{font-family:"Exo 2",sans-serif;font-style:italic;font-weight:900;font-size:82px;letter-spacing:.01em;line-height:1;margin-top:18px;filter:drop-shadow(0 3px 3px rgba(0,0,0,.7))}
+.lq{background:linear-gradient(180deg,#fff 0%,#c9d1da 45%,#6f7a87 55%,#e7ecf1 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.dt{background:linear-gradient(180deg,#9fd0ff,#3d9bff 50%,#1557b8 55%,#7cc0ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.bar{position:absolute;left:0;right:0;bottom:0;height:10px;background:linear-gradient(90deg,#c9d1da,#3d9bff)}
+</style></head><body>
+<div class="bg"></div>
+<div class="wrap">
+<svg width="210" height="270" viewBox="-60 -60 120 155">
+ <defs>
+  <linearGradient id="ch" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#c9d1da"/><stop offset=".55" stop-color="#6f7a87"/><stop offset="1" stop-color="#e7ecf1"/></linearGradient>
+  <linearGradient id="bl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fd0ff"/><stop offset=".5" stop-color="#3d9bff"/><stop offset=".55" stop-color="#1557b8"/><stop offset="1" stop-color="#7cc0ff"/></linearGradient>
+  <linearGradient id="hole" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05080d"/><stop offset="1" stop-color="#1c2a3d"/></linearGradient>
+ </defs>
+ <!-- pin: circle radius 50 at 0,0 tapering to point at 0,90 -->
+ <path id="p" d="M0 92 C-14 70 -50 40 -50 0 A50 50 0 0 1 50 0 C50 40 14 70 0 92Z" fill="#0b1220" stroke="url(#bl)" stroke-width="9" stroke-linejoin="round"/>
+ <path d="M0 86 C-13 66 -45 38 -45 0 A45 45 0 0 1 45 0 C45 38 13 66 0 86Z" fill="url(#ch)"/>
+ <path d="M-36 -14 A38 38 0 0 1 22 -34" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="5" stroke-linecap="round"/>
+ <circle r="18" fill="url(#hole)" stroke="url(#bl)" stroke-width="5"/>
+</svg>
+<div class="wm"><span class="lq">Liqui</span><span class="dt">Date</span></div>
+</div>
+<div class="bar"></div>
+</body></html>

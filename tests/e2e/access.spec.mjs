@@ -75,3 +75,23 @@ test("terms and privacy page opens from Setup and loads cleanly", async ({ page 
   await expect(tp.locator("body")).toContainText("never posts");
   expect(errs).toEqual([]);
 });
+
+test("Invite a friend card: QR, link and the friend's welcome", async ({ browser, page }, info) => {
+  const errs = watchErrors(page);
+  await owner(page, "invcard");
+  await mock("/_invite_only", {on: true});
+  await go(page, "vSetup");
+  await expect(page.locator("#invCard")).toBeVisible();
+  await page.click("#invGo");
+  await expect(page.locator("#modalBody svg.qr")).toBeVisible();
+  const link = await page.locator("#acInvLink").inputValue();
+  expect(link).toMatch(/\?invite=[A-Z0-9]{8}$/);
+  await page.click("#mNo");
+  const fctx = await browser.newContext(info.project.use);
+  const friend = await fctx.newPage(); watchErrors(friend);
+  await friend.goto(link.replace(/^https?:\/\/[^/]+/, ""));
+  await expect(friend.locator("#gateBody h2")).toHaveText("You're invited to LiquiDate");
+  await expect(friend.locator("#gInv")).toHaveValue(link.split("=")[1]);
+  await fctx.close();
+  expect(errs).toEqual([]);
+});

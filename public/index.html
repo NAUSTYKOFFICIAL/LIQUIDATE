@@ -200,7 +200,7 @@ details.more[open]>summary::after{content:"–"}
 details.more[open]{padding-bottom:14px}
 .grp details.more{background:var(--card);margin-top:8px}
 .nudge{background:color-mix(in srgb,var(--yel) 35%,var(--surface));border-radius:16px;padding:12px 14px;margin-top:12px}
-.auc{background:var(--hot);color:var(--hotInk);border-radius:16px;padding:14px;margin-top:12px}
+.auc{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:12px;padding:10px 14px;margin-top:12px}.auc summary{cursor:pointer;list-style:none}.auc summary b{display:inline;font-size:16px}.auc summary::after{content:" ›";color:var(--mute)}.auc details[open] summary::after{content:""}.auc details>div{margin-top:6px}
 .auc b{font-size:17px;display:block}.auc dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:8px 0 0}.auc dt{font-weight:800}.auc dd{margin:0}
 .replies{display:grid;gap:8px}
 .hrow{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px;margin-top:8px}.hrow>*{flex:none}.hrow::-webkit-scrollbar{display:none}
@@ -321,7 +321,7 @@ button,a.btn,label.btn{background:#2f353e;border-color:#3a414b;color:var(--ink)}
 .tg{background:#2f353e;color:#dfe7f1}
 .tg.ok{background:#173a2a;color:#9dffc9}.tg.warn{background:#4a1820;color:#ffb3bb}
 .tier.on{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue) inset}
-.hintbox summary{color:var(--alert)}
+.hintbox summary{color:var(--mute);font-weight:600}
 .werr{border-color:var(--alert)}
 a{color:#7cc0ff}
 .wdots i.on{background:var(--blue)}
@@ -567,7 +567,7 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
     <p class="note" id="titleNote"></p>
     <div class="chips" id="codesLine" hidden></div>
     <p class="why" id="seasonLine" hidden></p>
-    <details class="hintbox" id="hintBox"><summary>AI got it wrong? Help the AI</summary>
+    <details class="hintbox" id="hintBox"><summary>AI got it wrong?</summary>
       <p class="why" style="margin:6px 0 0">Type or say what it is and anything the photos don't show.</p>
       <div style="display:flex;gap:6px;margin-top:8px;align-items:center"><input type="text" id="hintIn" style="flex:1;margin:0" maxlength="300" placeholder="e.g. 50 slot rack cabinet, no screws incl"><button class="yel" id="hintMic" aria-label="Talk: say notes about this item" style="min-width:76px"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Talk</button></div>
       <div class="chips" id="hintChips"><button class="small" data-h="local only">Local only</button><button class="small" data-h="furniture">Furniture</button><button class="small" data-h="tested, works">Works</button><button class="small" data-h="not working, for parts">Not working</button><button class="small" data-h="missing parts">Missing parts</button><button class="small" data-h="sealed, never opened">Sealed</button></div>

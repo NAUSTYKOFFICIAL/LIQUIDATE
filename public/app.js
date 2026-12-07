@@ -880,7 +880,7 @@ function openEditor(it){
   $("site").value = it.site;
   $("title").value = it.title || ""; $("price").value = it.price || "";
   $("cond").value = it.cond; $("cat").value = it.cat || ""; $("desc").value = it.desc || "";
-  $("why").textContent = it.status === "free" ? "Free pile: post it on Facebook or Craigslist as free, or donate it." : (it.why ? `Best on ${SITES[it.site].name}: ${it.why}` : "");
+  $("why").textContent = it.status === "free" ? "Free pile: post it on Facebook or Craigslist as free, or donate it." : "";
   // one quiet line: standout pieces in a lot, or what to do with something worth under $10
   const so = it.standouts || [], cheap = ["inv", "draft"].includes(it.status) && (it.low_value || Number(it.price) > 0 && Number(it.price) < 10);
   if (it.manual && !it.aiDone) $("why").insertAdjacentHTML("beforeend", `No AI used on this one. <button class="small" id="lvAI">Let AI write it</button>`);
@@ -912,8 +912,8 @@ function openEditor(it){
   $("compsFb").textContent = "Local Marketplace prices";
   $("soldPaste").value = it.sold || ""; $("basis").textContent = [it.basis ? "How it was priced: " + it.basis : "", it.liveNote ? `Live check ${ago(it.liveAt)}: ${it.liveNote}` : ""].filter(Boolean).join(" ");
   const au = it.auction, ac = $("auc"); ac.hidden = !au || it.status === "free";
-  if (au) ac.innerHTML = `<b>Auction pick: should beat a fixed price on eBay</b><div>${esc(au.why)}${it.ship === "local" ? " Switch Delivery to Will ship to auction it." : ""}</div>
-    <dl><dt>Format</dt><dd>eBay auction, ${esc(au.days)} days</dd><dt>Start bid</dt><dd>${money(au.start)}</dd><dt>Reserve</dt><dd>${au.reserve ? money(au.reserve) : "None"}</dd><dt>End it</dt><dd>${esc(au.end)}</dd>${au.expect ? `<dt>Likely final</dt><dd>${money(au.expect)}</dd>` : ""}</dl>`;
+  if (au) ac.innerHTML = `<details><summary><b>Auction pick: eBay${au.expect ? `, likely ${money(au.expect)}` : ""}</b></summary><div>${esc(au.why)}${it.ship === "local" ? " Switch Delivery to Will ship to auction it." : ""}</div>
+    <dl><dt>Format</dt><dd>eBay auction, ${esc(au.days)} days</dd><dt>Start bid</dt><dd>${money(au.start)}</dd><dt>Reserve</dt><dd>${au.reserve ? money(au.reserve) : "None"}</dd><dt>End it</dt><dd>${esc(au.end)}</dd>${au.expect ? `<dt>Likely final</dt><dd>${money(au.expect)}</dd>` : ""}</dl></details>`;
   renderOthers(); renderNudge(); renderNotes(); setTimeout(renderDupPh, 0); renderSched(); renderSeason();
   $("clipBtn").hidden = !/music|guitar|bass|amp|pedal|synth|keyboard|drum|audio|speaker|instrument|dj|mixer|mic/i.test((it.cat || "") + " " + (it.title || "")) || ["sold", "gone"].includes(it.status); titleNote(); renderPosts(); renderSave(); renderMulti(); renderReplies(); renderStatus();
 }
@@ -1072,7 +1072,7 @@ function renderLogi(){
   $("payer").value = it.payer === "seller" ? "seller" : "buyer";
   const shipping = it.ship !== "local" && it.status !== "free";
   $("logiShip").hidden = !shipping;
-  $("logiSum").textContent = "Shipping, fees and pickup" + (logiLine(it) ? " · " + logiLine(it) : "");
+  $("logiSum").textContent = "Shipping, fees and pickup";
   const rows = siteOrder(it).map(k => { const n = netFor(it, k); return `<tr><td>${esc(SITES[k].short || SITES[k].name)}</td><td>${money(n.price) || "?"}</td><td>${n.fee ? "−" + money(n.fee) : "$0"}</td><td>${n.sh ? (it.payer === "seller" ? "−" + (money(n.shipCost) || "?") : "buyer") : "pickup"}</td><td><b>${money(n.keep) || "$0"}</b></td></tr>`; }).join("");
   $("netTbl").innerHTML = it.status === "free" ? `<p class="why">Free item: nothing to keep but the space.</p>` : `<table class="ntbl"><tr><th>Site</th><th>Price</th><th>Fees</th><th>Ship</th><th>Keep</th></tr>${rows}</table>`;
   $("logiAI").hidden = !sample;
@@ -1193,9 +1193,10 @@ function renderOthers(){
   if (cur.status === "free" && !o.length) o = [...["buynothing", "habitat", "goodwill"].map(key => ({key, why: OTHER[key].tip, price: 0, gain: ""}))];
   const box = $("others"), giving = o.some(x => OTHER[x.key].give);
   box.hidden = !o.length || ["sold","gone"].includes(cur.status);
-  box.innerHTML = `<h3 style="margin-top:18px">${cur.status === "free" ? "Give it away or donate" : "Also consider"}</h3><p class="why" style="margin-top:2px">${cur.status === "free" ? "Free options that clear it out fast." : "Places you don't use yet where this could do better."}</p>` + o.map(x => { const P = OTHER[x.key], added = extras[x.key] ? true : undefined;
+  const free = cur.status === "free";
+  box.innerHTML = (free ? `<h3 style="margin-top:18px">Give it away or donate</h3>` : `<details class="more" style="margin-top:12px"><summary>Other places to sell (${o.length})</summary>`) + o.map(x => { const P = OTHER[x.key], added = extras[x.key] ? true : undefined;
     return `<div class="oth"><b>${esc(P.n)}</b>${x.gain ? `<span class="gain">${esc(x.gain)}</span>` : ""}${x.price ? ` <span class="why">· about ${money(x.price)}</span>` : ""}<p class="why">${esc(x.why || P.tip || "")}</p>
-      <div class="chips"><a class="btn small" href="${P.u}" target="_blank" rel="noopener">${P.give || x.key === "officebuyers" ? (P.u.includes("/maps/") ? "Find nearby" : "How it works") : "Set up account"}</a>${P.give ? "" : added !== undefined ? `<span class="done">In your setup ✓</span>` : `<button class="small yel" data-addp="${x.key}">Add to my setup</button>`}${P.give ? "" : `<button class="small" data-copyl="1">Copy listing</button>`}</div></div>`; }).join("") + (giving ? `<p class="note">Tax tip: ask for a donation receipt and keep this item's photos. Donations only lower your taxes if you itemize deductions. Value used items at thrift-store prices, and if your donated goods total over $500 in a year, the IRS wants Form 8283.</p>` : "");
+      <div class="chips"><a class="btn small" href="${P.u}" target="_blank" rel="noopener">${P.give || x.key === "officebuyers" ? (P.u.includes("/maps/") ? "Find nearby" : "How it works") : "Set up account"}</a>${P.give ? "" : added !== undefined ? `<span class="done">In your setup ✓</span>` : `<button class="small yel" data-addp="${x.key}">Add to my setup</button>`}${P.give ? "" : `<button class="small" data-copyl="1">Copy listing</button>`}</div></div>`; }).join("") + (giving ? `<p class="note">Tax tip: ask for a donation receipt and keep this item's photos. Donations only lower your taxes if you itemize deductions. Value used items at thrift-store prices, and if your donated goods total over $500 in a year, the IRS wants Form 8283.</p>` : "") + (free ? "" : "</details>");
 }
 $("others").addEventListener("click", async e => {
   const a = e.target.closest("[data-addp]"), c = e.target.closest("[data-copyl]");
@@ -2063,13 +2064,13 @@ function renderFlow(){
   const it = cur, el = $("edFlow"); if (!el || !it) return;
   const st = it.status, steps = ["Photos", "Listing", "Decide", "Post", "Sold"];
   const at = {inv: 2, keep: 2, review: 2, changes: 2, draft: 3, posted: 4, pending: 4, sold: 5, gone: 5, free: 3}[st] ?? 2;
-  const next = {inv: ["Sell it", "sell"], draft: [`Post to ${allTodo(it).length > 1 ? "all " + allTodo(it).length + " sites" : SITES[allTodo(it)[0] || it.site]?.short || "the site"}`, "post"], posted: ["Mark sold", "sold"], pending: ["Mark sold", "sold"], free: ["It's gone", "gone"]}[st];
+  const next = {inv: ["Sell it", "sell"], draft: ["Post it", "post"], posted: ["Mark sold", "sold"], pending: ["Mark sold", "sold"], free: ["It's gone", "gone"]}[st];
   el.innerHTML = `<ol class="flow">${steps.map((x, i) => `<li class="${i < at ? "ok" : i === at ? "now" : ""}">${i < at ? "✓ " : ""}${x}</li>`).join("")}</ol>` + (next ? `<button class="go" id="flowNext">Next: ${esc(next[0])} ›</button>` : st === "sold" ? `<p class="why" style="margin:6px 0 0">Sold${it.soldFor ? " for " + money(it.soldFor) : ""}. Done.</p>` : "");
   el.dataset.next = next ? next[1] : "";
 }
 $("edFlow").addEventListener("click", e => {
   if (e.target.id !== "flowNext" || !cur) return; const n = $("edFlow").dataset.next; flush();
-  if (n === "post") { if (allTodo(cur).length) postAll(); else toast("Already posted on your sites."); return; }
+  if (n === "post") { if (allTodo(cur).length) $("posts").scrollIntoView({behavior: "smooth", block: "center"}); else toast("Already posted on your sites."); return; }
   $("statusBtns").querySelector(`[data-s="${n}"]`)?.click();
 });
 function render(){
@@ -2887,7 +2888,7 @@ function seasonFor(it){
 function renderSeason(){
   const el = $("seasonLine"); if (!el || !cur) return; const s2 = ["sold", "gone", "keep"].includes(cur.status) ? null : seasonFor(cur);
   el.hidden = !s2; if (!s2) return;
-  el.innerHTML = s2.now ? `📈 <b>Good timing:</b> this kind of item sells best around ${esc(s2.label)}. List it now at the Fair or Patient price.` : s2.months <= 3 ? `🗓 <b>Peak season is ${s2.months === 1 ? "next month" : `about ${s2.months} months away`}:</b> ${esc(s2.label)}. If you're not in a hurry, schedule it with Post on… or hold for the Patient price.` : `🗓 This kind of item sells best around ${esc(s2.label)}. If you want it gone now, use the Quick sale price.`;
+  el.innerHTML = s2.now ? `📈 <b>Good timing:</b> sells best around ${esc(s2.label)}.` : s2.months <= 3 ? `🗓 <b>Peak season ${s2.months === 1 ? "next month" : `in about ${s2.months} months`}</b> (${esc(s2.label)}).` : `🗓 Sells best around ${esc(s2.label)}.`;
 }
 /* ---------- one-tap repost: fresh title and description for a stale listing, then repost ---------- */
 async function repost(level = "light"){

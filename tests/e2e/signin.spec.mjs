@@ -83,3 +83,14 @@ test("second user: wizard, AI not connected until their own key, own sites, can'
   await mock("/_ai", {byoOnly: false});
   expect(errsA).toEqual([]); expect(errsB).toEqual([]);
 });
+
+test("iPhone in Safari: sign-in screen says to add to the Home Screen first; Android doesn't", async ({ page }, info) => {
+  const errs = watchErrors(page);
+  await page.goto("/");
+  await expect(page.locator("#gEmail")).toBeVisible();
+  if (info.project.name === "iphone") await expect(page.locator("#gA2hs")).toContainText("Add to Home Screen");
+  else await expect(page.locator("#gA2hs")).toHaveCount(0);
+  await page.click("#gUp");
+  if (info.project.name === "iphone") await expect(page.locator("#gA2hs")).toBeVisible();
+  expect(errs).toEqual([]);
+});

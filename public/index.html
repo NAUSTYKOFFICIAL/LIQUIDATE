@@ -387,7 +387,7 @@ button.small,a.btn.small,label.btn.small,.row>button,.row>.btn,.post .btn,.post 
   <details class="fold" id="fShoot" style="margin-top:8px"><summary><b>More options</b> <span class="why">sweep, box, size</span></summary>
     <label class="chk" style="flex-basis:100%"><input type="checkbox" id="sweepOn"> <b>Room sweep:</b> shoot everything in a row, the AI sorts photos into items</label>
     <label class="chk" style="flex-basis:100%"><input type="checkbox" id="shotBox"> Original box included for this item</label>
-    <div class="roombar" style="flex-basis:100%"><label for="shotRoom">Room</label><input type="text" id="shotRoom" list="roomList" placeholder="e.g. Garage, Office, Kids' room"></div>
+    <div class="roombar" style="flex-basis:100%"><label for="shotRoom">Room</label><input type="text" id="shotRoom" list="roomList" placeholder="e.g. Garage"><label for="shotSpot">Shelf</label><input type="text" id="shotSpot" list="shelfList" placeholder="e.g. Bin 3" style="max-width:34%"></div><datalist id="shelfList"></datalist>
   <div class="refbar"><label for="refObj">For accurate box size, include in one shot per item:</label>
     <select id="refObj"><option value="">Nothing (AI guesses size)</option><option value="card">A credit card</option><option value="paper">A sheet of printer paper</option><option value="bill">A dollar bill</option><option value="can">A soda can</option><option value="phone">My phone</option></select></div>
   </details>
@@ -555,8 +555,9 @@ button.small,a.btn.small,label.btn.small,.row>button,.row>.btn,.post .btn,.post 
     <div class="nudge" id="laterBox" hidden></div>
     <div class="nudge" id="flawBox" hidden></div>
     <div class="chips" style="margin-top:8px"><label class="btn small yel" style="position:relative">Add photos<input id="addPh" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0"></label><label class="btn small" style="position:relative">Take a photo<input id="addCam" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label><button class="small" id="splitBtn">Split into separate items</button><label class="btn small" id="clipBtn" style="position:relative" hidden>🎬 Record a demo clip<input id="clipIn" type="file" accept="video/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label></div>
-    <details class="fold" id="fPhoto" style="margin-top:8px"><summary><b>Photo tools</b> <span class="why">brighten, white background</span></summary>
-    <div class="chips" id="phFix" style="margin-top:12px" hidden><button class="small" id="brighten">Brighten and clean up photos</button><button class="small" id="whiteBg">White background on cover photo</button><button class="small" id="unbright" hidden>Undo cleanup</button></div>
+    <details class="fold" id="fPhoto" style="margin-top:8px"><summary><b>Photo tools</b> <span class="why">clean up, white background</span></summary>
+    <div class="chips" id="phFix" style="margin-top:12px" hidden><button class="small" id="brighten">Clean up photos</button><button class="small" id="whiteBg">White background on cover photo</button><button class="small" id="unbright" hidden>Undo cleanup</button></div>
+    <label class="why" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="autoClean"> Auto-clean new photos (brighten, straighten, crop)</label>
     </details>
     <button class="yel" id="savePh" style="width:100%;margin-top:14px" hidden></button>
     <h2>Post it</h2>
@@ -569,12 +570,13 @@ button.small,a.btn.small,label.btn.small,.row>button,.row>.btn,.post .btn,.post 
     <div class="posts" id="posts"></div>
     <div id="others" hidden></div>
 
-    <details class="more" id="dIns"><summary>Insurance details</summary>
-      <div class="row"><div><label class="f" for="insRoom">Room or location</label><input type="text" id="insRoom" list="roomList" placeholder="e.g. Garage"></div>
-        <div><label class="f" for="insRepl">Replacement value</label><input type="number" id="insRepl" inputmode="decimal" placeholder="New, today"></div></div>
+    <details class="more" id="dIns"><summary>Where it is, cost and insurance</summary>
+      <div class="row"><div><label class="f" for="insRoom">Room</label><input type="text" id="insRoom" list="roomList" placeholder="e.g. Garage"></div>
+        <div><label class="f" for="insSpot">Shelf or bin</label><input type="text" id="insSpot" list="shelfList" placeholder="e.g. Shelf 2, Bin 3"></div></div>
+      <label class="f" for="insRepl">Replacement value</label><input type="number" id="insRepl" inputmode="decimal" placeholder="New, today">
       <div class="row"><div><label class="f" for="insBrand">Brand</label><input type="text" id="insBrand"></div><div><label class="f" for="insModel">Model</label><input type="text" id="insModel"></div></div>
       <label class="f" for="insSerial">Serial number</label><input type="text" id="insSerial" autocapitalize="characters" placeholder="From the label photo, or type it">
-      <div class="row"><div><label class="f" for="insBought">Bought on</label><input type="date" id="insBought"></div><div><label class="f" for="insPaid">Price paid</label><input type="number" id="insPaid" inputmode="decimal"></div></div>
+      <div class="row"><div><label class="f" for="insBought">Bought on</label><input type="date" id="insBought"></div><div><label class="f" for="insPaid">What you paid</label><input type="number" id="insPaid" inputmode="decimal"></div></div>
       <label class="f" for="insNote">Receipt or warranty notes</label><input type="text" id="insNote" placeholder="e.g. Receipt in Gmail, Best Buy, 2-year warranty">
       <p class="why" style="margin-top:6px">Tip: shoot the receipt as one of the item's photos. It's saved with the item and shows up in the insurance report.</p>
     </details>

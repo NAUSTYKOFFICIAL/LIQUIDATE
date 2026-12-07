@@ -103,7 +103,7 @@ const withUrl = p => ({...p, u: URL.createObjectURL(p.blob)});
     if (p.itemId) (photoMem[p.itemId] ||= []).push(withUrl(p));
     else tray.push(withUrl(p));
   }
-  renderShot();
+  renderShot(); setTimeout(() => { try { writeLater(); } catch {} }, 4000);
   if (cur) renderSave();
 })();
 
@@ -253,9 +253,9 @@ const toCsv = rows => rows.map(r => r.map(csvCell).join(",")).join("\r\n");
 const day = t => t ? new Date(t).toISOString().slice(0, 10) : "";
 const STATUS = {draft: "To post", review: "Needs OK", changes: "Sent back", posted: "Listed", pending: "Buyer coming", sold: "Sold", free: "Free pile", gone: "Given away", bundled: "In a bundle"};
 function inventoryCsv(){
-  const head = ["Title", "Status", "Owner", "Asking price", "Sold for", "Sold date", "Low", "High", "Best site", "Posted on", "Condition", "Category", "Delivery", "Weight (lb)", "Box", "Photos backed up", "Original box", "Room", "Brand", "Model", "Serial", "Bought on", "Price paid", "Replacement value", "Receipt notes", "Added", "Updated", "Description"];
+  const head = ["Title", "Status", "Owner", "Asking price", "Sold for", "Sold date", "Low", "High", "Best site", "Posted on", "Condition", "Category", "Delivery", "Weight (lb)", "Box", "Photos backed up", "Original box", "Room", "Shelf or bin", "Brand", "Model", "Serial", "Bought on", "Price paid", "Replacement value", "Receipt notes", "Added", "Updated", "Description"];
   const rows = items.map(x => [x.title, STATUS[x.status] || x.status, ownerOf(x), x.price || "", x.soldFor || "", day(x.soldAt), x.low || "", x.high || "", SITES[x.site]?.name || x.site || "",
-    Object.keys(x.posted || {}).map(k => SITES[k]?.name || k).join(", "), x.cond || "", x.cat || "", x.ship === "local" ? "Pickup only" : "Will ship", x.logi?.lb || "", x.logi?.box || "", (x.pics || []).length, x.box ? "Yes" : "", x.ins?.room || "", x.ins?.brand || "", x.ins?.model || "", x.ins?.serial || "", x.ins?.bought || "", x.ins?.paid || "", x.ins?.repl || "", x.ins?.note || "", day(x.created), day(x.updated), (x.desc || "").slice(0, 2000)]);
+    Object.keys(x.posted || {}).map(k => SITES[k]?.name || k).join(", "), x.cond || "", x.cat || "", x.ship === "local" ? "Pickup only" : "Will ship", x.logi?.lb || "", x.logi?.box || "", (x.pics || []).length, x.box ? "Yes" : "", x.ins?.room || "", x.ins?.spot || "", x.ins?.brand || "", x.ins?.model || "", x.ins?.serial || "", x.ins?.bought || "", x.ins?.paid || "", x.ins?.repl || "", x.ins?.note || "", day(x.created), day(x.updated), (x.desc || "").slice(0, 2000)]);
   return toCsv([head, ...rows]);
 }
 $("sheetGo").onclick = async () => {
@@ -310,8 +310,8 @@ async function addFiles(e){
     if (files.length > 1) busy(`Saving photos… ${i + 1} of ${files.length}`, {pct: (i + 1) / files.length * 100});
     try {
       const {im, u} = await loadImg(f); URL.revokeObjectURL(u);
-      const p = {id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2,6), n, t: Date.now(), blob: await shrink(im, 1600, "blob", .86), small: await shrink(im, 640, "blob", .7), thumb: shrink(im, 220, "url", .6)};
-      await putPhoto(p); tray.push(withUrl(p)); if (!(meta[n] ||= {}).room && curRoom) meta[n].room = curRoom; if (!meta[n].cat) meta[n].cat = curCat; if (fromCam && sweep()) meta[n].lib = true;
+      const p = {id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2,6), n, t: Date.now(), room: curRoom || undefined, spot: curSpot || undefined, blob: await shrink(im, 1600, "blob", .86), small: await shrink(im, 640, "blob", .7), thumb: shrink(im, 220, "url", .6)};
+      await putPhoto(p); tray.push(withUrl(p)); if (!(meta[n] ||= {}).room && curRoom) meta[n].room = curRoom; if (!meta[n].spot && curSpot) meta[n].spot = curSpot; if (!meta[n].cat) meta[n].cat = curCat; if (fromCam && sweep()) meta[n].lib = true;
       if (fromCam) { const qa = photoQuality(im); if (qa) badShot = qa; }
       scanCodes(f).then(found => { if (!found.length) return; const m = (meta[n] ||= {}); m.codes = [...(m.codes || [])]; for (const c of found) if (!m.codes.some(x => x.value === c.value)) m.codes.push(c); saveMeta(); if (n === curN) { renderShot(); toast(`Read ${found.map(c => c.kind).join(" and ")}: ${found[0].value.slice(0, 30)}. It'll be used to find the exact product.`); } }).catch(() => {});
     } catch { bad++; }
@@ -414,6 +414,9 @@ function renderShot(){
 $("cam").addEventListener("change", addFiles);
 let curRoom = localStorage.getItem("liq-room") || "";
 $("shotRoom").value = curRoom;
+let curSpot = localStorage.getItem("liq-spot") || "";
+$("shotSpot").value = curSpot;
+$("shotSpot").addEventListener("change", () => { curSpot = $("shotSpot").value.trim(); try { localStorage.setItem("liq-spot", curSpot); } catch {} (meta[curN] ||= {}).spot = curSpot; saveMeta(); toast(curSpot ? `Shelf or bin set: ${curSpot}. New items get tagged with it, so you can find them when they sell.` : "Shelf or bin cleared."); });
 $("shotRoom").addEventListener("change", () => { curRoom = $("shotRoom").value.trim(); try { localStorage.setItem("liq-room", curRoom); } catch {} for (const n of itemNums()) if (n === curN) (meta[n] ||= {}).room = curRoom; saveMeta(); toast(curRoom ? `Room set: ${curRoom}. New items go here until you change it.` : "Room cleared."); });
 let dict = null, micOn = false;
 function syncShotNote(){ $("shotBox").checked = !!meta[curN]?.box; const el = $("shotNote"); if (document.activeElement !== el) el.value = meta[curN]?.note || ""; $("shotNote").placeholder = `Note for item ${(itemNums().indexOf(curN) + 1) || itemNums().length + 1}. ${dict ? "Tap the mic to talk." : "Tap the keyboard mic to talk."}`; }
@@ -461,7 +464,7 @@ async function aiSortPhotos(list){
 }
 async function reassign(found, keepNums){
   let n = keepNums ? 0 : Math.max(0, ...tray.map(p => p.n));
-  for (const g of found) { n++; meta[n] = {...(meta[n] || {}), label: g.label || meta[n]?.label || "", count: g.count > 1 ? g.count : undefined, boxes: undefined}; for (const p of g.ph) { p.n = n; await putPhoto(p); } }
+  for (const g of found) { n++; meta[n] = {...(meta[n] || {}), label: g.label || meta[n]?.label || "", count: g.count > 1 ? g.count : undefined, boxes: undefined}; meta[n].room ||= g.ph.find(p => p.room)?.room; meta[n].spot ||= g.ph.find(p => p.spot)?.spot; for (const p of g.ph) { p.n = n; await putPhoto(p); } }
   curN = n + 1; await saveMeta();
 }
 $("reviewBtn").onclick = async () => {
@@ -687,6 +690,13 @@ async function draft(imgs, notes, edited){
 let stopWrite = false;
 const newId = () => "i" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 $("write").onclick = async () => { try { await writeAll(); } catch (e) { reportErr(e); clearInterval(window._wt); busy(); $("write").disabled = false; const w = $("writeErr"); if (w) { w.hidden = false; w.innerHTML = `Something broke while writing. Your photos are kept.<small>Details: ${esc(String(e?.message || e?.code || e).slice(0, 200))}</small>`; } } };
+// Shot with no signal: once it's back, write whatever is waiting, without being asked.
+function writeLater(){
+  if (localStorage.getItem("liq-writeLater") !== "1" || !navigator.onLine || !sample || $("write").disabled || !$("busy").hidden) return;
+  if (!tray.length) { localStorage.removeItem("liq-writeLater"); return; }
+  toast("Back online. Writing the listings you shot offline…"); $("write").click();
+}
+window.addEventListener("online", () => setTimeout(writeLater, 1500));
 async function writeAll(){
   if (!sample) { aiOff(); return; }
   renderGroups();
@@ -694,6 +704,8 @@ async function writeAll(){
   renderGroups();
   const all = $("hint").value.trim(), todo = groups.filter(g => g.ph.length);
   if (!todo.length) { toast("Shoot some items first."); return; }
+  if (!navigator.onLine) { localStorage.setItem("liq-writeLater", "1"); toast(`You're offline. Your ${todo.length === 1 ? "item is" : todo.length + " items are"} saved on this phone and get written automatically when the signal is back. Keep shooting.`); return; }
+  localStorage.removeItem("liq-writeLater");
   let done = 0, last = null, lastErr = null; stopWrite = false;
   if ($("writeErr")) $("writeErr").hidden = true;
   $("write").disabled = true;
@@ -704,18 +716,18 @@ async function writeAll(){
     try {
       const notes = [(g.codes || []).length ? `CODES READ FROM THE PHOTOS by the phone (exact, trust these over guesses): ${g.codes.map(c => `${c.kind} ${c.value}`).join("; ")}. Use a UPC or model number to identify the exact product, edition and specs, and price it from sold listings of that exact product. If a QR code is a product or manufacturer link, use what it tells you.` : "", g.cat && g.cat !== "general" ? `Category: ${SHOTCATS[g.cat]?.n}.${SHOTCATS[g.cat]?.ask ? ` For this kind of item, buyers want: ${SHOTCATS[g.cat].ask}. Mention what you can see, and put what you can't confirm in "questions".` : ""}` : "", g.label ? `Rough guess at what it is (may be wrong): ${g.label}` : "", g.note ? `ITEM NOTES (facts, override photos): ${g.note}` : "", g.box ? BOXTXT : "", condTxt(g.cond), SHIPTXT[g.ship] || "", all ? `Seller's notes for every item: ${all}` : ""].filter(Boolean).join("\n");
       if ((g.count || 1) > 1 || (g.boxes || []).length > 1) { const k = await writeMulti(g, i, todo.length); done += k; if (k) last = null; continue; }
-      const f = await draft(imgLimit ? aiPick(g.ph).map(p => p.blob) : [], notes);
+      const f = await draft(imgLimit ? aiPick(g.ph).map(p => p.blob) : [], notes + await upcNotes(g.codes));
       const it = {id: newId(), who: newWho(), status: "inv", posted: {}, created: Date.now(), thumb: g.ph[0]?.thumb || "", hint: all, notes: (g.note || "").split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), ...f};
       it.ship = g.ship || (f.shippable ? "ship" : "local"); fixSite(it);
       if (g.cond) it.cond = g.cond;
       it.codes = [...(g.codes || []), ...(it.codes || [])].filter((c, i, a) => c.value && a.findIndex(x => x.value === c.value) === i).slice(0, 12);
-      it.ins = {...(it.ins || {}), room: g.room || ""}; it.shotCat = g.cat || "general";
+      it.ins = {...(it.ins || {}), room: g.room || "", spot: g.spot || ""}; it.shotCat = g.cat || "general";
       if (g.box) { it.box = true; it.notes = [...it.notes.filter(n => !/original box/i.test(n)), "Original box included"]; }
       photoMem[it.id] = g.ph;
       for (const p of g.ph) { p.itemId = it.id; await putPhoto(p); }
       tray = tray.filter(p => !g.ph.includes(p)); delete meta[g.n];
-      await save(it); last = it; done++;
-    } catch (e) { lastErr = e instanceof Error ? {code: "app_error", message: e.message} : e; console.warn("write failed", e); if (STOP.includes(e?.code)) { toast(errMsg(e)); break; } }
+      await save(it); last = it; done++; autoClean(it.id);
+    } catch (e) { lastErr = e instanceof Error ? {code: "app_error", message: e.message} : e; console.warn("write failed", e); if (e?.code === "offline") localStorage.setItem("liq-writeLater", "1"); if (STOP.includes(e?.code)) { toast(e?.code === "offline" ? "Lost the signal. The rest are saved and get written automatically when you're back online." : errMsg(e)); break; } }
   }
   clearInterval(window._wt);
   await saveMeta();
@@ -735,7 +747,7 @@ async function writeMulti(g, i, total){
   clearInterval(window._wt);
   const n = g.boxes?.length > 1 ? g.boxes.length : g.count;
   busy(g.boxes?.length > 1 ? `Cropping your ${n} boxes…` : `AI is finding the ${n} items in the photo…`, {pct: (i + .1) / total * 100, steps: ["Looking at the photo…", "Picking out each item…", "Drawing a box around each one…", "Almost done…"], restart: true});
-  const it = {id: newId(), who: newWho(), status: "inv", posted: {}, created: Date.now(), thumb: g.ph[0]?.thumb || "", title: cleanLabel(g.label) || `Lot of ${n} items`, desc: "", price: 0, cond: g.cond || "Good", cat: "", site: "facebook", also: [], notes: (g.note || "").split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), ship: g.ship || "ship", multi: [], ins: {room: g.room || ""}, shotCat: g.cat || "general"};
+  const it = {id: newId(), who: newWho(), status: "inv", posted: {}, created: Date.now(), thumb: g.ph[0]?.thumb || "", title: cleanLabel(g.label) || `Lot of ${n} items`, desc: "", price: 0, cond: g.cond || "Good", cat: "", site: "facebook", also: [], notes: (g.note || "").split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), ship: g.ship || "ship", multi: [], ins: {room: g.room || "", spot: g.spot || ""}, shotCat: g.cat || "general"};
   if (g.box) it.box = true;
   photoMem[it.id] = g.ph;
   for (const p of g.ph) { p.itemId = it.id; await putPhoto(p); }
@@ -760,7 +772,7 @@ function openEditor(it){
   renderRev(); renderLogi(); renderPick(); renderPhFix(); $("floor").value = it.floor || ""; $("floor").placeholder = String(floorOf(it)); $("buyerMsg").value = ""; $("chkOut").innerHTML = ""; $("scanNote").textContent = "Shoot the model sticker, barcode or serial plate up close. I'll read the exact model and add it to the notes.";
   $("ownWrap").hidden = PEOPLE.length < 2 || !!it._fam || ROLE === "member"; $("own").innerHTML = PEOPLE.map(n => `<option>${esc(n)}</option>`).join(""); $("own").value = ownerOf(it);
   $("ship").value = it.ship === "local" ? "local" : "ship"; syncSiteOpts(); $("boxInc").checked = !!it.box;
-  const I = it.ins || {}; $("insRoom").value = I.room || ""; $("insRepl").value = I.repl || ""; $("insBrand").value = I.brand || ""; $("insModel").value = I.model || ""; $("insSerial").value = I.serial || ""; $("insBought").value = I.bought || ""; $("insPaid").value = I.paid || ""; $("insNote").value = I.note || "";
+  const I = it.ins || {}; $("insRoom").value = I.room || ""; $("insSpot").value = I.spot || ""; $("insRepl").value = I.repl || ""; $("insBrand").value = I.brand || ""; $("insModel").value = I.model || ""; $("insSerial").value = I.serial || ""; $("insBought").value = I.bought || ""; $("insPaid").value = I.paid || ""; $("insNote").value = I.note || "";
   $("site").value = it.site;
   $("title").value = it.title || ""; $("price").value = it.price || "";
   $("cond").value = it.cond; $("cat").value = it.cat || ""; $("desc").value = it.desc || "";
@@ -801,12 +813,12 @@ $("priceChips").onclick = e => { const b = e.target.closest("button"); if (b) { 
 let t; const flushSoon = () => { clearTimeout(t); t = setTimeout(flush, 700); };
 function flush(){
   clearTimeout(t); if (!cur) return;
-  const next = {...cur, title:$("title").value, price:Number($("price").value)||0, cond:$("cond").value, cat:$("cat").value, desc:$("desc").value, sold:$("soldPaste").value, ins:{...(cur.ins || {}), room:$("insRoom").value.trim(), repl:Number($("insRepl").value)||0, brand:$("insBrand").value.trim(), model:$("insModel").value.trim(), serial:$("insSerial").value.trim(), bought:$("insBought").value, paid:Number($("insPaid").value)||0, note:$("insNote").value.trim()}, notes:[...$("noteRows").querySelectorAll("input")].map(i => i.value.trim()).filter(Boolean)};
+  const next = {...cur, title:$("title").value, price:Number($("price").value)||0, cond:$("cond").value, cat:$("cat").value, desc:$("desc").value, sold:$("soldPaste").value, ins:{...(cur.ins || {}), room:$("insRoom").value.trim(), spot:$("insSpot").value.trim(), repl:Number($("insRepl").value)||0, brand:$("insBrand").value.trim(), model:$("insModel").value.trim(), serial:$("insSerial").value.trim(), bought:$("insBought").value, paid:Number($("insPaid").value)||0, note:$("insNote").value.trim()}, notes:[...$("noteRows").querySelectorAll("input")].map(i => i.value.trim()).filter(Boolean)};
   if (JSON.stringify(next) !== JSON.stringify(cur)) { cur = next; save(cur); }
 }
 ["title","price","cat","desc"].forEach(id => $(id).addEventListener("input", () => { flushSoon(); if (id === "title") titleNote(); }));
 $("cond").addEventListener("change", flush);
-["insRoom","insRepl","insBrand","insModel","insSerial","insBought","insPaid","insNote"].forEach(id => $(id).addEventListener("input", flushSoon));
+["insRoom","insSpot","insRepl","insBrand","insModel","insSerial","insBought","insPaid","insNote"].forEach(id => $(id).addEventListener("input", flushSoon));
 $("soldPaste").addEventListener("input", flushSoon);
 
 /* notes */
@@ -1155,7 +1167,7 @@ async function splitItem(it, list, mode, bundle = []){
         catch (e) { if (t < 2 && ["rate_limited", "timeout", "upstream_error", "invalid_json"].includes(e?.code)) { busy(`The AI is busy. Trying ${name} again in a moment…`, {pct: (i + .5) / jobs.length * 100}); await new Promise(r => setTimeout(r, e?.code === "rate_limited" ? 20000 : 3000)); } else throw e; }
       }
       const n = {id: newId(), who: it.who || newWho(), status: "inv", posted: {}, created: Date.now(), thumb: crop ? crop.thumb : it.thumb, notes: job.bundle ? ["Bundle: " + job.bundle.map(b => b.label).join(", ")] : [], ...f, multi: [], splitFrom: it.id};
-      n.ship = f.shippable ? "ship" : "local"; fixSite(n); n.ins = {...(n.ins || {}), room: it.ins?.room || ""};
+      n.ship = f.shippable ? "ship" : "local"; fixSite(n); n.ins = {...(n.ins || {}), room: it.ins?.room || "", spot: it.ins?.spot || ""};
       photoMem[n.id] = [];
       for (const p of crop ? [crop, ...src] : src) { const c = {...p, id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), itemId: n.id, aid: null}; await putPhoto(c); photoMem[n.id].push(withUrl(c)); }
       await save(n); made.push(n); job.done = true;
@@ -1272,11 +1284,11 @@ function renderNudge(){
   n.hidden = !d && !posted;
   if (!d && posted) n.innerHTML = cur.dropNote ? `<b>${esc(cur.dropNote)}.</b> Change the price on each site where it's listed.` : "";
   if (posted && cur.cond === "For parts / not working" && Date.now() - (cur.listedAt || Date.now()) > 21 * DAY) { n.hidden = false; n.insertAdjacentHTML("beforeend", `<p class="why" style="margin:6px 0 0"><b>Three weeks with no takers.</b> Parts items often go faster free to a tinkerer, or recycle it for free. <button class="small" id="partsFree">Offer it free</button> <a class="btn small" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent("electronics recycling " + (A.city || "near me"))}">Recycling near me ›</a></p>`); }
-  if (posted && Date.now() - (cur.listedAt || Date.now()) > 14 * DAY) { n.hidden = false; n.insertAdjacentHTML("beforeend", `<p class="why" style="margin:6px 0 0">Listed ${Math.floor((Date.now() - cur.listedAt) / DAY)} days. A fresh listing ranks like new. <button class="small yel" id="repostBtn">Repost with a fresh title</button></p>`); }
+  if (posted && Date.now() - (cur.listedAt || cur.created || Date.now()) > RELIST_DAYS * DAY) { n.hidden = false; n.insertAdjacentHTML("beforeend", `<p class="why" style="margin:6px 0 0">Listed ${Math.floor((Date.now() - (cur.listedAt || cur.created)) / DAY)} days. A fresh listing shows up near the top again.</p><div class="chips" style="flex-wrap:nowrap;overflow-x:auto"><button class="small" id="relistPlain" title="No AI">Relist as is</button><button class="small yel" id="repostBtn" title="Light AI: new title and wording">Relist, new title</button><button class="small" id="relistFull" title="Heavy AI: rewrite from the photos">Rewrite from photos</button></div>`); }
   if (posted && Date.now() - (cur.wantedAt || cur.listedAt || Date.now()) > 7 * DAY) { n.hidden = false; n.insertAdjacentHTML("beforeend", `<p class="why" style="margin:6px 0 0">Still here after a week? <button class="small" id="wantAgain">Check for wanted posts</button></p>`); }
   if (posted) n.insertAdjacentHTML("beforeend", `<label class="why" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="autoDrop" ${cur.autoDrop === false ? "" : "checked"}> Auto-drop 15% each week it doesn't sell, down to ${cur.tiers?.quick?.price ? money(cur.tiers.quick.price) + " (quick sale)" : "the quick-sale price"}</label>`);
 }
-$("nudge").addEventListener("click", async e => { if (e.target.id === "wantAgain") wantedAsk(cur); if (e.target.id === "repostBtn") repost(); if (e.target.id === "partsFree") { cur = {...cur, status: "free", prevShip: cur.ship}; fixSite(cur); await save(cur); openEditor(cur); toast("Moved to the free pile. Post it free for parts. Take down the paid listings."); } });
+$("nudge").addEventListener("click", async e => { if (e.target.id === "wantAgain") wantedAsk(cur); if (e.target.id === "repostBtn") repost("light"); if (e.target.id === "relistPlain") repost("none"); if (e.target.id === "relistFull") repost("heavy"); if (e.target.id === "partsFree") { cur = {...cur, status: "free", prevShip: cur.ship}; fixSite(cur); await save(cur); openEditor(cur); toast("Moved to the free pile. Post it free for parts. Take down the paid listings."); } });
 $("nudge").addEventListener("change", async e => { if (e.target.id !== "autoDrop") return; cur = {...cur, autoDrop: e.target.checked}; await save(cur); toast(e.target.checked ? "Auto price drop is on for this item." : "Auto price drop is off for this item."); });
 $("nudge").addEventListener("click", async e => {
   if (e.target.id === "doDrop") {
@@ -1410,8 +1422,8 @@ $("statusBtns").addEventListener("click", async e => {
   const s = b.dataset.s;
   if (s === "sell" || s === "keep" || s === "inv") { await decide([cur.id], s); cur = items.find(x => x.id === cur.id) || cur; setTab(cur.status); openEditor(cur); return; }
   if (s === "sold") { const P = Object.keys(cur.posted || {}); let on = P.length === 1 ? P[0] : "";
-    ask(`<h2 style="margin-top:0">Sold for how much?</h2><input type="number" id="soldAmt" inputmode="decimal" value="${esc(cur.price||"")}">${P.length > 1 ? `<p class="why" style="margin:8px 0 0">Where did it sell?</p><div class="hrow" id="soldOn">${[...P, "other"].map(k => `<button class="small" data-on="${k}">${esc(k === "other" ? "Somewhere else" : SITES[k]?.short || SITES[k]?.name || k)}</button>`).join("")}</div>` : ""}<p class="note">${P.length ? "Next I'll list the other sites to take it down from." : ""}</p><div class="chips"><button id="mNo">Cancel</button><button class="yel" id="mYes">Mark sold</button></div>`,
-      async () => { const td = Object.fromEntries(P.map(k => [k, k === on && !!SITES[k] && !SITES[k].local])); cur = {...cur, status: "sold", soldFor: Number($("soldAmt").value) || cur.price, soldAt: Date.now(), soldOn: on && on !== "other" ? on : "", takedown: td}; await save(cur); if (tdLeft(cur).length) takedownAsk(cur); else { toast("Nice. One less thing."); closeEditor(); } });
+    ask(`<h2 style="margin-top:0">Sold for how much?</h2><input type="number" id="soldAmt" inputmode="decimal" value="${esc(cur.price||"")}">${whereIs(cur) ? `<p class="why" style="margin:8px 0 0">📍 Find it: <b>${esc(whereIs(cur))}</b></p>` : ""}${P.length > 1 ? `<p class="why" style="margin:8px 0 0">Where did it sell?</p><div class="hrow" id="soldOn">${[...P, "other"].map(k => `<button class="small" data-on="${k}">${esc(k === "other" ? "Somewhere else" : SITES[k]?.short || SITES[k]?.name || k)}</button>`).join("")}</div>` : ""}<label class="f" for="soldPaid">What you paid (optional, for profit and taxes)</label><input type="number" id="soldPaid" inputmode="decimal" placeholder="Skip if you don't know" value="${esc(cur.ins?.paid || "")}"><p class="note">${P.length ? "Next I'll list the other sites to take it down from." : ""}</p><div class="chips"><button id="mNo">Cancel</button><button class="yel" id="mYes">Mark sold</button></div>`,
+      async () => { const td = Object.fromEntries(P.map(k => [k, k === on && !!SITES[k] && !SITES[k].local])); cur = {...cur, status: "sold", soldFor: Number($("soldAmt").value) || cur.price, soldAt: Date.now(), soldOn: on && on !== "other" ? on : "", takedown: td, ins: {...(cur.ins || {}), paid: Number($("soldPaid").value) || cur.ins?.paid || 0}}; await save(cur); if (tdLeft(cur).length) takedownAsk(cur); else { toast("Nice. One less thing."); closeEditor(); } });
     $("soldOn")?.addEventListener("click", e => { const b = e.target.closest("[data-on]"); if (!b) return; on = b.dataset.on; $("soldOn").querySelectorAll("[data-on]").forEach(x => x.classList.toggle("yel", x === b)); });
     return; }
   if (s === "free") { cur = {...cur, status: "free", prevShip: cur.ship}; fixSite(cur); await save(cur); openEditor(cur); toast("Moved to the free pile. Post it free on Facebook or Craigslist."); return; }
@@ -1419,7 +1431,7 @@ $("statusBtns").addEventListener("click", async e => {
   cur = {...cur, status: s, [s + "At"]: Date.now()}; await save(cur);
   if (s === "gone") { toast("Gone. Nice."); closeEditor(); return; }
   openEditor(cur);
-  if (s === "pending") { const L = Object.keys(cur.posted || {}); toast(L.length > 1 ? `Marked buyer coming. Mark it pending on ${L.map(k => SITES[k]?.short || SITES[k]?.name).join(" and ")} too, and copy the Pending reply for other buyers.` : "Marked buyer coming. Copy the Pending reply for other buyers."); }
+  if (s === "pending") { const L = Object.keys(cur.posted || {}), w = whereIs(cur) ? ` It's in ${whereIs(cur)}.` : ""; toast((L.length > 1 ? `Marked buyer coming. Mark it pending on ${L.map(k => SITES[k]?.short || SITES[k]?.name).join(" and ")} too, and copy the Pending reply for other buyers.` : "Marked buyer coming. Copy the Pending reply for other buyers.") + w); }
 });
 function closeEditor(){ cur = null; $("editor").hidden = true; document.body.style.overflow = ""; render(); }
 function ask(html, yes){
@@ -1430,6 +1442,25 @@ function ask(html, yes){
 }
 
 
+const whereIs = x => [x?.ins?.room, x?.ins?.spot].filter(Boolean).join(" · ");
+/* ---------- product lookup: a UPC or EAN names the exact product (free UPCitemdb lookup, no key, ~100 a day) ---------- */
+const upcOk = v => /^\d{8}$|^\d{12,14}$/.test(String(v || "").replace(/\s/g, ""));
+async function upcLookup(code){
+  code = String(code || "").replace(/\s/g, ""); if (!upcOk(code) || !navigator.onLine) return null;
+  const key = "liq-upc:" + code; try { const c = JSON.parse(localStorage.getItem(key) || "null"); if (c) return c.t ? c : null; } catch {}
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 6000);
+  try {
+    const r = await fetch(`https://api.upcitemdb.com/prod/trial/lookup?upc=${code}`, {signal: ac.signal}); if (!r.ok) return null;
+    const x = (await r.json())?.items?.[0], out = x ? {t: String(x.title || "").slice(0, 140), b: String(x.brand || "").slice(0, 60), m: String(x.model || "").slice(0, 60), lo: Number(x.lowest_recorded_price) || 0, hi: Number(x.highest_recorded_price) || 0} : {t: ""};
+    try { localStorage.setItem(key, JSON.stringify(out)); } catch {}
+    return out.t ? out : null;
+  } catch { return null; } finally { clearTimeout(t); }
+}
+async function upcNotes(codes){
+  const c = (codes || []).find(x => /UPC|EAN|Barcode/i.test(x.kind) && upcOk(x.value)); if (!c) return "";
+  const r = await upcLookup(c.value); if (!r) return "";
+  return `\nPRODUCT DATABASE MATCH for barcode ${c.value} (exact product, trust it for identity, not for condition): ${r.t}${r.b ? `; brand ${r.b}` : ""}${r.m ? `; model ${r.m}` : ""}${r.hi ? `; new retail seen $${r.lo}-$${r.hi}` : ""}.`;
+}
 /* ---------- label scan ---------- */
 async function shrinkFile(f, max = 1400){ const {im, u} = await loadImg(f); const sc = Math.min(1, max / Math.max(im.width, im.height)), cv = document.createElement("canvas"); cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); return {blob: await new Promise(r => cv.toBlob(r, "image/jpeg", 0.88)), cv}; }
 $("scanLbl").addEventListener("change", async e => {
@@ -1438,22 +1469,77 @@ $("scanLbl").addEventListener("change", async e => {
   try {
     const {blob, cv} = await shrinkFile(f, 1600); let code = "";
     if ("BarcodeDetector" in window) { try { const bd = new BarcodeDetector(); const r = await bd.detect(cv); code = r[0]?.rawValue || ""; } catch {} }
-    if (!sample) { if (code) { addNotes([`Barcode: ${code}`]); n.textContent = `Barcode ${code} added to notes.`; } else n.textContent = "AI isn't available here. Type the model into a note instead."; return; }
+    const prod = code ? await upcLookup(code) : null;
+    if (!sample) { if (code) { addNotes([`Barcode: ${code}`, prod ? `Product: ${prod.t}` : ""].filter(Boolean)); idFromProd(prod); n.textContent = prod ? `Found it: ${prod.t}. Added to notes.` : `Barcode ${code} added to notes.`; } else n.textContent = "AI isn't available here. Type the model into a note instead."; return; }
     const r = await sample.json(`Read this product label, barcode sticker or serial plate photo for a used item ("${cur.title || "unknown item"}").${code ? ` A barcode scanner read: ${code}.` : ""} Copy exactly what's printed; don't guess characters you can't read.
 Reply with only JSON: {"brand":"","model":"exact model number","serial":"","upc":"barcode digits if visible","specs":"key specs printed, e.g. voltage, wattage, capacity, year","title":"better listing title using brand + model if this changes it, else \"\""}`, {images: [blob], cache: false});
-    const add = [r.brand && r.model ? `Model: ${String(r.brand).trim()} ${String(r.model).trim()}` : r.model ? `Model: ${String(r.model).trim()}` : "", r.specs ? `Label specs: ${String(r.specs).trim()}` : "", (r.upc || code) ? `UPC: ${String(r.upc || code).trim()}` : "", r.serial ? `Serial: ${String(r.serial).trim()}` : ""].filter(Boolean).map(x => x.slice(0, 120));
+    const p2 = prod || (!code && r.upc ? await upcLookup(r.upc) : null);
+    const add = [p2 ? `Product: ${p2.t}` : "", r.brand && r.model ? `Model: ${String(r.brand).trim()} ${String(r.model).trim()}` : r.model ? `Model: ${String(r.model).trim()}` : "", r.specs ? `Label specs: ${String(r.specs).trim()}` : "", (r.upc || code) ? `UPC: ${String(r.upc || code).trim()}` : "", r.serial ? `Serial: ${String(r.serial).trim()}` : ""].filter(Boolean).map(x => x.slice(0, 120));
     if (!add.length) { n.textContent = "Couldn't read it. Try closer, with more light and no glare."; return; }
-    addNotes(add);
+    addNotes(add); idFromProd(p2, r);
     if (r.title && String(r.title).trim() && !cur.titleLocked) { cur = {...cur, title: String(r.title).trim().slice(0, 120)}; $("title").value = cur.title; save(cur); }
     n.textContent = `Added: ${add.join(" · ")}. Tap Update price and description to use it.`;
   } catch { n.textContent = "Couldn't read that photo. Try again closer, with more light."; }
 });
+// Exact brand, model and serial from a scan go straight into the item's details (never over what the seller typed).
+function idFromProd(p, r = {}){
+  if (!cur) return; const I = {...(cur.ins || {})}, set = (k, v) => { v = String(v || "").trim(); if (v && !I[k]) I[k] = v.slice(0, 80); };
+  set("brand", r.brand || p?.b); set("model", r.model || p?.m); set("serial", r.serial);
+  if (p?.hi && !I.repl) I.repl = Math.round(p.hi);
+  cur = {...cur, ins: I}; save(cur);
+  $("insBrand").value = I.brand || ""; $("insModel").value = I.model || ""; $("insSerial").value = I.serial || ""; $("insRepl").value = I.repl || "";
+}
 function addNotes(add){ const have = cur.notes || []; cur = {...cur, notes: [...have, ...add.filter(a => !have.includes(a))]}; save(cur); renderNotes(); }
 
-/* ---------- photo cleanup ---------- */
-async function enhanceBlob(blob, max){
-  const {im, u} = await loadImg(blob); const sc = Math.min(1, max / Math.max(im.width, im.height)), cv = document.createElement("canvas"), W = cv.width = Math.round(im.width * sc), H = cv.height = Math.round(im.height * sc), g = cv.getContext("2d");
-  g.drawImage(im, 0, 0, W, H); URL.revokeObjectURL(u);
+/* ---------- photo cleanup: straighten, crop to the item, then brighten ---------- */
+// Geometry is worked out once on a small copy: the tilt (from the strongest near-level edges, like a table or a box side)
+// and a crop around the item (only when the backdrop is plain, so a busy room never gets cut wrong).
+function cleanPlan(im){
+  const S = 360, sc = Math.min(1, S / Math.max(im.width, im.height)), W = Math.max(8, Math.round(im.width * sc)), H = Math.max(8, Math.round(im.height * sc));
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d", {willReadFrequently: true}); g.drawImage(im, 0, 0, W, H);
+  const a = g.getImageData(0, 0, W, H).data, L = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) L[i] = a[i * 4] * .3 + a[i * 4 + 1] * .59 + a[i * 4 + 2] * .11;
+  // tilt: magnitude-weighted histogram of edge directions within 10 degrees of level or plumb
+  const bins = new Float32Array(41); let tot = 0;
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const i = y * W + x, gx = L[i + 1 - W] + 2 * L[i + 1] + L[i + 1 + W] - L[i - 1 - W] - 2 * L[i - 1] - L[i - 1 + W], gy = L[i + W - 1] + 2 * L[i + W] + L[i + W + 1] - L[i - W - 1] - 2 * L[i - W] - L[i - W + 1];
+    const m = Math.hypot(gx, gy); if (m < 120) continue;
+    let d = Math.atan2(gy, gx) * 180 / Math.PI + 90; d = ((d % 90) + 90) % 90; if (d > 45) d -= 90;
+    if (Math.abs(d) <= 10) { bins[Math.round((d + 10) * 2)] += m; tot += m; }
+  }
+  let pk = 20; for (let k = 0; k < 41; k++) if (bins[k] > bins[pk]) pk = k;
+  const sm = k => (bins[k - 1] || 0) + bins[k] + (bins[k + 1] || 0), mean = tot / 41;
+  let angle = (pk - 20) / 2; if (!(tot > 0 && sm(pk) > mean * 6 && Math.abs(angle) >= 1 && Math.abs(angle) <= 8)) angle = 0;
+  // crop: backdrop color from the border; skip when the border isn't plain
+  const border = []; for (let x = 0; x < W; x += 2) border.push(x, (H - 1) * W + x); for (let y = 0; y < H; y += 2) border.push(y * W, y * W + W - 1);
+  const med = c => { const v = border.map(i => a[i * 4 + c]).sort((p, q) => p - q); return v[v.length >> 1]; }, bg = [med(0), med(1), med(2)];
+  const off = i => Math.abs(a[i * 4] - bg[0]) + Math.abs(a[i * 4 + 1] - bg[1]) + Math.abs(a[i * 4 + 2] - bg[2]);
+  const plain = border.filter(i => off(i) < 60).length / border.length;
+  let crop = null;
+  if (plain > .8) {
+    const rows = new Uint16Array(H), cols = new Uint16Array(W);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (off(y * W + x) > 70) { rows[y]++; cols[x]++; }
+    const rT = Math.max(2, W * .02), cT = Math.max(2, H * .02);
+    let y0 = 0, y1 = H - 1, x0 = 0, x1 = W - 1; while (y0 < H && rows[y0] < rT) y0++; while (y1 > y0 && rows[y1] < rT) y1--; while (x0 < W && cols[x0] < cT) x0++; while (x1 > x0 && cols[x1] < cT) x1--;
+    const mx = (x1 - x0) * .1 + W * .03, my = (y1 - y0) * .1 + H * .03;
+    x0 = Math.max(0, x0 - mx); x1 = Math.min(W, x1 + mx); y0 = Math.max(0, y0 - my); y1 = Math.min(H, y1 + my);
+    const area = (x1 - x0) * (y1 - y0) / (W * H);
+    if (x1 > x0 && y1 > y0 && area > .12 && area < .85) crop = {x: x0 / W, y: y0 / H, w: (x1 - x0) / W, h: (y1 - y0) / H};
+  }
+  return {angle, crop};
+}
+// Draw the photo rotated by -angle (zoomed so no corners show), then cut to the crop box.
+function cleanDraw(im, max, plan){
+  const r = -(plan?.angle || 0) * Math.PI / 180, c = Math.abs(Math.cos(r)), s = Math.abs(Math.sin(r)), iw = im.width, ih = im.height;
+  const z = r ? 1 / Math.min(iw / (iw * c + ih * s), ih / (iw * s + ih * c)) : 1;
+  const k = plan?.crop || {x: 0, y: 0, w: 1, h: 1}, sw = iw * k.w, sh = ih * k.h, sc = Math.min(1, max / Math.max(sw, sh));
+  const cv = document.createElement("canvas"); cv.width = Math.max(1, Math.round(sw * sc)); cv.height = Math.max(1, Math.round(sh * sc));
+  const g = cv.getContext("2d", {willReadFrequently: true}); g.imageSmoothingQuality = "high";
+  g.scale(sc, sc); g.translate(-iw * k.x, -ih * k.y); g.translate(iw / 2, ih / 2); g.rotate(r); g.scale(z, z); g.drawImage(im, -iw / 2, -ih / 2);
+  return cv;
+}
+async function enhanceBlob(blob, max, plan){
+  const {im, u} = await loadImg(blob); const cv = cleanDraw(im, max, plan), W = cv.width, H = cv.height, g = cv.getContext("2d", {willReadFrequently: true}); URL.revokeObjectURL(u);
   const d = g.getImageData(0, 0, W, H), a = d.data, hist = new Uint32Array(256), n = W * H;
   for (let i = 0; i < a.length; i += 4) hist[(a[i] * 77 + a[i + 1] * 150 + a[i + 2] * 29) >> 8]++;
   let lo = 0, hi = 255, c = 0; while (lo < 255 && (c += hist[lo]) < n * 0.01) lo++; c = 0; while (hi > 0 && (c += hist[hi]) < n * 0.01) hi--;
@@ -1465,26 +1551,47 @@ async function enhanceBlob(blob, max){
   g.putImageData(d, 0, 0);
   return {blob: await new Promise(r => cv.toBlob(r, "image/jpeg", 0.9)), cv};
 }
-function renderPhFix(){ const ph = photosOf(cur); $("phFix").hidden = !ph.length || ["sold","gone"].includes(cur.status); $("fPhoto").hidden = $("phFix").hidden; $("unbright").hidden = !ph.some(p => p.orig); }
+// Clean one photo in place, keeping the original so Undo cleanup can put it back. Returns what changed.
+async function cleanPhoto(p){
+  const src = p.orig || p.blob; const {im, u} = await loadImg(src); const plan = cleanPlan(im); URL.revokeObjectURL(u);
+  const big = await enhanceBlob(src, 1600, plan), sm = await enhanceBlob(src, 640, plan);
+  const tc = document.createElement("canvas"), ts = Math.min(1, 220 / Math.max(sm.cv.width, sm.cv.height)); tc.width = Math.round(sm.cv.width * ts); tc.height = Math.round(sm.cv.height * ts); tc.getContext("2d").drawImage(sm.cv, 0, 0, tc.width, tc.height);
+  if (!p.orig) { p.orig = p.blob; p.origSmall = p.small; p.origThumb = p.thumb; }
+  p.blob = big.blob; p.small = sm.blob; p.thumb = tc.toDataURL("image/jpeg", 0.7); p.aid = null; p.cleaned = 1;
+  if (p.url) { try { URL.revokeObjectURL(p.url); } catch {} p.url = URL.createObjectURL(p.blob); }
+  await putPhoto(p); return plan;
+}
+async function cleanItemPhotos(ph, onStep){
+  let tilt = 0, cropped = 0;
+  for (const [i, p] of ph.entries()) { onStep?.(i); const pl = await cleanPhoto(p); if (pl.angle) tilt++; if (pl.crop) cropped++; }
+  return {tilt, cropped};
+}
+// New photos get cleaned in the background after an item is saved (Photo tools has the switch). Never blocks anything.
+const autoCleanOn = () => localStorage.getItem("liq-autoclean") !== "0";
+let cleanQ = Promise.resolve();
+function autoClean(itemId){
+  if (!autoCleanOn()) return;
+  cleanQ = cleanQ.then(async () => {
+    await new Promise(r => setTimeout(r, 400));
+    const ph = (photoMem[itemId] || []).filter(p => !p.cleaned && !p.orig); if (!ph.length) return;
+    await cleanItemPhotos(ph);
+    const it = items.find(x => x.id === itemId);
+    if (it && photoMem[itemId]?.[0]?.thumb && it.thumb !== photoMem[itemId][0].thumb) { await save({...it, thumb: photoMem[itemId][0].thumb}); if (cur?.id === itemId) { cur = items.find(x => x.id === itemId) || cur; renderPhFix(); } }
+  }).catch(e => console.warn("auto clean", e));
+}
+function renderPhFix(){ const ph = photosOf(cur); $("phFix").hidden = !ph.length || ["sold","gone"].includes(cur.status); $("fPhoto").hidden = $("phFix").hidden; $("unbright").hidden = !ph.some(p => p.orig); $("autoClean").checked = autoCleanOn(); }
+$("autoClean").onchange = () => { localStorage.setItem("liq-autoclean", $("autoClean").checked ? "1" : "0"); toast($("autoClean").checked ? "New photos get brightened, straightened and cropped automatically. Undo cleanup puts any item back." : "New photos stay as you shot them."); };
 $("brighten").onclick = async () => {
   const ph = photosOf(cur); if (!ph.length) return; const b = $("brighten"); b.disabled = true;
   try {
-    for (const [i, p] of ph.entries()) {
-      b.textContent = `Cleaning ${i + 1} of ${ph.length}…`;
-      const src = p.orig || p.blob; const big = await enhanceBlob(src, 1600), sm = await enhanceBlob(src, 640);
-      const tc = document.createElement("canvas"), ts = Math.min(1, 160 / Math.max(sm.cv.width, sm.cv.height)); tc.width = Math.round(sm.cv.width * ts); tc.height = Math.round(sm.cv.height * ts); tc.getContext("2d").drawImage(sm.cv, 0, 0, tc.width, tc.height);
-      if (!p.orig) { p.orig = p.blob; p.origSmall = p.small; p.origThumb = p.thumb; }
-      p.blob = big.blob; p.small = sm.blob; p.thumb = tc.toDataURL("image/jpeg", 0.7); p.aid = null;
-      if (p.url) { try { URL.revokeObjectURL(p.url); } catch {} p.url = URL.createObjectURL(p.blob); }
-      await putPhoto(p);
-    }
-    cur = {...cur, thumb: ph[0].thumb}; await save(cur); openEditor(cur); toast("Photos brightened. Undo if you liked them better before.");
+    const r = await cleanItemPhotos(ph, i => { b.textContent = `Cleaning ${i + 1} of ${ph.length}…`; });
+    cur = {...cur, thumb: ph[0].thumb}; await save(cur); openEditor(cur); toast(`Photos cleaned up${r.tilt ? `, ${r.tilt} straightened` : ""}${r.cropped ? `, ${r.cropped} cropped to the item` : ""}. Undo if you liked them better before.`);
   } catch { toast("Couldn't clean up these photos."); }
-  b.disabled = false; b.textContent = "Brighten and clean up photos";
+  b.disabled = false; b.textContent = "Clean up photos";
 };
 $("unbright").onclick = async () => {
   const ph = photosOf(cur);
-  for (const p of ph) if (p.orig) { p.blob = p.orig; p.small = p.origSmall || p.small; p.thumb = p.origThumb || p.thumb; delete p.orig; delete p.origSmall; delete p.origThumb; p.aid = null; if (p.url) { try { URL.revokeObjectURL(p.url); } catch {} p.url = URL.createObjectURL(p.blob); } await putPhoto(p); }
+  for (const p of ph) if (p.orig) { p.blob = p.orig; p.small = p.origSmall || p.small; p.thumb = p.origThumb || p.thumb; delete p.orig; delete p.origSmall; delete p.origThumb; p.cleaned = 1; p.aid = null; if (p.url) { try { URL.revokeObjectURL(p.url); } catch {} p.url = URL.createObjectURL(p.blob); } await putPhoto(p); }
   cur = {...cur, thumb: ph[0]?.thumb || cur.thumb}; await save(cur); openEditor(cur); toast("Back to the original photos.");
 };
 // White background for the cover photo: flood-fills the plain backdrop from the edges and turns it white.
@@ -1713,7 +1820,22 @@ async function decide(ids, d){
 }
 $("invBar").onclick = e => { const ids = mine().filter(x => x.status === "inv").map(x => x.id);
   if (e.target.id === "sellAll") ask(`<h2 style="margin-top:0">Sell all ${ids.length}?</h2><p>They move to To post, with prices and listings ready.</p><div class="chips"><button id="mNo">Cancel</button><button class="go" id="mYes" style="width:auto">Sell all</button></div>`, () => decide(ids, "sell"));
-  if (e.target.id === "keepAll") decide(ids, "keep"); };
+  if (e.target.id === "keepAll") decide(ids, "keep");
+  if (e.target.id === "earnGo") $("earnBtn").click();
+  if (e.target.id === "relistGo") { const it = items.find(x => x.id === e.target.dataset.id); if (it) { openEditor(it); setTimeout(() => $("nudge").scrollIntoView({behavior: "smooth", block: "center"}), 150); } } };
+/* ---------- profit at a glance on the Sold tab, and one-tap relist for listings that went stale ---------- */
+function soldBar(){
+  const R = earnRows().filter(r => r.got && mine().some(y => y.id === r.x.id)); if (!R.length) return "";
+  const kept = R.reduce((a, r) => a + r.net, 0), P = R.filter(r => r.profit !== null), pr = P.reduce((a, r) => a + r.profit, 0);
+  return `<div><b class="money">${esc(money(kept) || "$0")}</b> kept from ${R.length} sale${R.length === 1 ? "" : "s"}${P.length ? `, <b>${esc(pr < 0 ? "−" + money(-pr) : money(pr) || "$0")}</b> profit over cost` : ""}.</div><div class="chips"><button class="small" id="earnGo">Earnings and taxes</button></div>`;
+}
+if (window.liqT) Object.assign(window.liqT, {cleanPlan, cleanDraw, upcLookup, repost});
+const RELIST_DAYS = 7;
+const staleOf = () => mine().filter(x => x.status === "posted" && Date.now() - (x.listedAt || x.created || Date.now()) > RELIST_DAYS * DAY).sort((a, b) => (a.listedAt || a.created) - (b.listedAt || b.created));
+function staleBar(){
+  const st = staleOf(); if (!st.length) return "";
+  return `<div><b>${st.length} listing${st.length === 1 ? " is" : "s are"} over a week old.</b> A relist shows up near the top again.</div><div class="chips"><button class="small yel" id="relistGo" data-id="${esc(st[0].id)}">Relist ${esc(st[0].title.slice(0, 26))}</button></div>`;
+}
 $("list").onclick = e => {
   const dec = e.target.closest("[data-dec]"); if (dec) { e.stopPropagation(); decide([dec.dataset.did], dec.dataset.dec); return; }
   const b = e.target.closest("[data-id]"); if (!b) return;
@@ -1742,16 +1864,17 @@ function render(){
   const bpN = ROLE === "owner" && revN ? revN : (counts.inv || counts.draft); const bp = $("bPile"); bp.hidden = !bpN; bp.textContent = bpN;
   const rooms = [...new Set(items.map(x => x.ins?.room).filter(Boolean))].sort();
   $("roomList").innerHTML = rooms.map(r => `<option value="${esc(r)}">`).join("");
+  $("shelfList").innerHTML = [...new Set(items.map(x => x.ins?.spot).filter(Boolean))].sort().slice(0, 60).map(r => `<option value="${esc(r)}">`).join("");
   const rf = $("roomFilter"); if (rooms.length) { const v = rf.value; rf.innerHTML = `<option value="">All rooms</option>` + rooms.map(r => `<option${r === v ? " selected" : ""}>${esc(r)}</option>`).join(""); } rf.hidden = !rooms.length;
   const inRoom = x => !rf.value || x.ins?.room === rf.value;
   const rows = (filter === "sold" ? by("sold", "gone") : filter === "review" ? (ROLE === "owner" ? items : pool).filter(inReview) : by(filter)).filter(inRoom);
-  $("invBar").innerHTML = filter === "inv" && inv.length ? `<div><b>${inv.length} item${inv.length === 1 ? "" : "s"}</b> worth about <b>${money(invVal) || "$0"}</b>. Decide on each one, or sell them all.</div><div class="chips"><button class="go small" id="sellAll">Sell all ${inv.length}</button><button class="small" id="keepAll">Keep all</button></div>` : "";
+  $("invBar").innerHTML = filter === "inv" && inv.length ? `<div><b>${inv.length} item${inv.length === 1 ? "" : "s"}</b> worth about <b>${money(invVal) || "$0"}</b>. Decide on each one, or sell them all.</div><div class="chips"><button class="go small" id="sellAll">Sell all ${inv.length}</button><button class="small" id="keepAll">Keep all</button></div>` : filter === "sold" ? soldBar() : filter === "posted" ? staleBar() : "";
   $("bundleBar").innerHTML = filter !== "draft" || by("draft").length < 2 ? "" : bundling
     ? `<span>Tap items to bundle (${picked.size} picked)</span><button class="go small" id="bundleGo" ${picked.size < 2 ? "disabled" : ""}>Bundle ${picked.size}</button><button class="small" id="bundleOff">Cancel</button>`
     : `<button class="small" id="bundleOn">Bundle cheap items</button><button class="small" id="spreadWk">Spread over the week</button>${(() => { const g = bundleIdea(by("draft")); return g ? `<button class="small yel" id="bundleIdea" data-ids="${esc(g.ids.join(","))}">Suggested: bundle ${g.ids.length} ${esc(g.cat)} items, about ${money(g.sum)}</button>` : ""; })()}`;
   $("list").innerHTML = rows.length ? rows.map(x => {
     const where = x.status === "pending" && x.pick?.at ? `Pickup ${fmtWhen(x.pick.at)}${x.pick.name ? " · " + x.pick.name : ""}${x.pick.ok ? " ✓" : " (not confirmed)"}` : x.status === "review" ? (ROLE === "member" ? "Waiting for OK" : "Needs your OK") : x.status === "changes" ? "Sent back: " + (x.reviewNote || "needs changes") : x.status === "sold" ? `Sold ${money(x.soldFor)}` : x.status === "gone" ? "Given away" : x.status === "posted" || x.status === "pending" ? "On " + Object.keys(x.posted||{}).map(k => SITES[k]?.name || k).join(", ") : x.status === "free" ? "Free pile" : x.status === "keep" ? "Keeping" : x.status === "inv" ? `Worth about ${money(x.price) || "?"}${x.low && x.high ? ` (${money(x.low)} to ${money(x.high)})` : ""}${x.ins?.repl ? ` · new ${money(x.ins.repl)}` : ""}` : "Best on " + (SITES[x.site]?.name || "");
-    const tags = [x.auction && x.status === "draft" ? "Auction pick" : "", x.ship === "local" ? "Pickup only" : "", x.ins?.room && !$("roomFilter").value ? x.ins.room : "", (x.multi || []).length > 1 && !x.multiDone ? `${x.multi.length} items in photo` : "", x.box ? "Original box" : "", x.bundleOf ? "Bundle" : "", x.status === "draft" && x.low_value === "bundle" ? "Bundle it?" : "", x.status === "draft" && x.low_value === "free" ? "Free pile?" : "", dropInfo(x) ? "Drop price" : "", x.postAt && x.status === "draft" ? "⏰ " + fmtWhen(x.postAt).replace(/:00/, "") : "", ...offRecent(x).map(([k, o]) => `Off ${SITES[k]?.short || SITES[k]?.name || k}: ${OFFWHY[o.why] || o.why}`)].filter(Boolean);
+    const tags = [x.auction && x.status === "draft" ? "Auction pick" : "", x.ship === "local" ? "Pickup only" : "", (x.ins?.room && !$("roomFilter").value) || x.ins?.spot ? "📍 " + ($("roomFilter").value ? x.ins?.spot || "" : whereIs(x)) : "", (x.multi || []).length > 1 && !x.multiDone ? `${x.multi.length} items in photo` : "", x.box ? "Original box" : "", x.bundleOf ? "Bundle" : "", x.status === "draft" && x.low_value === "bundle" ? "Bundle it?" : "", x.status === "draft" && x.low_value === "free" ? "Free pile?" : "", dropInfo(x) ? "Drop price" : "", x.status === "posted" && Date.now() - (x.listedAt || x.created || Date.now()) > RELIST_DAYS * DAY ? "Relist?" : "", x.postAt && x.status === "draft" ? "⏰ " + fmtWhen(x.postAt).replace(/:00/, "") : "", ...offRecent(x).map(([k, o]) => `Off ${SITES[k]?.short || SITES[k]?.name || k}: ${OFFWHY[o.why] || o.why}`)].filter(Boolean);
     const img = typeof x.thumb === "string" && x.thumb.startsWith("data:image/") ? `<img alt="" src="${esc(x.thumb)}">` : `<div class="ph"></div>`;
     return `<button class="item${picked.has(x.id) ? " sel" : ""}" data-id="${esc(x.id)}">${img}<div><div class="t">${esc(x.title)}</div>${NAMES().length > 1 && (me === "*" || x.status === "review") ? `<span class="tg">${esc(ownerOf(x))}</span>` : ""}<div class="m">${tags.map(g => `<span class="tg">${esc(g)}</span>`).join("")}${esc(where)}</div>${["draft","posted","pending"].includes(x.status) ? `<span class="glance">${esc(siteOrder(x).map(k => `${{ebay:"eBay",reverb:"Reverb",facebook:"FB",craigslist:"CL"}[k]} ${money(sitePrice(x, k)) || "?"}`).join(" · "))}${x.liveAt ? " · live " + esc(ago(x.liveAt)) : ""}</span>` : ""}${["draft","posted","pending","free","review","changes"].includes(x.status) && x.logi ? `<span class="glance">${esc(logiLine(x))}${x.status !== "free" ? ` · keep ~${esc(money(netFor(x, siteOrder(x)[0] || x.site).keep))}` : ""}</span>` : ""}</div><div class="p">${x.status === "free" || x.status === "gone" ? "Free" : money(x.status === "sold" ? x.soldFor : x.price)}</div>${x.status === "inv" && !bundling ? `<div class="dec"><span role="button" tabindex="0" class="small go" data-dec="sell" data-did="${esc(x.id)}">Sell</span><span role="button" tabindex="0" class="small" data-dec="keep" data-did="${esc(x.id)}">Keep</span><span role="button" tabindex="0" class="small" data-dec="free" data-did="${esc(x.id)}">Donate / free</span></div>` : ""}</button>`;
   }).join("") : `<div class="empty">${{inv: "Nothing in your inventory yet. Go to Shoot and walk the pile.", keep: "Nothing marked to keep.", draft: "Nothing to sell yet. Pick Sell on items in Undecided.", posted: "Nothing listed yet.", pending: "No buyers on the way yet.", sold: "Nothing sold yet. Soon.", review: "Nothing waiting.", free: "Nothing in the free pile. Use Give away free on anything not worth selling."}[filter]}</div>`;
@@ -2233,8 +2356,9 @@ $("dupBar").addEventListener("click", async e => {
 var phHash = {};
 async function photoPrint(p){
   if (phHash[p.id]) return phHash[p.id];
-  const src = p.u || p.url || p.thumb; if (!src) return null;
-  const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+  const ou = p.orig instanceof Blob ? URL.createObjectURL(p.orig) : "";   // compare photos as shot, before any cleanup
+  const src = ou || p.u || p.url || p.thumb; if (!src) return null;
+  const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }).finally(() => { if (ou) setTimeout(() => URL.revokeObjectURL(ou), 0); });
   const c = document.createElement("canvas"); c.width = 17; c.height = 16; const g = c.getContext("2d", {willReadFrequently: true}); g.drawImage(im, 0, 0, 17, 16);
   const d = g.getImageData(0, 0, 17, 16).data, bits = []; for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const i = (y * 17 + x) * 4, j = i + 4; bits.push((d[i] + d[i + 1] + d[i + 2]) > (d[j] + d[j + 1] + d[j + 2]) ? 1 : 0); }
   const cc = document.createElement("canvas"); cc.width = 4; cc.height = 3; const cg = cc.getContext("2d", {willReadFrequently: true}); cg.drawImage(im, 0, 0, 4, 3); const col = [...cg.getImageData(0, 0, 4, 3).data].filter((_, k) => k % 4 !== 3);
@@ -2428,21 +2552,23 @@ async function saveOrShare(name, blob){
 function earnRows(){
   return items.filter(x => x.status === "sold" || x.status === "gone").sort((a, b) => (b.soldAt || b.goneAt || 0) - (a.soldAt || a.goneAt || 0)).map(x => {
     const P = Object.keys(x.posted || {}), k = x.soldOn || (P.length && P.every(s2 => !SITES[s2]?.local) ? P[0] : P.find(s2 => SITES[s2]?.local) || ""), got = x.status === "gone" ? 0 : Number(x.soldFor) || 0, fee = got ? Math.round(feeFor(k, got) * 100) / 100 : 0;
-    return {x, when: x.soldAt || x.goneAt || 0, site: SITES[k]?.name || k || "Local / other", got, fee, net: Math.round((got - fee - (x.payer === "seller" ? (x.logi?.cost || 0) : 0)) * 100) / 100};
+    const net = Math.round((got - fee - (x.payer === "seller" ? (x.logi?.cost || 0) : 0)) * 100) / 100, paid = Number(x.ins?.paid) || 0;
+    return {x, when: x.soldAt || x.goneAt || 0, site: SITES[k]?.name || k || "Local / other", got, fee, net, paid, profit: paid ? Math.round((net - paid) * 100) / 100 : null};
   });
 }
 $("earnBtn").onclick = () => {
   const R = earnRows(), sum = f => R.reduce((a, r) => a + r[f], 0), month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
   const mR = R.filter(r => r.when >= month.getTime());
   ask(`<div id="earn"><h2 style="margin-top:0">Earnings and dashboard</h2><p><b class="money">${esc(money(sum("net")) || "$0")}</b> kept from ${R.filter(r => r.got).length} sales${R.some(r => !r.got) ? `, plus ${R.filter(r => !r.got).length} given away` : ""}. This month: <b class="money">${esc(money(mR.reduce((a, r) => a + r.net, 0)) || "$0")}</b>.</p>
-    ${R.length ? `<table><tr><th>Date</th><th>Item</th><th>Site</th><th class="num">Kept</th></tr>${R.slice(0, 40).map(r => `<tr><td>${esc(day(r.when))}</td><td>${esc(r.x.title.slice(0, 34))}</td><td>${esc(r.site)}</td><td class="num">${r.got ? esc(money(r.net)) : "Free"}</td></tr>`).join("")}</table>` : `<p class="why">Nothing sold yet. Mark items Sold and they show up here.</p>`}
+    ${(() => { const P = R.filter(r => r.profit !== null && r.got); if (!P.length) return R.some(r => r.got) ? `<p class="why">Add what you paid (when you mark Sold, or in an item's Where it is, cost and insurance) to see profit.</p>` : ""; const pr = P.reduce((a, r) => a + r.profit, 0); return `<p>Profit over what you paid: <b class="money" style="${pr < 0 ? "color:var(--alert)" : ""}">${esc(pr < 0 ? "−" + money(-pr) : money(pr) || "$0")}</b> on ${P.length} sale${P.length === 1 ? "" : "s"} with a cost entered${P.length < R.filter(r => r.got).length ? ` (${R.filter(r => r.got).length - P.length} without)` : ""}.</p>`; })()}
+    ${R.length ? `<table><tr><th>Date</th><th>Item</th><th>Site</th><th class="num">Kept</th>${R.some(r => r.profit !== null) ? `<th class="num">Profit</th>` : ""}</tr>${R.slice(0, 40).map(r => `<tr><td>${esc(day(r.when))}</td><td>${esc(r.x.title.slice(0, 34))}</td><td>${esc(r.site)}</td><td class="num">${r.got ? esc(money(r.net)) : "Free"}</td>${R.some(r => r.profit !== null) ? `<td class="num">${r.profit === null ? "" : esc(r.profit < 0 ? "−" + money(-r.profit) : money(r.profit) || "$0")}</td>` : ""}</tr>`).join("")}</table>` : `<p class="why">Nothing sold yet. Mark items Sold and they show up here.</p>`}
     ${(() => { const sold = items.filter(x => x.status === "sold" && x.soldAt && x.created), byC = {}; for (const x of sold) { const c = (x.cat || "Other").split(/[,/>]/)[0].trim(); (byC[c] ||= []).push((x.soldAt - x.created) / 864e5); }
       const stale = items.filter(x => x.status === "posted" && Date.now() - (x.listedAt || x.created || Date.now()) > 21 * 864e5), inStock = items.filter(x => ["inv", "draft", "posted", "pending"].includes(x.status));
       const rows = Object.entries(byC).sort((a, b) => b[1].length - a[1].length).slice(0, 6).map(([c, d]) => `<tr><td>${esc(c)}</td><td class="num">${d.length}</td><td class="num">${Math.max(1, Math.round(d.reduce((a, v) => a + v, 0) / d.length))} days</td></tr>`).join("");
       return `<h3 style="margin-top:12px">Dashboard</h3><p>Still to sell: <b>${inStock.length}</b> items worth about <b class="money">${esc(money(inStock.reduce((a, x) => a + (Number(x.price) || 0), 0)) || "$0")}</b>.${stale.length ? ` <b style="color:var(--alert)">${stale.length} stale</b> (listed 3+ weeks): ${esc(stale.slice(0, 3).map(x => x.title.slice(0, 24)).join(", "))}. Try a price drop, Anyone looking?, or offer it free.` : ""}</p>${rows ? `<table><tr><th>Category</th><th class="num">Sold</th><th class="num">Avg time to sell</th></tr>${rows}</table>` : ""}`; })()}
     <p class="note">Fees are estimates (eBay about 13%, Reverb about 8%, local sales none). Keep this for your records; check with a tax pro about what you owe on sales above what you paid.</p>
     <div class="chips"><button class="small yel" id="earnCsv">Download CSV</button><button id="mNo">Done</button></div></div>`, null);
-  $("earnCsv").onclick = async () => { const csv = toCsv([["Date", "Item", "Site", "Sold for", "Est. fees", "Kept", "Paid originally"], ...R.map(r => [day(r.when), r.x.title, r.site, r.got, r.fee, r.net, r.x.ins?.paid || ""])]); const res = await saveOrShare(`liquidate-earnings-${day(Date.now())}.csv`, new Blob(["﻿" + csv], {type: "text/csv"})); if (res !== "cancel") toast("Earnings spreadsheet saved."); };
+  $("earnCsv").onclick = async () => { const csv = toCsv([["Date", "Item", "Site", "Sold for", "Est. fees", "Kept", "Paid originally", "Profit"], ...R.map(r => [day(r.when), r.x.title, r.site, r.got, r.fee, r.net, r.paid || "", r.profit ?? ""])]); const res = await saveOrShare(`liquidate-earnings-${day(Date.now())}.csv`, new Blob(["﻿" + csv], {type: "text/csv"})); if (res !== "cancel") toast("Earnings spreadsheet saved."); };
 };
 /* ---------- backup and restore ---------- */
 const b64 = blob => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); });
@@ -2534,18 +2660,23 @@ function renderSeason(){
   el.innerHTML = s2.now ? `📈 <b>Good timing:</b> this kind of item sells best around ${esc(s2.label)}. List it now at the Fair or Patient price.` : s2.months <= 3 ? `🗓 <b>Peak season is ${s2.months === 1 ? "next month" : `about ${s2.months} months away`}:</b> ${esc(s2.label)}. If you're not in a hurry, schedule it with Post on… or hold for the Patient price.` : `🗓 This kind of item sells best around ${esc(s2.label)}. If you want it gone now, use the Quick sale price.`;
 }
 /* ---------- one-tap repost: fresh title and description for a stale listing, then repost ---------- */
-async function repost(){
-  if (!sample) { aiOff(); return; }
-  flush(); busy("Writing a fresh version of the listing…");
+async function repost(level = "light"){
+  // Runs in the background: the item stays usable, and the listing updates when the fresh version is ready.
+  flush(); let it = cur; if (!it) return; const ph = photosOf(it);
+  const reorder = ph.length > 1 ? [ph[ph.length - 1], ...ph.slice(0, -1)] : ph;
+  const finish = async f => {
+    const base = items.find(x => x.id === it.id) || it; photoMem[it.id] = reorder;
+    const nx = {...base, ...(f ? {title: f.title || base.title, desc: f.desc || base.desc, ebayTitle: f.ebayTitle || base.ebayTitle, v: f.v || base.v} : {}), price: base.price, listedAt: Date.now(), reposts: (base.reposts || 0) + 1, thumb: reorder[0]?.thumb || base.thumb, relistFrom: Object.keys(base.posted || {}), posted: {}, status: "draft"};
+    await save(nx); if (cur?.id === nx.id) openEditor(nx); else render();
+    toast(`${f ? "Fresh title and description ready, newest photo first." : "Ready to relist, newest photo first."} Delete or renew the old listing, then tap a site to post it again.`);
+  };
+  if (!sample || level === "none") { await finish(null); return; }
+  $("repostBtn")?.setAttribute("disabled", ""); toast("Writing a fresh title in the background. Keep going, it'll update here.");
   try {
-    const ph = photosOf(cur), pick = ph.length > imgMax ? [ph[ph.length - 1], ...ph.slice(0, imgMax - 1)] : ph.slice().reverse();
-    const f = await draft(imgLimit ? pick.map(p => p.blob) : [], `RELIST: this listing has been up for weeks without selling. Write a FRESH title (different wording and keyword order from: "${cur.title}") and a fresh description, same facts and condition, honest as before. Lead with the newest photo. Keep the price at ${cur.price} unless the notes say otherwise.`, `Old title: ${cur.title}\\nOld description: ${(cur.desc || "").slice(0, 800)}`);
-    const reorder = ph.length > 1 ? [ph[ph.length - 1], ...ph.slice(0, -1)] : ph; photoMem[cur.id] = reorder;
-    cur = {...cur, title: f.title || cur.title, desc: f.desc || cur.desc, ebayTitle: f.ebayTitle || cur.ebayTitle, v: f.v || cur.v, price: cur.price, listedAt: Date.now(), reposts: (cur.reposts || 0) + 1, thumb: reorder[0]?.thumb || cur.thumb, posted: Object.fromEntries(Object.keys(cur.posted || {}).map(k => [k, 0]))};
-    cur.posted = {}; await save(cur); openEditor(cur);
-    toast("Fresh title and description ready, newest photo first. Delete the old listing on each site, then tap a site below to post the new one.");
-  } catch (e) { toast(errMsg(e) || "Couldn't write a fresh version. Try again."); }
-  busy();
+    const pick = ph.length > imgMax ? [ph[ph.length - 1], ...ph.slice(0, imgMax - 1)] : ph.slice().reverse();
+    const f = await draft(imgLimit && level === "heavy" ? pick.map(p => p.blob) : [], `RELIST: this listing has been up for a while without selling. Write a FRESH title (different wording and keyword order from: "${it.title}") and a fresh description, same facts and condition, honest as before. Lead with the newest photo. Keep the price at ${it.price} unless the notes say otherwise.`, `Old title: ${it.title}\nOld description: ${(it.desc || "").slice(0, 800)}`);
+    await finish(f);
+  } catch (e) { if (e?.code === "offline") await finish(null); else toast(errMsg(e) || "Couldn't write a fresh version. Try again."); $("repostBtn")?.removeAttribute("disabled"); }
 }
 /* ---------- garage sale mode: stickers for everything left, at quick-sale prices, with a pay QR ---------- */
 function garageSale(){
@@ -2592,6 +2723,7 @@ const TV_COLS = [
   {k: "cat", h: "Category", w: 18, v: x => x.cat || ""},
   {k: "ship", h: "Delivery", w: 12, v: x => x.ship === "local" ? "Pickup only" : "Will ship"},
   {k: "room", h: "Room", w: 12, v: x => x.ins?.room || ""},
+  {k: "spot", h: "Shelf or bin", w: 12, v: x => x.ins?.spot || ""},
   {k: "owner", h: "Owner", w: 12, v: x => ownerOf(x) || ""},
   {k: "pics", h: "Photos", w: 8, n: 1, v: x => Math.max((x.pics || []).length, (photoMem[x.id] || []).length) || ""},
   {k: "added", h: "Added", w: 11, v: x => day(x.created)},
@@ -2603,7 +2735,7 @@ const TV_GROUPS = {all: ["All items", () => true], active: ["Still for sale", x 
 let tvSort = {k: "updated", d: -1}, tvGroup = "all", tvQ = "";
 function tvRows(){
   const q = tvQ.trim().toLowerCase(), col = TV_COLS.find(c => c.k === tvSort.k) || TV_COLS[0];
-  const rows = mine().filter(TV_GROUPS[tvGroup]?.[1] || (() => true)).filter(x => !q || [x.title, x.cat, x.cond, x.ins?.room, x.ins?.brand, x.ins?.model, TV_ST[x.status]].join(" ").toLowerCase().includes(q));
+  const rows = mine().filter(TV_GROUPS[tvGroup]?.[1] || (() => true)).filter(x => !q || [x.title, x.cat, x.cond, x.ins?.room, x.ins?.spot, x.ins?.brand, x.ins?.model, TV_ST[x.status]].join(" ").toLowerCase().includes(q));
   return rows.sort((a, b) => { const A = col.v(a), B = col.v(b); if (A === "" && B !== "") return 1; if (B === "" && A !== "") return -1; return (col.n ? (A || 0) - (B || 0) : String(A).localeCompare(String(B), undefined, {numeric: true, sensitivity: "base"})) * tvSort.d; });
 }
 const tvMatrix = (rows, all) => { const cols = TV_COLS.filter(c => all || !c.file); return [cols.map(c => c.h), ...rows.map(x => cols.map(c => c.v(x)))]; };

@@ -24,16 +24,16 @@ test("edits made offline sync when the signal comes back", async ({ page, contex
   expect(errs).toEqual([]);
 });
 
-test("writing listings offline keeps the photos and says why", async ({ page, context }) => {
+test("writing listings offline keeps the photos, says why, and writes them once back online", async ({ page, context }) => {
   await owner(page);
   await go(page, "vShoot"); await shoot(page, ["p1.jpg", "p2.jpg"]);
   await context.setOffline(true);
   await page.click("#reviewBtn"); await page.click("#write");
   await expect(page.locator("#toast")).toContainText("offline");
   await expect(page.locator("#shotCount")).toHaveText("2 photos saved, 1 item");
+  // back online: the waiting listing gets written without tapping Write again
   await context.setOffline(false);
-  await page.click("#write");
-  await expect(page.locator("#editor")).toBeVisible({timeout: 15_000});
+  await expect(page.locator("#editor")).toBeVisible({timeout: 20_000});
 });
 
 test("installed app opens with no signal (service worker)", async ({ page, context }) => {

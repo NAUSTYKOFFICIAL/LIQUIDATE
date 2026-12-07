@@ -400,6 +400,8 @@ revoke all on function public.create_app_invite() from public, anon;
 revoke all on function public.delete_my_account() from public, anon;
 revoke all on function public.signup_gate() from public, anon, authenticated;
 revoke all on function public.docs_cap() from public, anon, authenticated;
+revoke all on function public.hh_photos_ok(uuid) from public, anon;
+grant execute on function public.hh_photos_ok(uuid) to authenticated;
 grant execute on function public.create_app_invite() to authenticated;
 grant execute on function public.delete_my_account() to authenticated;
 

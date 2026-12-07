@@ -444,7 +444,7 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
 </section>
 
 <section class="view" id="vPile" hidden>
-  <div class="invhead"><h2 style="margin-top:8px">Your inventory</h2><button class="small yel" id="tvBtn">📊 Spreadsheet view</button></div>
+  <div class="invhead"><h2 style="margin-top:8px">Your inventory</h2><button class="small" id="tvBtn">Spreadsheet</button></div>
   <div class="seg" id="tabs">
     <button data-f="inv" aria-pressed="true">Undecided</button>
     <button data-f="review" aria-pressed="false" hidden>Needs OK</button>
@@ -456,7 +456,7 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
     <button data-f="keep" aria-pressed="false">Keeping</button>
   </div>
   <div class="invbar" id="invBar"></div>
-  <details class="fold" id="fInv" style="margin-top:6px"><summary><b>Reports and tools</b> <span class="why">earnings, taxes, tags, insurance</span></summary>
+  <details class="fold" id="fInv" style="margin-top:6px"><summary><b>Reports and tools</b></summary>
   <div class="chips" style="margin:6px 0 0"><button class="small" id="repBtn">Weekly report</button><button class="small" id="insBtn">Insurance report</button><button class="small" id="tagsBtn">Print tags</button><button class="small" id="earnBtn">Earnings and dashboard</button><button class="small" id="taxBtn">Tax summary</button><button class="small" id="garageBtn">Garage sale stickers</button><select id="roomFilter" class="small" aria-label="Filter by room" style="width:auto;min-height:40px"><option value="">All rooms</option></select></div>
   </details>
   <datalist id="roomList"></datalist>

@@ -557,13 +557,15 @@ async function previewItems(n){
   busy();
   if (!found.length) { if (!$("modal").hidden) $("modal").hidden = true; toast("Couldn't pick out the items. Tap Box select and drag a box around each one."); return false; }
   const crops = await Promise.all(found.map(async x => { try { return x.box ? (await cropPhoto(ph[(x.photo || 1) - 1] || ph[0], x.box))?.thumb : null; } catch { return null; } }));
+  const turn = k => `transform:rotate(${found[k].rot || 0}deg)`;
   return new Promise(done => {
     ask(`<h2 style="margin-top:0">Found ${found.length} item${found.length === 1 ? "" : "s"}</h2><p class="why" style="margin:0 0 8px">Untick anything that isn't for sale or that's counted twice. Fix a name if it's wrong.</p>
-      <div class="pvrows">${found.map((x, k) => `<label class="pvrow"><input type="checkbox" class="pvk" data-k="${k}" checked>${crops[k] ? `<img alt="" src="${crops[k]}">` : `<span class="pvnum">${k + 1}</span>`}<input type="text" class="pvl" data-k="${k}" value="${esc(x.label)}" aria-label="Item name"></label>`).join("")}</div>
+      <div class="pvrows">${found.map((x, k) => `<div class="pvrow"><input type="checkbox" class="pvk" data-k="${k}" checked aria-label="Sell this one">${crops[k] ? `<button class="pvrot" data-rot="${k}" aria-label="Turn this photo"><img alt="" src="${crops[k]}" style="${turn(k)}"><i>↻</i></button>` : `<span class="pvnum">${k + 1}</span>`}<textarea class="pvl" data-k="${k}" rows="2" aria-label="Item name">${esc(x.label)}</textarea></div>`).join("")}</div>
       <div class="chips" style="margin-top:8px"><button class="small" id="pvBox">Draw boxes myself</button></div>
       <div class="chips"><button id="mNo">Cancel</button><button class="go" id="mYes" style="width:auto"></button></div>`, () => {});
     const upd = () => { const k = $("modalBody").querySelectorAll(".pvk:checked").length; $("mYes").textContent = k >= 2 ? `Write ${k} separate listings` : k === 1 ? "Write 1 listing" : "Tick at least one"; };
     $("modalBody").querySelector(".pvrows").addEventListener("change", upd); upd();
+    $("modalBody").querySelector(".pvrows").addEventListener("click", e => { const b = e.target.closest("[data-rot]"); if (!b) return; e.preventDefault(); const k = Number(b.dataset.rot); found[k].rot = ((found[k].rot || 0) + 90) % 360; b.querySelector("img").style.transform = `rotate(${found[k].rot}deg)`; });
     $("mNo").onclick = () => { $("modal").hidden = true; done(false); };
     $("pvBox").onclick = () => { $("modal").hidden = true; done(false); boxSelect(n); };
     $("mYes").onclick = () => {
@@ -571,7 +573,7 @@ async function previewItems(n){
       if (!keep.length) { toast("Tick at least one item."); return; }
       $("modal").hidden = true;
       if (keep.length === 1) { m.count = 1; m.boxes = undefined; m.label = keep[0].label; }
-      else { m.count = keep.length; m.boxes = keep.map(x => ({photo: x.photo || 1, box: x.box || [0, 0, 1000, 1000], label: x.label})); }
+      else { m.count = keep.length; m.boxes = keep.map(x => ({photo: x.photo || 1, box: x.box || [0, 0, 1000, 1000], label: x.label, rot: x.rot || 0})); }
       saveMeta(); renderGroups(); done(true);
     };
   });
@@ -795,7 +797,7 @@ async function writeMulti(g, i, total){
   tray = tray.filter(p => !g.ph.includes(p)); delete meta[g.n];
   await save(it);
   let list = [];
-  if (g.boxes?.length > 1) list = g.boxes.map((b, k) => ({label: b.label || `the item in the cropped photo (item ${k + 1} of ${n}${g.label ? `, from: ${cleanLabel(g.label)}` : ""})`, photo: b.photo, box: b.box}));
+  if (g.boxes?.length > 1) list = g.boxes.map((b, k) => ({label: b.label || `the item in the cropped photo (item ${k + 1} of ${n}${g.label ? `, from: ${cleanLabel(g.label)}` : ""})`, photo: b.photo, box: b.box, rot: b.rot || 0}));
   else { try { list = await findItems(g.ph, n); } catch (e) { reportErr(e?.message || e?.code || e); } }
   if (list.length < 2) { toast(`Couldn't pick out the ${n} items. It's in your inventory as one lot: open it and tap Split, then Box to mark each one.`); return 0; }
   it.multi = list; await save(it);
@@ -1193,7 +1195,7 @@ function renderSave(){
   if (!cur) return;
   const ph = photosOf(cur);
   const own = !cur._fam || ROLE === "owner";
-  $("edPics").innerHTML = ph.map(p => `<figure><img alt="" src="${esc(p.u || p.thumb || "")}">${own && ph.length > 1 ? `<button class="small" data-rmph="${esc(p.id)}" aria-label="Remove this photo">✕</button>` : ""}</figure>`).join("") || (cur.thumb ? `<figure><img alt="" src="${esc(cur.thumb)}"></figure>` : "");
+  $("edPics").innerHTML = ph.map(p => `<figure><img alt="" src="${esc(p.u || p.thumb || "")}">${own ? `<button class="small rotph" data-rotph="${esc(p.id)}" aria-label="Turn this photo">↻</button>` : ""}${own && ph.length > 1 ? `<button class="small" data-rmph="${esc(p.id)}" aria-label="Remove this photo">✕</button>` : ""}</figure>`).join("") || (cur.thumb ? `<figure><img alt="" src="${esc(cur.thumb)}"></figure>` : "");
   $("savePh").hidden = !ph.length || ["sold","gone"].includes(cur.status);
   $("savePh").textContent = ph.length === 1 ? "Save the photo to my phone" : `Save ${ph.length} photos to my phone`;
 }
@@ -1209,8 +1211,8 @@ function renderMulti(){
 async function findItems(all, count = 0){
   const ph = aiPick(all);
   if (!ph.length) throw {code: "no_photos", message: "This item's photos aren't on this phone yet."};
-  const r = await Promise.race([new Promise((_, rej) => setTimeout(() => rej({code: "timeout"}), 80000)), sample.json(`${count > 1 ? `The seller says there are exactly ${count} separate items for sale in these photos. Return exactly ${count} entries. ` : ""}List every separate item for sale visible in these photos (for example each DVD, game, book, pedal or tool), one entry per physical item. Count carefully: two similar pedals side by side are TWO items, even if they look alike. Names describe only the item itself, never the table, floor or background. Accessories that belong to an item (power supply, AC adapter, cables, case, remote) are NOT separate items; leave them out. Foam pads, boxes, stands, mats and packaging under or around an item are NOT items either. Look closely before counting: a box with a picture of a pedal on it is packaging, not a second pedal. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Photos are numbered 1 to ${Math.min(ph.length, imgMax)} in the order attached. For each item also give where it is, so it can be cropped: "photo" (which photo shows it best) and "box" [ymin, xmin, ymax, xmax] scaled 0 to 1000 around just that item. Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'","photo":1,"box":[0,0,1000,1000]}]}. Up to 20 items.`, {images: imgLimit ? ph.map(p => p.blob) : undefined, cache: false})]);
-  return (r?.items || []).map(x => ({label: cleanLabel(String(x?.label || "").trim()), photo: all.indexOf(ph[Math.min(ph.length, Math.max(1, Number(x?.photo) || 1)) - 1]) + 1 || 1, box: Array.isArray(x?.box) && x.box.length === 4 && x.box.every(n => Number.isFinite(Number(n))) ? x.box.map(Number) : null})).filter(x => x.label).slice(0, 20);
+  const r = await Promise.race([new Promise((_, rej) => setTimeout(() => rej({code: "timeout"}), 80000)), sample.json(`${count > 1 ? `The seller says there are exactly ${count} separate items for sale in these photos. Return exactly ${count} entries. ` : ""}List every separate item for sale visible in these photos (for example each DVD, game, book, pedal or tool), one entry per physical item. Count carefully: two similar pedals side by side are TWO items, even if they look alike. Names describe only the item itself, never the table, floor or background. Accessories that belong to an item (power supply, AC adapter, cables, case, remote) are NOT separate items; leave them out. Foam pads, boxes, stands, mats and packaging under or around an item are NOT items either. Look closely before counting: a box with a picture of a pedal on it is packaging, not a second pedal. READ THE PRINTED NAME ON EACH ITEM FIRST and use it exactly (brand and model as printed, e.g. "MXR Sugar Drive", "Solar CHUG"); never guess a model from colour or shape when a name is printed on it, even sideways or upside down. Small and boutique makers count: name the maker (e.g. Solar Guitars, JHS, EarthQuaker, Walrus Audio). Read titles from spines and covers too; if a name can't be read, describe it briefly ("Unreadable DVD, blue spine"). Photos are numbered 1 to ${Math.min(ph.length, imgMax)} in the order attached. For each item also give where it is, so it can be cropped: "photo" (which photo shows it best) and "box" [ymin, xmin, ymax, xmax] scaled 0 to 1000 around the WHOLE item (all of it, not the table next to it), and "rot": how many degrees to turn the cropped item clockwise (0, 90, 180 or 270) so its printed name reads upright. Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'","photo":1,"box":[0,0,1000,1000],"rot":0}]}. Up to 20 items.`, {images: imgLimit ? ph.map(p => p.blob) : undefined, cache: false})]);
+  return (r?.items || []).map(x => ({label: cleanLabel(String(x?.label || "").trim()), photo: all.indexOf(ph[Math.min(ph.length, Math.max(1, Number(x?.photo) || 1)) - 1]) + 1 || 1, box: Array.isArray(x?.box) && x.box.length === 4 && x.box.every(n => Number.isFinite(Number(n))) ? x.box.map(Number) : null, rot: [90, 180, 270].includes(Number(x?.rot)) ? Number(x.rot) : 0})).filter(x => x.label).slice(0, 20);
 }
 // "Pedal on wooden table" -> "Pedal": the table is not for sale.
 const cleanLabel = t => String(t || "").replace(/\s+(?:sitting |resting |laid out |lying )?(?:on|atop|against|in front of)\s+(?:a |an |the )?(?:[a-z-]+ ){0,2}(?:table|floor|desk|counter|countertop|carpet|rug|bed|shelf|surface|background|wall|blanket|couch|tabletop)\b.*$/i, "").trim();
@@ -1274,7 +1276,13 @@ function splitAsk(){
     splitItem(it, own, keep ? "both" : "each", bun);
   };
 }
-async function cropPhoto(p, box){
+// Turn a canvas by 90, 180 or 270 degrees clockwise.
+function turnCanvas(c, deg){
+  deg = ((deg % 360) + 360) % 360; if (!deg) return c;
+  const o = document.createElement("canvas"), side = deg % 180 !== 0; o.width = side ? c.height : c.width; o.height = side ? c.width : c.height;
+  const x = o.getContext("2d"); x.translate(o.width / 2, o.height / 2); x.rotate(deg * Math.PI / 180); x.drawImage(c, -c.width / 2, -c.height / 2); return o;
+}
+async function cropPhoto(p, box, rot = 0){
   const {im, u} = await loadImg(p.blob); URL.revokeObjectURL(u);
   const W = im.naturalWidth, H = im.naturalHeight;
   let [y0, x0, y1, x1] = box.map(n => Math.max(0, Math.min(1000, n)) / 1000);
@@ -1282,11 +1290,16 @@ async function cropPhoto(p, box){
   const padY = (y1 - y0) * .08, padX = (x1 - x0) * .08;
   y0 = Math.max(0, y0 - padY); x0 = Math.max(0, x0 - padX); y1 = Math.min(1, y1 + padY); x1 = Math.min(1, x1 + padX);
   const sw = Math.round((x1 - x0) * W), sh = Math.round((y1 - y0) * H); if (sw < 40 || sh < 40) return null;
-  const c = document.createElement("canvas"); c.width = sw; c.height = sh; c.getContext("2d").drawImage(im, Math.round(x0 * W), Math.round(y0 * H), sw, sh, 0, 0, sw, sh);
+  let c = document.createElement("canvas"); c.width = sw; c.height = sh; c.getContext("2d").drawImage(im, Math.round(x0 * W), Math.round(y0 * H), sw, sh, 0, 0, sw, sh);
+  c = turnCanvas(c, rot); return canvasPhoto(c, {crop: true});
+}
+// A photo record (full, small and thumb) from a canvas.
+async function canvasPhoto(c, extra = {}){
+  const sw = c.width, sh = c.height;
   const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .88));
   const t = document.createElement("canvas"), sc = Math.min(1, 220 / Math.max(sw, sh)); t.width = Math.round(sw * sc); t.height = Math.round(sh * sc); t.getContext("2d").drawImage(c, 0, 0, t.width, t.height);
   const sm = document.createElement("canvas"), s2 = Math.min(1, 640 / Math.max(sw, sh)); sm.width = Math.round(sw * s2); sm.height = Math.round(sh * s2); sm.getContext("2d").drawImage(c, 0, 0, sm.width, sm.height);
-  return {id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n: 0, t: Date.now(), blob, small: await new Promise(r => sm.toBlob(r, "image/jpeg", .7)), thumb: t.toDataURL("image/jpeg", .6), crop: true};
+  return {id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n: 0, t: Date.now(), blob, small: await new Promise(r => sm.toBlob(r, "image/jpeg", .7)), thumb: t.toDataURL("image/jpeg", .6), ...extra};
 }
 async function splitItem(it, list, mode, bundle = []){
   if (!sample) { aiOff(); return 0; }
@@ -1298,7 +1311,7 @@ async function splitItem(it, list, mode, bundle = []){
       const focus = job.bundle ? `SEVERAL ITEMS ARE IN THESE PHOTOS. Write ONE listing that sells ONLY these together as a single lot: ${job.bundle.map(b => `"${b.label}"`).join(", ")}. List each one in the description. Ignore any other items in the photos, and set "items_in_photos" to [].`
         : `SEVERAL ITEMS ARE IN THESE PHOTOS. Write the listing ONLY for this one: "${job.x.label}". Ignore the other items completely, and set "items_in_photos" to [].`;
       let crop = null;
-      if (job.x?.box && src[(job.x.photo || 1) - 1]) { try { crop = await cropPhoto(src[(job.x.photo || 1) - 1], job.x.box); } catch {} }
+      if (job.x?.box && src[(job.x.photo || 1) - 1]) { try { crop = await cropPhoto(src[(job.x.photo || 1) - 1], job.x.box, job.x.rot || 0); } catch {} }
       const price = `PRICE THIS ITEM ON ITS OWN: research recent sold prices for this exact item (its own make, model or title, and condition). Do NOT divide a price for the whole group.${crop ? " The FIRST photo is a close crop of this item; the others show the whole group." : ""}`;
       const notes = [focus, price, (it.notes || []).length ? `ITEM NOTES (facts, may cover several items): ${it.notes.join(", ")}` : "", condTxt(it.cond !== "Good" ? it.cond : ""), SHIPTXT[it.ship] || ""].filter(Boolean).join("\n");
       const shows = job.x?.photo ? src[job.x.photo - 1] : null, use = crop ? [crop, ...aiPick(src, shows ? [shows] : []).slice(0, imgMax - 1)] : aiPick(src, shows ? [shows] : []);
@@ -1359,6 +1372,12 @@ $("laterBox")?.addEventListener("click", async e => { if (!cur) return; if (e.ta
 $("flawBox").addEventListener("change", async e => { if (e.target.id !== "flawCam") return; const f = (cur.flaws || []).find(x => !(cur.flawShots || []).includes(x)); await addItemPhotos(e); if (f && cur) { cur = {...cur, flawShots: [...(cur.flawShots || []), f]}; await save(cur); openEditor(cur); } });
 $("flawBox").addEventListener("click", async e => { const b = e.target.closest("[data-flaw]"); if (!b) return; cur = {...cur, flawShots: [...(cur.flawShots || []), b.dataset.flaw]}; await save(cur); openEditor(cur); });
 $("edPics").addEventListener("click", async e => {
+  const r = e.target.closest("[data-rotph]");
+  if (r && cur) { const p = (photoMem[cur.id] || []).find(x => x.id === r.dataset.rotph); if (!p) return; r.disabled = true;
+    try { const {im, u} = await loadImg(p.blob); URL.revokeObjectURL(u); const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext("2d").drawImage(im, 0, 0);
+      const np = await canvasPhoto(turnCanvas(c, 90)); Object.assign(p, {blob: np.blob, small: np.small, thumb: np.thumb}); if (p.u) URL.revokeObjectURL(p.u); p.u = URL.createObjectURL(p.blob); await putPhoto(p);
+      if ((photoMem[cur.id] || [])[0] === p) { cur = {...cur, thumb: p.thumb}; await save(cur); } renderSave(); } catch (err) { reportErr(err); toast("Couldn't turn that photo."); }
+    return; }
   const b = e.target.closest("[data-rmph]"); if (!b || !cur) return;
   const list = photoMem[cur.id] || [], p = list.find(x => x.id === b.dataset.rmph); if (!p) return;
   photoMem[cur.id] = list.filter(x => x !== p); await delPhoto(p.id);

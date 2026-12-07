@@ -966,3 +966,16 @@ test("fewer taps: note sets condition, swipe to sell, post to all sites in one f
   await expect(page.locator("#why")).toContainText("No AI used");
   expect(errs).toEqual([]);
 });
+
+test("turn a photo: the ↻ on an item's photo turns it a quarter turn", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "turn");
+  await go(page, "vShoot"); await shoot(page, ["p1.jpg"]);
+  await page.click("#reviewBtn"); await page.click("#write");
+  await expect(page.locator("#editor")).toBeVisible({timeout: 20_000});
+  const size = () => page.evaluate(async () => { const p = document.querySelector("#edPics img"); await p.decode().catch(() => {}); return [p.naturalWidth, p.naturalHeight]; });
+  const [w, h] = await size();
+  await page.click("#edPics [data-rotph]");
+  await expect.poll(async () => (await size()).join("x")).toBe(`${h}x${w}`);
+  expect(errs).toEqual([]);
+});

@@ -433,7 +433,7 @@ async function aiSortPhotos(list){
   const size = Math.max(2, Math.min(imgLimit, 20)), found = [];
   for (let s = 0; s < list.length; s += size) {
     const chunk = list.slice(s, s + size);
-    busy(`Sorting photos into items… ${Math.min(s + size, list.length)} of ${list.length}`, {pct: Math.min(s + size, list.length) / list.length * 100});
+    busy(list.length <= size ? `AI is sorting ${list.length} photos into items…` : `AI is sorting photos ${s + 1}–${Math.min(s + size, list.length)} of ${list.length} into items…`, {pct: s / list.length * 100 + 2, to: Math.min(s + size, list.length) / list.length * 100});
     const known = found.map((g, i) => `G${i + 1}: ${g.label || "item"}`).join("\n");
     const r = await sample.json(GROUP(chunk.length, known), {images: chunk.map(p => p.small)});
     const used = new Set();
@@ -594,7 +594,7 @@ async function writeAll(){
   if ($("writeErr")) $("writeErr").hidden = true;
   $("write").disabled = true;
   for (const [i, g] of todo.entries()) {
-    const t0 = Date.now(), lbl = () => `Identifying and valuing item ${i + 1} of ${todo.length}… ${Math.round((Date.now() - t0) / 1000)}s${Date.now() - t0 > 25000 ? " (photos take a while, hang tight)" : ""}`;
+    const t0 = Date.now(), lbl = () => `AI is identifying and valuing item ${i + 1} of ${todo.length}…`;
     if (stopWrite) break;
     busy(lbl(), {pct: (i + .15) / todo.length * 100, stop: () => { stopWrite = true; }}); clearInterval(window._wt); window._wt = setInterval(() => { if (!$("busy").hidden && !stopWrite) { $("busyTxt").textContent = lbl(); $("busyBar").firstChild.style.width = Math.min(98, (i + Math.min(.9, .15 + (Date.now() - t0) / 40000)) / todo.length * 100) + "%"; } }, 1000);
     try {
@@ -1880,9 +1880,36 @@ $("joinBanner")?.addEventListener("click", () => { showView("vSetup"); setTimeou
 renderAcct(); renderAI();
 if (PL.mode === "account") { try { PL.onMembers?.(loadMembers); } catch (e) { reportErr(e); } setTimeout(loadMembers, 300); setInterval(() => { if (!document.hidden) loadMembers(); }, 45000); }
 
-function busy(msg, o = {}){ if (!$("busy") || !$("busyBar") || !$("busyStop")) { if ($("busyTxt")) $("busyTxt").textContent = msg || ""; if ($("busy")) $("busy").hidden = !msg; return; } $("busy").hidden = !msg; if (!msg) { $("busyBar").hidden = true; $("busyStop").hidden = true; busyStop = null; return; } $("busyTxt").textContent = msg;
-  if (o.pct != null) { $("busyBar").hidden = false; $("busyBar").firstChild.style.width = Math.max(3, Math.min(100, o.pct)) + "%"; }
-  if (o.stop) { busyStop = o.stop; $("busyStop").hidden = false; } }
+// One busy bar for every wait: spinning ring, moving stripe, a clock that ticks every second, and the AI buttons locked so nobody double-taps.
+const BUSY_LOCK = ["write", "aiSort", "reviewBtn", "rewrite", "hintGo", "splitFind", "logiAI", "bundleGo"];
+let busyT0 = 0, busyTk = null, busyCreep = null;
+function busyTick(){
+  const sec = Math.floor((Date.now() - busyT0) / 1000), t = $("busyTime"), sub = $("busySub");
+  if (t) t.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+  if (sub) sub.textContent = sec < 4 ? "Working…" : sec < 20 ? "Still working, this is normal…" : sec < 60 ? "Still working. AI can take up to a minute…" : "Taking longer than usual. Keep the app open…";
+  if (busyCreep) { const c = busyCreep, f = 1 - Math.exp(-(Date.now() - c.t) / 15000), w = c.from + (c.to - c.from) * f; const i = $("busyBar")?.firstChild; if (i) i.style.width = Math.max(3, Math.min(99, w)) + "%"; }
+}
+function busy(msg, o = {}){
+  const el = $("busy"); if (!el) return;
+  const wasHidden = el.hidden; el.hidden = !msg; document.body.classList.toggle("ai-busy", !!msg);
+  const bar = $("busyBar"), stop = $("busyStop");
+  if (!msg) {
+    clearInterval(busyTk); busyTk = null; busyCreep = null;
+    if (bar) bar.hidden = true; if (stop) stop.hidden = true; busyStop = null;
+    document.querySelectorAll("[data-busy-lock]").forEach(b => { b.disabled = false; b.classList.remove("aiwait"); delete b.dataset.busyLock; });
+    return;
+  }
+  $("busyTxt").textContent = msg;
+  if (wasHidden || !busyTk) { busyT0 = Date.now(); clearInterval(busyTk); busyTk = setInterval(busyTick, 1000); }
+  BUSY_LOCK.forEach(id => { const b = $(id); if (b && !b.disabled) { b.disabled = true; b.classList.add("aiwait"); b.dataset.busyLock = "1"; } });
+  if (bar) {
+    bar.hidden = false; bar.classList.add("ind"); bar.classList.toggle("none", o.pct == null);
+    busyCreep = o.pct != null && o.to != null ? {from: o.pct, to: o.to, t: Date.now()} : null;
+    if (o.pct != null) bar.firstChild.style.width = Math.max(3, Math.min(100, o.pct)) + "%";
+  }
+  if (stop) { if (o.stop) { busyStop = o.stop; stop.hidden = false; } }
+  busyTick();
+}
 if ($("busyStop")) $("busyStop").onclick = () => { if (busyStop) { busyStop(); $("busyStop").hidden = true; $("busyTxt").textContent = "Stopping after this item…"; } };
 let tt; function toast(m){ const el = $("toast"); el.textContent = m; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, Math.min(12000, Math.max(3500, String(m).length * 70))); }
 

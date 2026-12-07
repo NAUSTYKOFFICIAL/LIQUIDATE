@@ -153,8 +153,12 @@ details.fold{margin:0 0 8px;border:1px solid var(--line);background:var(--panel)
 .advice{grid-column:1/-1;margin:0;padding:10px 12px;border-radius:12px;font-size:14px;background:var(--surface);border:1px solid var(--line)}.advice.wait{border-color:#30a46c}.advice.sell_now{border-color:var(--hot)}
 .bbar{height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}.bbar i{display:block;height:100%;width:0;background:var(--hot);transition:width .4s}
 .busy{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:25;width:min(92vw,560px);display:flex;align-items:center;gap:12px;padding:14px;background:var(--surface);border:1.5px solid var(--hot);border-radius:14px;box-shadow:0 8px 24px #0003;font-weight:600}
-.dot{width:14px;height:14px;border-radius:50%;background:var(--hot);animation:p 1s ease-in-out infinite}
-@keyframes p{50%{transform:scale(.5);opacity:.5}}
+.dot{flex:none;width:22px;height:22px;border-radius:50%;border:3px solid color-mix(in srgb,var(--hot) 25%,transparent);border-top-color:var(--hot);animation:spin .8s linear infinite;box-sizing:border-box}
+.busy .bbar.ind i{background-image:linear-gradient(90deg,transparent,color-mix(in srgb,#fff 55%,var(--hot)),transparent);background-size:50% 100%;background-repeat:no-repeat;animation:sweep 1.2s linear infinite}
+.busy .bbar.ind.none i{width:100%!important;background-color:transparent}
+@keyframes sweep{from{background-position:-100% 0}to{background-position:200% 0}}
+.busyMeta{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:13px;font-weight:500;color:var(--mute)}#busyTime{font-variant-numeric:tabular-nums}
+body.ai-busy .aiwait{opacity:.5}
 .toast{pointer-events:none;position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:600;max-width:92vw;z-index:30;box-shadow:0 8px 24px #0004}
 .modal{position:fixed;inset:0;background:#0007;display:grid;place-items:center;z-index:40;padding:16px}
 .modal>div{background:var(--surface);border-radius:20px;padding:20px;max-width:420px;width:100%;max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
@@ -213,7 +217,7 @@ details.more[open]{padding-bottom:14px}
 .qrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:4px}
 .qrow a.btn{min-height:44px;font-size:13px;padding:0 4px}
 code{background:var(--card);border-radius:6px;padding:2px 6px;font-size:14px;overflow-wrap:anywhere}
-@media (prefers-reduced-motion:reduce){.dot{animation:none}.prog i{transition:none}}
+@media (prefers-reduced-motion:reduce){.dot{animation-duration:1.6s}.busy .bbar.ind i{animation-duration:2.4s}.prog i{transition:none}}
 #review,#editor h2{scroll-margin-top:120px}
 .oth{border:1.5px dashed var(--hot);border-radius:16px;padding:12px 14px;margin-top:10px;background:var(--surface)}
 .oth b{font-size:16px}.oth .gain{color:var(--ok);font-weight:800;margin-left:6px;font-size:14px}
@@ -464,7 +468,7 @@ a{color:#7cc0ff}
 </section>
 </main>
 
-<div class="busy" id="busy" hidden><div class="dot"></div><div style="flex:1;min-width:0"><div id="busyTxt">Working…</div><div class="bbar" id="busyBar" hidden><i></i></div></div><button class="small" id="busyStop" hidden>Stop</button></div>
+<div class="busy" id="busy" hidden><div class="dot"></div><div style="flex:1;min-width:0"><div id="busyTxt" aria-live="polite">Working…</div><div class="bbar" id="busyBar" hidden><i></i></div><div class="busyMeta"><span id="busySub">Working…</span><span id="busyTime">0:00</span></div></div><button class="small" id="busyStop" hidden>Stop</button></div>
 <nav class="nav" aria-label="Main menu">
   <button data-v="vShoot" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Shoot<span class="badge" id="bShoot" hidden></span></button>
   <button data-v="vPile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Inventory<span class="badge" id="bPile" hidden></span></button>

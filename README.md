@@ -4,6 +4,15 @@ Snap photos of used stuff, get honest listings written by AI, and sell it on whi
 This is an installable web app (PWA) for Android Chrome and iPhone Safari, with real accounts, households
 with owner approval, offline use, and photo backup. It runs entirely on free tiers.
 
+## Principles
+LiquiDate is built in the spirit of tools like VLC: made for the people who use it, not to profit from them.
+
+- **Free, no ads, no tracking.** No analytics, no third-party trackers, no fonts or scripts from other companies. The only outside calls are the ones you set up: your own Supabase project and the AI provider you choose.
+- **Your data is yours.** Items and photos live on your phone and in a Supabase project you own. Save a full backup or a spreadsheet any time, erase the phone's copy, or delete your account and its cloud data, all from Setup.
+- **Sell in good faith.** The AI is told to describe items honestly: real condition, flaws up front, "untested" when it is, no hype or fake urgency, and no claims the photos or your notes don't support. It won't hide a known flaw even if asked.
+- **Sell safely.** Scam and lowball checks, safe meeting spots, and your address shared only after a pickup is set.
+- **Open.** The code is here to read, check and improve. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
 **Setup:** see [SETUP.md](SETUP.md) (about 20 minutes, three free accounts, no credit card).
 
 ## What's inside
@@ -23,3 +32,16 @@ npm ci
 npm test          # AI proxy unit tests + SQL access-rule tests + Playwright phone tests
 npm start         # local copy at http://localhost:4173 using the fake backend
 ```
+
+## Support
+LiquiDate is free and always will be: no paid tier, no locked features. If it helped you clear out your stuff and you'd like to chip in toward the work, there's an optional link at the bottom of the Setup screen. Running your own copy? Set `donateUrl` in `public/config.js` to show your own link, or leave it empty to hide it.
+
+## Contributing and running your own copy
+LiquiDate is community supported. Anyone can run their own copy with their own free Supabase project and their own AI key: see [SETUP.md](SETUP.md). To help build it, read [CONTRIBUTING.md](CONTRIBUTING.md), the [code of conduct](CODE_OF_CONDUCT.md) and the [roadmap](ROADMAP.md). Every pull request runs the full test suite.
+
+## License
+Copyright (C) 2026 LiquiDate contributors.
+
+LiquiDate is free software under the [GNU Affero General Public License v3.0 or later](LICENSE). You can use, study, change and share it. If you share a changed version, or run one as a website for others, you must offer its source code under the same license. It comes with no warranty.
+
+The bundled fonts (Archivo, Exo 2) are under the SIL Open Font License 1.1, and `public/vendor/` keeps each library's own license.

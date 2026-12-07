@@ -8,7 +8,7 @@ test("after the sale: replies, lowball polite no, delisted, sold-on sync, pickup
   await page.addInitScript(() => { window.__notes = []; window.Notification = class { constructor(t, o){ window.__notes.push(t); } static permission = "default"; static requestPermission(){ Notification.permission = "granted"; return Promise.resolve("granted"); } }; });
   await owner(page, "aftersale");
   await go(page, "vSetup");
-  await page.fill("#homeAddr", "9 Elm St, Springfield TX"); await page.press("#homeAddr", "Tab");
+  await page.fill("#homeAddr", "9 Elm St, Springfield IL"); await page.press("#homeAddr", "Tab");
   // alerts: all off by default, one switch per kind
   await page.locator("#fAlerts summary").click();
   await expect(page.locator("#alertSum")).toHaveText("all off");

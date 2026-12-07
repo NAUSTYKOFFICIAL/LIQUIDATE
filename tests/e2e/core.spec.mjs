@@ -97,8 +97,8 @@ test("buyer coming: pickup scheduler, scam check, quick replies, pay QR, tag, so
   const errs = watchErrors(page);
   await owner(page);
   await go(page, "vSetup");
-  await page.fill("#aCity", "Springfield, TX"); await page.press("#aCity", "Tab");
-  await page.fill("#homeAddr", "123 Main St, Springfield TX"); await page.press("#homeAddr", "Tab");
+  await page.fill("#aCity", "Springfield, IL"); await page.press("#aCity", "Tab");
+  await page.fill("#homeAddr", "123 Main St, Springfield IL"); await page.press("#homeAddr", "Tab");
   await page.fill("#aVenmo", "sam-test"); await page.press("#aVenmo", "Tab");
   await writeOne(page);
   // scam check
@@ -244,7 +244,7 @@ test("a new account lands on Shoot, and Setup has a way back to shooting", async
   await owner(page, "fresh");
   await expect(page.locator("#vShoot")).toBeVisible();
   await go(page, "vSetup");
-  await page.fill("#aCity", "Springfield, TX"); await page.locator("#aCity").dispatchEvent("change");
+  await page.fill("#aCity", "Springfield, IL"); await page.locator("#aCity").dispatchEvent("change");
   await expect(page.locator("#toast")).toContainText("Start shooting");
   await page.click("#goShoot");
   await expect(page.locator("#vShoot")).toBeVisible();

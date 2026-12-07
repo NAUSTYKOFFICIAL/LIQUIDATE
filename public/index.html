@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' data: blob: https: wss:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' data: blob: https: wss:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <script src="go.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -17,8 +17,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="LiquiDate">
 <meta name="format-detection" content="telephone=no">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=Exo+2:ital,wght@0,400;0,600;0,800;1,600;1,800&display=swap" rel="stylesheet">
+<link href="fonts/fonts.css" rel="stylesheet">
 <style>
 /* VOICE: quick, blunt, garage-sale practical. One thumb, one job per screen.
    IDEA: a manila hang tag and a sheet of neon price stickers, built as a phone app.
@@ -476,7 +475,7 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
   </details>
   <details class="fold" id="fArea"><summary><b>Area and getting paid</b></summary>
   <div class="card" style="margin-bottom:10px"><h3>Your area</h3><p class="why" style="margin-top:2px">Used for pickup lines, local prices and nearby donation spots.</p>
-    <label class="f" for="aCity">Town for pickup</label><input type="text" id="aCity" placeholder="e.g. Springfield, TX">
+    <label class="f" for="aCity">Town for pickup</label><input type="text" id="aCity" placeholder="e.g. Springfield, IL">
     <label class="f" for="aMetro">Metro area</label><input type="text" id="aMetro" placeholder="e.g. Dallas-Fort Worth">
     <label class="f" for="aCl">Craigslist area code (optional)</label><input type="text" id="aCl" placeholder="e.g. dal for Dallas. Leave blank to pick on Craigslist.">
   </div>
@@ -512,6 +511,10 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
     <div class="chips"><button class="small yel" id="bkSave">Save a backup</button><label class="btn small" style="position:relative">Restore from a backup<input id="bkLoad" type="file" accept=".json,application/json" style="position:absolute;width:1px;height:1px;opacity:0"></label></div>
     <p class="note" id="bkNote"></p>
   </div>
+  <div class="card" style="margin-bottom:10px"><h3>Your data</h3><p class="why" style="margin-top:2px">It's yours. No ads, no tracking, nothing sold. Save a backup above any time.</p>
+    <div class="chips"><button class="small" id="eraseGo">Erase this phone's copy</button></div>
+    <p class="note" style="margin-top:6px">Clears items, photos and settings stored on this phone. If you're signed in, your account's items stay in your cloud and come back when you sign in again; to remove them everywhere, use Delete my account under your account in Setup.</p>
+  </div>
   </details>
   <details class="fold" id="fFam"><summary><b>Family and people</b></summary>
   <div class="card" style="margin-bottom:10px" id="famCard"><h3>Family</h3><p class="why" style="margin-top:2px" id="famWhy">Family makes their own account and asks to join with your code. You approve them, then approve their items before they post.</p>
@@ -529,6 +532,7 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
     <label class="sw"><span><b>Show all options</b><small>Open every folded section</small></span><input type="checkbox" role="switch" id="expandOn"></label>
   </div>
   </details>
+  <p class="note" id="aboutLine" style="text-align:center;margin:14px 8px 4px">LiquiDate is free and open, with no ads or tracking. Sell honestly, safely and in good faith.<span id="sourceWrap" hidden> <a id="sourceLink" target="_blank" rel="noopener">Source code</a> (AGPL-3.0).</span><span id="donateWrap" hidden> If it helped, <a id="donateLink" target="_blank" rel="noopener">chip in toward its upkeep</a>. Always optional.</span></p>
 </section>
 </main>
 

@@ -93,3 +93,45 @@ test("shoot, list and sell one item end to end, surviving app restarts", async (
   expect(await errorsLogged(page)).toEqual([]);
   expect(errs).toEqual([]);
 });
+
+test("one photo of several items: set the count, get one listing each", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "multicount");
+  await go(page, "vShoot");
+  await shoot(page, ["p1.jpg"]);
+  await page.click("#reviewBtn");
+  await expect(page.locator(".cntrow .cnt")).toHaveText("1");
+  await page.click(".cntrow [data-cp]"); await page.click(".cntrow [data-cp]");
+  await expect(page.locator(".cntrow .cnt")).toHaveText("3");
+  await expect(page.locator(".cntnote")).toContainText("3 separate listings");
+  await page.click("#write");
+  await expect(page.locator("#vPile")).toBeVisible({timeout: 60_000});
+  await expect(page.locator("#list .item")).toHaveCount(3, {timeout: 60_000});
+  await expect(page.locator("#list")).toContainText("Matrix");
+  await expect(page.locator("#list")).toContainText("Inception");
+  expect(errs).toEqual([]);
+});
+
+test("box select: drag a box around each item, each box becomes its own listing", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page, "boxsel");
+  await go(page, "vShoot");
+  await shoot(page, ["p1.jpg"]);
+  await page.click("#reviewBtn");
+  await page.click("[data-boxsel]");
+  const img = page.locator("#bsImg"); await expect(img).toBeVisible();
+  const b = await img.boundingBox();
+  const drag = async (x0, y0, x1, y1) => { await page.mouse.move(b.x + b.width * x0, b.y + b.height * y0); await page.mouse.down(); await page.mouse.move(b.x + b.width * x1, b.y + b.height * y1, {steps: 4}); await page.mouse.up(); };
+  await drag(.05, .1, .45, .9); await drag(.55, .1, .95, .9);
+  await expect(page.locator("#bsWrap .bpr")).toHaveCount(2);
+  await expect(page.locator("#mYes")).toHaveText("Use 2 boxes = 2 listings");
+  await page.click("#mYes");
+  await expect(page.locator(".cntrow .cnt")).toHaveText("2");
+  await expect(page.locator("[data-boxsel]")).toHaveText("Boxes ✓ (2)");
+  const before = (await state()).ai.calls.length;
+  await page.click("#write");
+  await expect(page.locator("#vPile")).toBeVisible({timeout: 60_000});
+  await expect(page.locator("#list .item")).toHaveCount(2, {timeout: 60_000});
+  expect((await state()).ai.calls.slice(before).some(c => /List every separate item|separate items for sale in these photos/.test(c.head || ""))).toBe(false);
+  expect(errs).toEqual([]);
+});

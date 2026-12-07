@@ -432,7 +432,8 @@ $("condRow").addEventListener("click", e => { const b = e.target.closest("[data-
 /* ---------- review ---------- */
 const GROUP = (n, known) => `These ${n} photos were taken by someone photographing a pile of used items to sell. Each item usually has several photos (front, back, labels, damage), mostly taken one after another. Photos are numbered 1 to ${n} in the order attached.
 Group the photos by physical item: every photo of the same object goes in one group. A close-up of a label, serial plate, or damage belongs with the item it is on, usually the item in the photos just before or after it. Separate items that are different, even if similar (two different printers are two groups).
-${known ? `Items already found in earlier photos (reuse an id if a photo shows one of these same objects):\n${known}\n` : ""}Reply with only JSON: {"groups":[{"id":"${known ? "G1 if it is an existing item, else " : ""}new","label":"short name, e.g. 'Black Fender guitar amp'","photos":[1,2,3]}]}. Every photo number must appear exactly once.`;
+${known ? `Items already found in earlier photos (reuse an id if a photo shows one of these same objects):\n${known}\n` : ""}A single photo can show SEVERAL separate items for sale (for example 4 pedals laid out together, or a stack of DVDs). Keep that photo as one group, and set "count" to how many separate items for sale it shows: each pedal, tool, game or book counts as one; power supplies, cables and cases that belong to an item do not. Labels name only the item(s), never the table, floor or background.
+Reply with only JSON: {"groups":[{"id":"${known ? "G1 if it is an existing item, else " : ""}new","label":"short name, e.g. 'Black Fender guitar amp' or '4 guitar effects pedals'","count":1,"photos":[1,2,3]}]}. Every photo number must appear exactly once.`;
 async function aiSortPhotos(list){
   const size = Math.max(2, Math.min(imgLimit, 20)), found = [];
   for (let s = 0; s < list.length; s += size) {
@@ -447,7 +448,8 @@ async function aiSortPhotos(list){
       nums.forEach(n => used.add(n));
       const m = /^G(\d+)$/i.exec(String(g.id || ""));
       let tgt = m ? found[Number(m[1]) - 1] : null;
-      if (!tgt) { tgt = {label: String(g.label || "Item").slice(0, 60), ph: []}; found.push(tgt); }
+      if (!tgt) { tgt = {label: cleanLabel(String(g.label || "Item")).slice(0, 60) || "Item", ph: []}; found.push(tgt); }
+      tgt.count = Math.max(tgt.count || 1, Math.min(20, Math.round(Number(g.count)) || 1));
       nums.forEach(n => tgt.ph.push(chunk[n - 1]));
     }
     chunk.forEach((p, i) => { if (!used.has(i + 1)) found.push({label: "", ph: [p]}); });
@@ -456,7 +458,7 @@ async function aiSortPhotos(list){
 }
 async function reassign(found, keepNums){
   let n = keepNums ? 0 : Math.max(0, ...tray.map(p => p.n));
-  for (const g of found) { n++; meta[n] = {...(meta[n] || {}), label: g.label || meta[n]?.label || ""}; for (const p of g.ph) { p.n = n; await putPhoto(p); } }
+  for (const g of found) { n++; meta[n] = {...(meta[n] || {}), label: g.label || meta[n]?.label || "", count: g.count > 1 ? g.count : undefined, boxes: undefined}; for (const p of g.ph) { p.n = n; await putPhoto(p); } }
   curN = n + 1; await saveMeta();
 }
 $("reviewBtn").onclick = async () => {
@@ -489,6 +491,8 @@ function renderGroups(){
   $("groupHead").textContent = `${nums.length} item${nums.length === 1 ? "" : "s"} to list`;
   $("write").textContent = nums.length === 1 ? "Write the listing" : `Write all ${nums.length} listings`;
   $("groups").innerHTML = groups.map((g, gi) => `<div class="grp"><div class="gh"><b>${gi + 1}. ${esc(g.label || "Item")}</b><span>${g.ph.length} photo${g.ph.length === 1 ? "" : "s"}</span></div>
+    <div class="cntrow"><span>Separate items in ${g.ph.length === 1 ? "this photo" : "these photos"}</span><button class="small" data-cm="${g.n}" aria-label="One fewer item"${(g.count || 1) <= 1 ? " disabled" : ""}>−</button><b class="cnt">${g.count || 1}</b><button class="small" data-cp="${g.n}" aria-label="One more item">+</button><button class="small" data-boxsel="${g.n}">${(g.boxes || []).length ? `Boxes ✓ (${g.boxes.length})` : "Box select"}</button></div>
+    ${(g.count || 1) > 1 ? `<p class="note cntnote">${(g.boxes || []).length ? `Each box becomes its own listing with a cropped photo.` : `The AI will find each one and write ${g.count} separate listings. If it mixes them up, tap Box select and drag a box around each item.`}</p>` : ""}
     <div class="thumbs">${g.ph.map(p => `<figure><img alt="" src="${esc(p.u)}"><select data-p="${esc(p.id)}" aria-label="Move this photo">${groups.map((x, k) => `<option value="${x.n}"${x.n === g.n ? " selected" : ""}>Item ${k + 1}</option>`).join("")}<option value="new">New item</option><option value="x">Delete photo</option></select></figure>`).join("")}</div>
     <details class="more"><summary>${g.note || g.ship || g.box ? "Notes: " + esc([g.note, g.box ? "original box" : "", g.ship === "local" ? "pickup only" : g.ship === "ship" ? "will ship" : ""].filter(Boolean).join(", ")) : "Add notes, box or delivery"}</summary>
       <input type="text" class="gnote" data-n="${g.n}" value="${esc(g.note || "")}" placeholder="e.g. no HDD, no GPU / doesn't power on">
@@ -506,6 +510,43 @@ $("groups").addEventListener("change", async e => {
   else { p.n = t.value === "new" ? nextN() : Number(t.value); await putPhoto(p); }
   renderShot(); renderGroups();
 });
+$("groups").addEventListener("click", e => {
+  const b = e.target.closest("[data-cm],[data-cp],[data-boxsel]"); if (!b) return;
+  if (b.dataset.boxsel) { boxSelect(Number(b.dataset.boxsel)); return; }
+  const n = Number(b.dataset.cm || b.dataset.cp), m = (meta[n] ||= {});
+  m.count = Math.max(1, Math.min(20, (m.count || 1) + (b.dataset.cp ? 1 : -1))); if ((m.boxes || []).length && m.boxes.length !== m.count) m.boxes = undefined;
+  saveMeta(); renderGroups();
+});
+// Box select: drag a box around each item in a review photo. Each box becomes its own listing.
+function boxSelect(n){
+  const ph = tray.filter(p => p.n === n); if (!ph.length) return;
+  const m = (meta[n] ||= {}); let pi = 0, boxes = (m.boxes || []).map(b => ({...b})), st = null, draw = null;
+  ask(`<h2 style="margin-top:0">Box select</h2><p class="why" style="margin:0 0 6px">Drag a box around each item for sale, one at a time. Each box becomes its own listing.</p>
+    <div class="bpwrap" id="bsWrap"><img alt="Photo" draggable="false" id="bsImg"></div>
+    <div class="chips">${ph.length > 1 ? `<button class="small" id="bsPrev">‹ Photo</button><button class="small" id="bsNext">Photo ›</button>` : ""}<button class="small" id="bsUndo">Undo last box</button><button class="small" id="bsClear">Clear</button></div>
+    <div class="chips"><button id="mNo">Cancel</button><button class="go" id="mYes" style="width:auto">Use boxes</button></div>`, () => {});
+  const wrap = $("bsWrap"), img = $("bsImg");
+  const show = () => {
+    img.src = ph[pi].u || ph[pi].url || ph[pi].thumb; wrap.querySelectorAll(".bpr").forEach(x => x.remove());
+    [...boxes.map((b, k) => ({...b, k})).filter(b => b.photo === pi + 1), ...(draw ? [{box: draw, k: -1}] : [])].forEach(b => { const r = document.createElement("i"); r.className = "bpr"; r.textContent = b.k >= 0 ? b.k + 1 : ""; Object.assign(r.style, {top: b.box[0] / 10 + "%", left: b.box[1] / 10 + "%", height: (b.box[2] - b.box[0]) / 10 + "%", width: (b.box[3] - b.box[1]) / 10 + "%"}); wrap.appendChild(r); });
+    $("mYes").textContent = boxes.length >= 2 ? `Use ${boxes.length} boxes = ${boxes.length} listings` : "Draw at least 2 boxes";
+  };
+  const at = e => { const b = img.getBoundingClientRect(); return [Math.min(1000, Math.max(0, (e.clientY - b.top) / b.height * 1000)), Math.min(1000, Math.max(0, (e.clientX - b.left) / b.width * 1000))]; };
+  wrap.addEventListener("pointerdown", e => { e.preventDefault(); st = at(e); wrap.setPointerCapture?.(e.pointerId); draw = [st[0], st[1], st[0], st[1]]; show(); });
+  wrap.addEventListener("pointermove", e => { if (!st) return; const p = at(e); draw = [Math.min(st[0], p[0]), Math.min(st[1], p[1]), Math.max(st[0], p[0]), Math.max(st[1], p[1])].map(Math.round); show(); });
+  wrap.addEventListener("pointerup", () => { if (st && draw && draw[2] - draw[0] >= 20 && draw[3] - draw[1] >= 20) { boxes.push({photo: pi + 1, box: draw}); toast(`Box ${boxes.length} saved. Drag around the next item.`); } st = null; draw = null; show(); });
+  $("modalBody").addEventListener("click", e => {
+    if (e.target.id === "bsPrev" || e.target.id === "bsNext") { pi = (pi + (e.target.id === "bsNext" ? 1 : ph.length - 1)) % ph.length; show(); }
+    if (e.target.id === "bsUndo") { boxes.pop(); show(); }
+    if (e.target.id === "bsClear") { boxes = []; show(); }
+  });
+  $("mYes").onclick = () => {
+    if (boxes.length === 1) { toast("Draw a box around each item, at least 2. Or tap Cancel."); return; }
+    $("modal").hidden = true; m.boxes = boxes.length ? boxes : undefined; m.count = boxes.length || m.count; saveMeta(); renderGroups();
+    if (boxes.length) toast(`${boxes.length} items boxed. Each gets its own listing when you tap Write.`);
+  };
+  show();
+}
 $("groups").addEventListener("input", e => { if (e.target.classList.contains("gnote")) { (meta[e.target.dataset.n] ||= {}).note = e.target.value; clearTimeout(e.target._t); e.target._t = setTimeout(saveMeta, 500); } });
 
 /* ---------- AI writing ---------- */
@@ -603,6 +644,7 @@ async function writeAll(){
     busy(lbl(), {pct: (i + .15) / todo.length * 100, steps: WRITE_STEPS, restart: true, stop: () => { stopWrite = true; }}); clearInterval(window._wt); window._wt = setInterval(() => { if (!$("busy").hidden && !stopWrite) { $("busyTxt").textContent = lbl(); $("busyBar").firstChild.style.width = Math.min(98, (i + Math.min(.9, .15 + (Date.now() - t0) / 40000)) / todo.length * 100) + "%"; } }, 1000);
     try {
       const notes = [(g.codes || []).length ? `CODES READ FROM THE PHOTOS by the phone (exact, trust these over guesses): ${g.codes.map(c => `${c.kind} ${c.value}`).join("; ")}. Use a UPC or model number to identify the exact product, edition and specs, and price it from sold listings of that exact product. If a QR code is a product or manufacturer link, use what it tells you.` : "", g.cat && g.cat !== "general" ? `Category: ${SHOTCATS[g.cat]?.n}.${SHOTCATS[g.cat]?.ask ? ` For this kind of item, buyers want: ${SHOTCATS[g.cat].ask}. Mention what you can see, and put what you can't confirm in "questions".` : ""}` : "", g.label ? `Rough guess at what it is (may be wrong): ${g.label}` : "", g.note ? `ITEM NOTES (facts, override photos): ${g.note}` : "", g.box ? BOXTXT : "", condTxt(g.cond), SHIPTXT[g.ship] || "", all ? `Seller's notes for every item: ${all}` : ""].filter(Boolean).join("\n");
+      if ((g.count || 1) > 1 || (g.boxes || []).length > 1) { const k = await writeMulti(g, i, todo.length); done += k; if (k) last = null; continue; }
       const f = await draft(imgLimit ? aiPick(g.ph).map(p => p.blob) : [], notes);
       const it = {id: newId(), who: newWho(), status: "inv", posted: {}, created: Date.now(), thumb: g.ph[0]?.thumb || "", hint: all, notes: (g.note || "").split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), ...f};
       it.ship = g.ship || (f.shippable ? "ship" : "local"); fixSite(it);
@@ -626,6 +668,26 @@ async function writeAll(){
     if (done === 1 && last) { setTab("inv"); showView("vPile"); openEditor(last); }
     else { setTab("inv"); showView("vPile"); toast(`${done} items added to your inventory, with values. Decide what to sell.`); }
   }
+}
+
+// A photo with several items: park it as one placeholder, find each item (or use the seller's boxes), then write one listing per item.
+// If anything fails the placeholder stays in inventory with its photos, so Split can finish later.
+async function writeMulti(g, i, total){
+  clearInterval(window._wt);
+  const n = g.boxes?.length > 1 ? g.boxes.length : g.count;
+  busy(g.boxes?.length > 1 ? `Cropping your ${n} boxes…` : `AI is finding the ${n} items in the photo…`, {pct: (i + .1) / total * 100, steps: ["Looking at the photo…", "Picking out each item…", "Drawing a box around each one…", "Almost done…"], restart: true});
+  const it = {id: newId(), who: newWho(), status: "inv", posted: {}, created: Date.now(), thumb: g.ph[0]?.thumb || "", title: cleanLabel(g.label) || `Lot of ${n} items`, desc: "", price: 0, cond: g.cond || "Good", cat: "", site: "facebook", also: [], notes: (g.note || "").split(/[,;\n]+/).map(x => x.trim()).filter(Boolean), ship: g.ship || "ship", multi: [], ins: {room: g.room || ""}, shotCat: g.cat || "general"};
+  if (g.box) it.box = true;
+  photoMem[it.id] = g.ph;
+  for (const p of g.ph) { p.itemId = it.id; await putPhoto(p); }
+  tray = tray.filter(p => !g.ph.includes(p)); delete meta[g.n];
+  await save(it);
+  let list = [];
+  if (g.boxes?.length > 1) list = g.boxes.map((b, k) => ({label: `the item in the cropped photo (item ${k + 1} of ${n}${g.label ? `, from: ${cleanLabel(g.label)}` : ""})`, photo: b.photo, box: b.box}));
+  else { try { list = await findItems(g.ph, n); } catch (e) { reportErr(e?.message || e?.code || e); } }
+  if (list.length < 2) { toast(`Couldn't pick out the ${n} items. It's in your inventory as one lot: open it and tap Split, then Box to mark each one.`); return 0; }
+  it.multi = list; await save(it);
+  return await splitItem(it, list, "each");
 }
 
 /* ---------- editor ---------- */
@@ -930,6 +992,15 @@ function renderMulti(){
   b.innerHTML = `<b>These photos show ${m.length} separate items:</b> ${esc(m.map(x => x.label).join(", "))}. How do you want to sell them?
     <div class="chips" style="margin-top:8px"><button class="go small" data-split="each" style="width:auto">Choose: split or pair…</button><button class="small" data-split="bundle">Keep as one bundle</button><button class="small" data-split="both">Both: bundle and each</button><button class="small" data-split="ignore">Only the ${esc(m[0].label)}, the rest is background</button></div>`;
 }
+// Pick out each separate item in a photo set, with a box around each for cropping. count: what the seller says, when they set it.
+async function findItems(all, count = 0){
+  const ph = aiPick(all);
+  if (!ph.length) throw {code: "no_photos", message: "This item's photos aren't on this phone yet."};
+  const r = await Promise.race([new Promise((_, rej) => setTimeout(() => rej({code: "timeout"}), 80000)), sample.json(`${count > 1 ? `The seller says there are exactly ${count} separate items for sale in these photos. Return exactly ${count} entries. ` : ""}List every separate item for sale visible in these photos (for example each DVD, game, book, pedal or tool), one entry per physical item. Count carefully: two similar pedals side by side are TWO items, even if they look alike. Names describe only the item itself, never the table, floor or background. Accessories that belong to an item (power supply, AC adapter, cables, case, remote) are NOT separate items; leave them out. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Photos are numbered 1 to ${Math.min(ph.length, imgMax)} in the order attached. For each item also give where it is, so it can be cropped: "photo" (which photo shows it best) and "box" [ymin, xmin, ymax, xmax] scaled 0 to 1000 around just that item. Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'","photo":1,"box":[0,0,1000,1000]}]}. Up to 20 items.`, {images: imgLimit ? ph.map(p => p.blob) : undefined, cache: false})]);
+  return (r?.items || []).map(x => ({label: cleanLabel(String(x?.label || "").trim()), photo: all.indexOf(ph[Math.min(ph.length, Math.max(1, Number(x?.photo) || 1)) - 1]) + 1 || 1, box: Array.isArray(x?.box) && x.box.length === 4 && x.box.every(n => Number.isFinite(Number(n))) ? x.box.map(Number) : null})).filter(x => x.label).slice(0, 20);
+}
+// "Pedal on wooden table" -> "Pedal": the table is not for sale.
+const cleanLabel = t => String(t || "").replace(/\s+(?:sitting |resting |laid out |lying )?(?:on|atop|against|in front of)\s+(?:a |an |the )?(?:[a-z-]+ ){0,2}(?:table|floor|desk|counter|countertop|carpet|rug|bed|shelf|surface|background|wall|blanket|couch|tabletop)\b.*$/i, "").trim();
 function splitAsk(){
   const it = cur, start = (it.multi || []).map(x => x.label);
   ask(`<h2 style="margin-top:0">Split into separate items</h2>
@@ -970,11 +1041,7 @@ function splitAsk(){
     const t0 = Date.now(), tick = () => { const n = $("splitNote"); if (!n) return clearInterval(tk); const sec = Math.round((Date.now() - t0) / 1000); n.innerHTML = `<span class="dot" style="display:inline-block;vertical-align:middle;margin-right:8px"></span>Looking at the photos… ${sec}s${sec > 15 ? " (can take up to a minute)" : ""}`; };
     const tk = setInterval(tick, 1000); tick();
     try {
-      const all = photosOf(it), ph = aiPick(all);
-      if (!ph.length) throw {code: "no_photos", message: "This item's photos aren't on this phone yet."};
-      const r = await Promise.race([new Promise((_, rej) => setTimeout(() => rej({code: "timeout"}), 80000)), sample.json(`List every separate item for sale visible in these photos (for example each DVD, game, book, pedal or tool), one entry per physical item. Count carefully: two similar pedals side by side are TWO items, even if they look alike. Accessories that belong to an item (power supply, AC adapter, cables, case, remote) are NOT separate items; leave them out. Read titles and models from spines, covers and labels; if a title can't be read, describe it briefly ("Unreadable DVD, blue spine"). Photos are numbered 1 to ${Math.min(ph.length, imgMax)} in the order attached. For each item also give where it is, so it can be cropped: "photo" (which photo shows it best) and "box" [ymin, xmin, ymax, xmax] scaled 0 to 1000 around just that item. Reply with only JSON {"items":[{"label":"short name with format, e.g. 'The Matrix (DVD)'","photo":1,"box":[0,0,1000,1000]}]}. Up to 20 items.`, {images: imgLimit ? ph.map(p => p.blob) : undefined, cache: false})]);
-      clearInterval(tk);
-      const items2 = (r?.items || []).map(x => ({label: String(x?.label || "").trim(), photo: all.indexOf(ph[Math.min(ph.length, Math.max(1, Number(x?.photo) || 1)) - 1]) + 1 || 1, box: Array.isArray(x?.box) && x.box.length === 4 && x.box.every(n => Number.isFinite(Number(n))) ? x.box.map(Number) : null})).filter(x => x.label).slice(0, 20);
+      const items2 = await findItems(photosOf(it));
       const L = items2.map(x => x.label);
       if (!$("splitRows")) return;
       if (L.length) { setRows(items2); $("splitNote").textContent = `Found ${L.length}. Fix any names, untick or remove what you don't want, tick Bundle to pair items.`; }
@@ -1009,7 +1076,7 @@ async function cropPhoto(p, box){
   return {id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n: 0, t: Date.now(), blob, small: await new Promise(r => sm.toBlob(r, "image/jpeg", .7)), thumb: t.toDataURL("image/jpeg", .6), crop: true};
 }
 async function splitItem(it, list, mode, bundle = []){
-  if (!sample) { aiOff(); return; }
+  if (!sample) { aiOff(); return 0; }
   const src = photosOf(it), made = [], jobs = [...list.map(x => ({x})), ...(bundle.length > 1 ? [{bundle}] : [])];
   for (const [i, job] of jobs.entries()) {
     const name = job.bundle ? `bundle of ${job.bundle.length}` : job.x.label;
@@ -1035,19 +1102,20 @@ async function splitItem(it, list, mode, bundle = []){
     } catch (e) { reportErr(`Split ${name}: ${e?.code || ""} ${e?.message || e}`); toast(errMsg(e) || `Couldn't write ${name}.`); if (STOP.includes(e?.code)) break; }
   }
   busy();
-  if (!made.length) return;
+  if (!made.length) return 0;
   const left = jobs.filter(j => !j.done && j.x).map(j => j.x);
   if (left.length || jobs.some(j => !j.done)) {
     // never lose an item: keep the original, holding the ones still to do, so Split can finish them later
     const b = {...it, multi: left, multiDone: !left.length};
     await save(b); if (cur?.id === it.id) { cur = b; openEditor(cur); }
     setTab("inv"); toast(`${made.length} of ${jobs.length} listings added. ${left.length ? `Couldn't finish ${left.map(x => x.label).join(", ")}, so the original photo is kept. Open it and tap Split again for the rest.` : ""}`);
-    return;
+    return made.length;
   }
   if (mode === "each") { closeEditor(); await remove(it.id); }
   else { const b = {...it, multiDone: true, notes: [...new Set([...(it.notes || []), "Lot of everything"])]}; await save(b); if (cur?.id === it.id) { cur = b; renderMulti(); } }
   cloudSync?.();
   setTab("inv"); toast(`${made.length} listing${made.length === 1 ? "" : "s"} added to Undecided${mode === "both" ? ", and the original lot is kept" : ""}.`);
+  return made.length;
 }
 async function addItemPhotos(e){
   const files = [...e.target.files].slice(0, 20); e.target.value = "";

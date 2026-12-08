@@ -21,7 +21,9 @@ test("invite-only: no invite is refused, a one-time invite link works once", asy
   await walk.goto("/"); await walk.click("#gUp");
   await expect(walk.locator("#gateBody")).toContainText("Terms of Use and Privacy");
   await walk.fill("#gEmail", email("walkin")); await walk.fill("#gPw", "password123"); await walk.click("#gGo");
-  await expect(walk.locator("#gateMsg")).toContainText("invite-only");
+  await expect(walk.locator("#gateMsg")).toContainText("Enter the invite code");
+  await walk.fill("#gInv", "NOPE1234"); await walk.click("#gGo");
+  await expect(walk.locator("#gateMsg")).toContainText("invite code didn't work");
   await wctx.close();
 
   // The friend opens the invite link: lands on sign-up with the code filled in, and gets in
@@ -34,12 +36,21 @@ test("invite-only: no invite is refused, a one-time invite link works once", asy
   await expect(friend.locator("#gJoin, #gNew").first()).toBeVisible();
   await fctx.close();
 
+  // A phone that used "phone only, no account" before still lands on sign-up from an invite link
+  const lctx = await browser.newContext(info.project.use);
+  const loc = await lctx.newPage();
+  await loc.goto("/"); await loc.click("#gLocal");
+  await loc.goto(link.replace(/^https?:\/\/[^/]+/, ""));
+  await expect(loc.locator("#gGo")).toHaveText("Create account");
+  await expect(loc.locator("#gInv")).toHaveValue(link.split("=")[1]);
+  await lctx.close();
+
   // The same link can't be used twice
   const sctx = await browser.newContext(info.project.use);
   const second = await sctx.newPage();
   await second.goto(link.replace(/^https?:\/\/[^/]+/, ""));
   await second.fill("#gEmail", email("second")); await second.fill("#gPw", "password123"); await second.click("#gGo");
-  await expect(second.locator("#gateMsg")).toContainText("invite-only");
+  await expect(second.locator("#gateMsg")).toContainText("already used");
   await sctx.close();
   expect(errs).toEqual([]); expect(errsF).toEqual([]);
 });

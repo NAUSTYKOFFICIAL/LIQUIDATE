@@ -2319,7 +2319,8 @@ async function showInvite(){
   let link = "";
   try { link = await PL.appInviteLink(); } catch (err) { toast(err?.message || "Couldn't make an invite. Try again."); if (b) b.disabled = false; return; }
   if (b) b.disabled = false;
-  const msg = `You're invited to LiquiDate, the app I use to sell my stuff. Tap to make your account: ${link}`;
+  const code = new URL(link).searchParams.get("invite") || "";
+  const msg = `You're invited to LiquiDate, the app I use to sell my stuff. Tap to make your account: ${link}${code ? `\nYour invite code, if it asks: ${code}` : ""}`;
   ask(`<h2 style="margin-top:0">Invite a friend</h2>${qrSvg(link)}<p class="why" style="text-align:center">In person: they point their phone camera at this. Not here: text them the link.</p>
     <div class="chips" style="justify-content:center">${navigator.share ? `<button class="small yel" id="invShare">Text or share the link</button>` : ""}<button class="small" id="invCopy">Copy link</button><a class="btn small" href="sms:?&body=${encodeURIComponent(msg)}">Text it</a></div>
     <input readonly id="acInvLink" value="${esc(link)}" aria-label="Invite link" style="width:100%;margin:8px 0 0">

@@ -337,7 +337,8 @@ function friendly(e){
   if (/email not confirmed/i.test(m)) return "Confirm your email first: open the link we sent you, then sign in.";
   if (/password.*(at least|short|6)/i.test(m)) return "Use a password with at least 8 characters.";
   if (/rate limit|too many/i.test(m)) return "Too many tries. Wait a minute and try again.";
-  if (/database error saving new user|invite-only/i.test(m)) return "LiquiDate is invite-only. Ask the person who shared it with you for an invite link, then open that link.";
+  if (/database error saving new user|invite-only/i.test(m) && e?.liqInvite === "none") return "Enter the invite code from your invite link. No link yet? Ask the person who uses LiquiDate to tap Invite a friend in Setup, then open the link they send.";
+  if (/database error saving new user|invite-only/i.test(m)) return e?.liqInvite ? "That invite code didn't work. It may be mistyped, already used or older than 14 days. Ask your friend for a new invite link." : "LiquiDate is invite-only. Ask the person who shared it with you for an invite link, then open that link.";
   if (/storage limit/i.test(m)) return "This household has reached its storage limit. Delete old items or ask the owner.";
   return m.slice(0, 200);
 }
@@ -364,7 +365,7 @@ function showSignIn(mode = "in"){
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { gateMsg("Enter your email address."); return; }
     if (pw.length < (up ? 8 : 1)) { gateMsg(up ? "Use a password with at least 8 characters." : "Enter your password."); return; }
     busyBtn($("gGo"), up ? "Creating…" : "Signing in…", async () => {
-      if (up) { const r = await B.signUp(email, pw, ($("gInv")?.value || "").toUpperCase().replace(/[^A-Z0-9]/g, "")); LS.del("liq-invite"); if (r.needsConfirm) { gate(`<h2>Check your email</h2><p>We sent a confirmation link to <b>${esc(email)}</b>. Open it on this phone, then come back and sign in.</p><button class="go" id="gBack">Back to sign in</button>`); $("gBack").onclick = () => showSignIn(); return; } }
+      if (up) { const inv = ($("gInv")?.value || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); const r = await B.signUp(email, pw, inv).catch(e => { if (e && typeof e === "object") e.liqInvite = inv || "none"; throw e; }); LS.del("liq-invite"); if (r.needsConfirm) { gate(`<h2>Check your email</h2><p>We sent a confirmation link to <b>${esc(email)}</b>. Open it on this phone, then come back and sign in.</p><button class="go" id="gBack">Back to sign in</button>`); $("gBack").onclick = () => showSignIn(); return; } }
       else await B.signIn(email, pw);
       await afterAuth();
     });
@@ -495,7 +496,7 @@ async function boot(){
   }
   B.onAuth((ev) => { if (ev === "PASSWORD_RECOVERY") showNewPassword(); if (ev === "SIGNED_OUT" && started) location.replace(location.pathname); });
   if (/type=recovery/.test(location.hash)) { await sleep(300); if (await B.session()) { showNewPassword(); return; } }
-  if (LS.get("liq-mode") === "local" && !joinParam) { startApp(null); return; }
+  if (LS.get("liq-mode") === "local" && !joinParam && !inviteParam) { startApp(null); return; }
   const s = await B.session().catch(() => null);
   if (!s) { showSignIn(LS.get("liq-join") || LS.get("liq-invite") ? "up" : "in"); return; }
   await afterAuth();

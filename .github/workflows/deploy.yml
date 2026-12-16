@@ -13,6 +13,8 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci
       - run: node --test tests/ai.test.mjs
+      - name: Auto-fill add-on carries the app's current fill rules
+        run: node scripts/build-extension.mjs && git diff --exit-code extension/rules.js
       - run: sudo apt-get install -y postgresql >/dev/null && bash tests/sql/run.sh
       - run: npx playwright install --with-deps chromium
       - name: Core phone flows (shoot, split, list, sell) must pass
@@ -42,6 +44,8 @@ jobs:
         run: |
           if grep -rEn "sb_secret_[A-Za-z0-9_-]{10,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-proj-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,}" public/ --exclude-dir=vendor; then echo "A secret-looking value is in public/. Remove it."; exit 1; fi
           if grep -Eo "eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+" public/config.js | cut -d. -f2 | base64 -d 2>/dev/null | grep -q service_role; then echo "config.js holds a service_role key"; exit 1; fi
+      - name: Pack the auto-fill add-on for download from Setup
+        run: node scripts/build-extension.mjs --zip
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: public }

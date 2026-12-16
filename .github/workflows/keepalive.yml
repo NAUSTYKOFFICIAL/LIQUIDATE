@@ -1,0 +1,24 @@
+name: Keep the Supabase server awake
+# The free Supabase plan pauses a project after 7 days without use, and then nobody can sign in.
+# A tiny read every 3 days counts as use. If the server is already asleep this run fails, and GitHub
+# emails the repo owner: sign in at supabase.com and tap Restore project.
+on:
+  schedule: [{cron: "17 14 */3 * *"}]
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the server address from public/config.js and ping it
+        run: |
+          URL=$(grep -oE 'supabaseUrl: *"[^"]+"' public/config.js | cut -d'"' -f2)
+          KEY=$(grep -oE 'supabaseAnonKey: *"[^"]+"' public/config.js | cut -d'"' -f2)
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "No Supabase address in config.js; nothing to keep awake."; exit 0; fi
+          CODE=$(curl -s -o /tmp/r.txt -w '%{http_code}' --max-time 30 "$URL/rest/v1/docs?select=id&limit=1" -H "apikey: $KEY")
+          echo "Database answered $CODE"; head -c 300 /tmp/r.txt; echo
+          CODE2=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$URL/auth/v1/settings" -H "apikey: $KEY")
+          echo "Sign-in service answered $CODE2"
+          if [ "$CODE" -ge 500 ] || [ "$CODE" = "000" ] || [ "$CODE2" -ge 500 ] || [ "$CODE2" = "000" ]; then
+            echo "::error::The Supabase server looks asleep or down. Sign in at https://supabase.com/dashboard and tap Restore project."; exit 1; fi

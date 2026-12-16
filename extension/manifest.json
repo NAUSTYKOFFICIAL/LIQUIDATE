@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "LiquiDate Autofill",
+  "version": "1.0.1",
+  "description": "Fills eBay, Facebook Marketplace, Craigslist and Reverb listing forms with what LiquiDate wrote, photos included. You still press Post.",
+  "icons": {"128": "icons/icon-128.png"},
+  "permissions": ["storage", "unlimitedStorage"],
+  "content_scripts": [
+    {
+      "matches": ["https://naustykofficial.github.io/LIQUIDATE/*", "http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://*.ebay.com/*", "https://*.facebook.com/*", "https://*.craigslist.org/*", "https://reverb.com/*", "https://*.reverb.com/*"],
+      "js": ["rules.js", "fill.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

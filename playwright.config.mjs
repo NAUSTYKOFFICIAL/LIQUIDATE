@@ -13,8 +13,9 @@ export default defineConfig({
   use: {baseURL: "http://localhost:4173", trace: "retain-on-failure", permissions: ["clipboard-read", "clipboard-write"]},
   webServer: {command: "node tests/server.mjs 4173", url: "http://localhost:4173/config.js", reuseExistingServer: true},
   projects: [
-    {name: "android", use: {...devices["Pixel 7"]}},
-    {name: "iphone", use: iphone},
+    {name: "android", use: {...devices["Pixel 7"]}, testIgnore: /autofill/},
+    {name: "iphone", use: iphone, testIgnore: /autofill/},
+    {name: "computer", testMatch: /autofill/},   // loads the real LiquiDate Autofill add-on into Chrome
     {name: "small-android", use: {...devices["Galaxy S8"]}, testMatch: /layout/}
   ]
 });

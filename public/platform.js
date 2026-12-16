@@ -80,6 +80,7 @@ function supabaseBackend(url, key){
     },
     async upload(path, blob){ must(await sb.storage.from("photos").upload(path, blob, {contentType: blob.type || "image/jpeg", upsert: true})); },
     async download(path){ return must(await sb.storage.from("photos").download(path)); },
+    async signedUrl(path, secs){ return must(await sb.storage.from("photos").createSignedUrl(path, secs)).signedUrl; },
     async remove(path){ must(await sb.storage.from("photos").remove([path])); },
     async ai(body){
       let r;
@@ -144,6 +145,7 @@ function mockBackend(base){
     async upload(path, blob){ const b64 = await blobB64(blob); await call("/storage/upload", {path, type: blob.type || "image/jpeg", b64}); },
     async download(path){ const r = await call("/storage/download", {path}); return await (await fetch(`data:${r.type};base64,${r.b64}`)).blob(); },
     remove: path => call("/storage/remove", {path}),
+    async signedUrl(path, secs){ return (await call("/storage/sign", {path, secs})).url; },
     async ai(body){ try { return await call("/ai", body); } catch (e) { throw {code: e.offline ? "offline" : e.code || "upstream_error", message: e.message}; } }
   };
 }
@@ -274,7 +276,9 @@ function makeCaps(B, ctx){
   const assets = B && ctx.hh ? {
     async upload(blob){ const id = `${ctx.hh}/${ctx.uid}/${rid()}.jpg`; try { await B.upload(id, blob); } catch (e) { throw Object.assign(new Error(errOf(e, "upload failed")), {code: /exceed|too large|quota|413/i.test(errOf(e)) ? "quota_exceeded" : isOffline(e) ? "offline" : "upload_failed"}); } return {id}; },
     async delete(id){ if (String(id).startsWith(ctx.hh + "/")) await B.remove(id); },
-    async fetch(id){ return await B.download(id); }
+    async fetch(id){ return await B.download(id); },
+    // A temporary public link to one backed-up photo, for a site that fetches photos itself (Reverb).
+    async link(id, secs = 3 * 86400){ return await B.signedUrl(id, secs); }
   } : null;
   const sample = B && ctx.hh ? {
     async limits(){ return {images: {maxCount: 5}}; },
@@ -331,7 +335,9 @@ function gateMsg(m, bad = true){ const n = $("gateMsg"); if (n) { n.textContent 
 async function busyBtn(btn, label, fn){ const t = btn.textContent; btn.disabled = true; btn.textContent = label; try { await fn(); } catch (e) { gateMsg(friendly(e)); } finally { btn.disabled = false; btn.textContent = t; } }
 function friendly(e){
   const m = errOf(e, "Something went wrong.");
-  if (isOffline(e)) return "You're offline. Connect to the internet and try again.";
+  if (isOffline(e)) return navigator.onLine && CFG.supabaseUrl
+    ? "Can't reach the LiquiDate server, but your internet works. The server is probably asleep: the free Supabase plan pauses it after a week without use. The owner signs in at supabase.com and taps Restore project. Then try again in a couple of minutes."
+    : "You're offline. Connect to the internet and try again.";
   if (/invalid login|invalid credentials/i.test(m)) return "That email and password don't match. Try again or reset your password.";
   if (/already registered|already exists/i.test(m)) return "That email already has an account. Sign in instead.";
   if (/email not confirmed/i.test(m)) return "Confirm your email first: open the link we sent you, then sign in.";

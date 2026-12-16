@@ -1141,12 +1141,42 @@ async function copy(text){ try { await navigator.clipboard.writeText(text); retu
 $("posts").addEventListener("click", async e => {
   const a = e.target.closest("a[data-k]"), m = e.target.closest("[data-mark]"), c = e.target.closest("[data-copy]"), off = e.target.closest("[data-off]");
   if (off) { flush(); offAsk(off.dataset.off); return; }
-  if (a) { flush(); const k = a.dataset.k; lastSite = k; const ok = await copy(listingText(cur, k).all); renderPosts(); toast(ok ? `Copied. Paste into ${SITES[k].name}, add photos, then tap Posted it.` : "Couldn't copy automatically. Use the Copy buttons."); }
+  if (a) { flush(); const k = a.dataset.k; lastSite = k; const filled = sendFill(cur), ok = await copy(listingText(cur, k).all); renderPosts();
+    toast(await filled ? `${SITES[k].name} fills in by itself, photos too. Check it, post it, then tap Posted it.` : ok ? `Copied. Paste into ${SITES[k].name}, add photos, then tap Posted it.` : "Couldn't copy automatically. Use the Copy buttons."); }
   if (e.target.closest("#postAll")) { flush(); postAll(); return; }
   if (m) { flush(); const nSites = Object.keys(cur.posted || {}).length + 1; if (nSites === 3) toast("That's 3 sites. More than that gets hard to keep in sync, and buyers get let down when it's already sold elsewhere."); else if (nSites > 3) toast(`That's ${nSites} sites. Remember to take down every one when it sells.`);
     cur = {...cur, posted: {...cur.posted, [m.dataset.mark]: Date.now()}, status: ["free","pending"].includes(cur.status) ? cur.status : "posted", listedAt: cur.listedAt || Date.now()}; await save(cur); openEditor(cur); }
   if (c) { flush(); const k = lastSite && SITES[lastSite] ? lastSite : cur.site, txt = listingText(cur, k); const v = c.dataset.copy === "price" ? String(Math.round(txt.price||0)) : txt[c.dataset.copy]; toast(await copy(v) ? "Copied." : "Couldn't copy. Long-press the field instead."); }
 });
+
+/* ---------- LiquiDate Autofill: the computer add-on that fills each site's listing form ----------
+   The add-on marks the page when it's installed. Tapping a site hands it every site's version of the listing,
+   the photos, and the current fill rules (autofill-rules.json), so fixes to the rules ship with the app. */
+const EXT = () => document.documentElement.dataset.liqAutofill || "";
+const DESKTOP = !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) && !IOS;
+let fillRules = null;
+async function photoData(p){
+  const {im, u} = await loadImg(p.blob), sc = Math.min(1, 1600 / Math.max(im.width, im.height)), cv = document.createElement("canvas");
+  cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u);
+  return cv.toDataURL("image/jpeg", 0.86);
+}
+async function sendFill(it){
+  if (!EXT() || !it) return false;
+  const sites = {};
+  for (const k of Object.keys(SITES)) { const t = listingText(it, k); sites[k] = {title: t.title, price: it.status === "free" ? 0 : Math.round(t.price || 0), body: t.body, cond: t.cond, make: it.ins?.brand || "", model: it.ins?.model || "", zip: A.zip || ""}; }
+  if (!fillRules) try { fillRules = await (await fetch("autofill-rules.json", {cache: "no-cache"})).json(); } catch {}
+  const photos = [];
+  for (const p of photosOf(it).slice(0, 10)) { try { if (p.blob) photos.push(await photoData(p)); } catch {} }
+  window.postMessage({source: "liquidate", type: "autofill", listing: {id: it.id, title: it.title || "", sites, photos}, rules: fillRules}, location.origin);
+  return true;
+}
+function renderAf(){
+  const b = $("afBox"); if (!b) return;
+  b.innerHTML = EXT() ? `<h3>Auto-fill on this computer <span class="tg ok">On</span></h3><p class="why" style="margin-top:2px">Open an item and tap a site. Its listing form fills in by itself, photos too. You check it and press Post. Add-on version ${esc(EXT())}.</p>`
+    : DESKTOP ? `<h3>Auto-fill listings on this computer</h3><p class="why" style="margin-top:2px">A free Chrome add-on fills in eBay, Facebook Marketplace, Craigslist and Reverb for you, photos included. Install it once, about 2 minutes:</p>
+      <ol class="wsteps"><li><a class="btn small yel" href="liquidate-autofill.zip" download>Download the add-on</a></li><li>Right-click the downloaded file and pick <b>Extract All</b>.</li><li>In Chrome, open <code>chrome://extensions</code> and turn on <b>Developer mode</b> (top right).</li><li>Click <b>Load unpacked</b> and pick the extracted <b>liquidate-autofill</b> folder.</li><li>Come back here and reload this page.</li></ol>`
+    : `<h3>Auto-fill listings on your computer</h3><p class="why" style="margin-top:2px">Phones don't let any app type into other sites, but Chrome on a computer does. Open LiquiDate in Chrome on your PC, sign in, and add the free auto-fill add-on from Setup. Shoot on your phone, then post from the PC: your items and photos sync.</p>`;
+}
 
 // Post to all: one site after another. Each tap copies that site's version and opens its sell page;
 // coming back, one tap marks it posted and moves on to the next.
@@ -1158,7 +1188,7 @@ function paDraw(){
   if (!pa || !cur || cur.id !== pa.id) { pa = null; return; }
   const k = pa.list[pa.i], s = SITES[k], nx = pa.list[pa.i + 1], dots = pa.list.map((x, j) => `<i class="${j < pa.i ? "ok" : j === pa.i ? "now" : ""}"></i>`).join("");
   $("modalBody").innerHTML = `<div class="gdots" style="margin:0 0 8px">${dots}</div><h2 style="margin:0 0 4px">${pa.opened ? `Posted on ${esc(s.name)}?` : `${pa.i + 1} of ${pa.list.length}: ${esc(s.name)}`}</h2>
-    <p class="why" style="margin:0 0 12px">${pa.opened ? "Paste the listing there, add photos and post. Then come back here." : `The ${esc(s.short || s.name)} listing gets copied. Paste it, add photos, post.`}</p>
+    <p class="why" style="margin:0 0 12px">${EXT() ? (pa.opened ? "The add-on filled it in, photos too. Check it and post. Then come back here." : `The ${esc(s.short || s.name)} form fills in by itself, photos too. Check it, post it.`) : pa.opened ? "Paste the listing there, add photos and post. Then come back here." : `The ${esc(s.short || s.name)} listing gets copied. Paste it, add photos, post.`}</p>
     ${pa.opened ? (nx ? `<a class="btn go" id="paNext" href="${SITES[nx].url}" target="_blank" rel="noopener">Yes. Next: ${esc(SITES[nx].short || SITES[nx].name)} ›</a>` : `<button class="go" id="paDone">Yes, all done</button>`)
       : `<a class="btn go" id="paOpen" href="${s.url}" target="_blank" rel="noopener">Copy and open ${esc(s.short || s.name)} ›</a>`}
     <div class="chips"><button class="small" id="paSkip">${pa.opened ? "Not posted, skip it" : "Skip " + esc(s.short || s.name)}</button><button class="small" id="mNo">Stop</button></div>`;
@@ -1168,6 +1198,7 @@ function paDraw(){
 $("modalBody").addEventListener("click", async e => {
   if (!pa || !cur) return; const t = e.target.closest("#paOpen, #paNext, #paDone, #paSkip"); if (!t) return;
   const k = pa.list[pa.i], cp = t.id === "paNext" ? copy(listingText(cur, pa.list[pa.i + 1]).all) : null;   // copy first, while the tap still counts
+  if (t.id === "paOpen" || t.id === "paNext") sendFill(cur);
   if (t.id === "paOpen") { lastSite = k; const ok = await copy(listingText(cur, k).all); pa.opened = true; paDraw(); if (!ok) toast("Couldn't copy. Use Copy title and description on the item."); return; }
   if (t.id === "paSkip" && !pa.opened) { pa.i++; }
   else { if (t.id !== "paSkip") await markPosted(k); pa.i++; }
@@ -2203,7 +2234,7 @@ function setRoleUI(){
   $("meNameWrap").hidden = !m;
   $("famWhy").textContent = m ? "You're adding items to a shared household. The owner approves each item before it's posted." : PL.mode === "local" ? "Sign in with an account to share a household with family. They add items, you approve them before they're posted." : ROLE === "owner" && Object.keys(MEM).length ? `Family members: ${Object.values(MEM).filter(Boolean).join(", ")}. Their new items land in Needs your OK.` : "Family scans the QR or enters the code after making their own account. You approve them, then approve their items before they post.";
   renderAcct(); renderHH();
-  for (const id of ["aVenmo","aCash","aPp","aCity","aMetro","aCl"]) $(id).disabled = m;
+  for (const id of ["aVenmo","aCash","aPp","aCity","aZip","aMetro","aCl"]) $(id).disabled = m;
 }
 $("pAdd").onclick = async () => {
   const n = $("pName").value.trim().replace(/[<>"]/g, ""); if (!n) return;
@@ -2214,7 +2245,7 @@ $("pAdd").onclick = async () => {
   toast(first ? `Added ${n}. Items you already have are ${n}'s.` : `Added ${n}. Switch people at the top.`);
 };
 $("ppl").addEventListener("click", async e => { const b = e.target.closest("[data-rmp]"); if (!b) return; PEOPLE = PEOPLE.filter(n => n !== b.dataset.rmp); if (me === b.dataset.rmp) me = PEOPLE[0] || ""; await savePeople(); });
-const AF = {aCity: "city", aMetro: "metro", aCl: "cl", aVenmo: "venmo", aCash: "cash", aPp: "pp"};
+const AF = {aCity: "city", aZip: "zip", aMetro: "metro", aCl: "cl", aVenmo: "venmo", aCash: "cash", aPp: "pp"};
 function fillArea(){ for (const [id, k] of Object.entries(AF)) $(id).value = A[k] || ""; renderJoin(); }
 function renderJoin(){ renderHH(); }
 Object.keys(AF).forEach(id => $(id).addEventListener("change", async () => {
@@ -2250,7 +2281,7 @@ function renderSiteSw(){
   el.innerHTML = WSITES.map(([id, n, d]) => `<label class="sw"><span><b>${n}</b><small>${d}</small></span><input type="checkbox" role="switch" data-sw="${id}" ${my.includes(id) ? "checked" : ""}></label>`).join("");
 }
 function renderSetup(){
-  renderSiteSw();
+  renderSiteSw(); renderAf();
   const ST = allSteps(), done = ST.filter(s => setup[s.k]).length, left = ST.length - done;
   $("setupCount").textContent = left ? `${done} of ${ST.length} done` : "All set up";
   if ($("foldSteps")) $("foldSteps").textContent = left ? `${done} of ${ST.length} done` : "All set up";

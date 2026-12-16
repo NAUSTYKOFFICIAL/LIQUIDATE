@@ -1706,7 +1706,7 @@ async function saveTag(it){
 }
 function renderStatus(){
   const s = cur.status, B = [], M = [];   // B: the main actions, M: tucked under More
-  if (inReview(cur)) { $("statusBtns").innerHTML = `<button class="small" id="del">Delete</button>`; return; }
+  if (inReview(cur)) { $("statusBtns").innerHTML = `<button class="small" id="del">🗑 Delete</button>`; return; }
   if (s === "inv" || s === "keep") { B.push(`<button class="go small" data-s="sell" style="width:auto">Sell it</button>`, s === "inv" ? `<button class="small" data-s="keep">Keep it</button>` : `<button class="small" data-s="inv">Undecided</button>`, `<button class="small" data-s="free">Donate / give free</button>`); M.push(`<button class="small" id="splitBtn2">Split into separate items</button>`); }
   if (s === "draft" || s === "posted") B.push(`<button class="small" data-s="pending">Buyer coming</button>`);
   if (s === "pending") B.push(`<button class="small" data-s="posted">Fell through</button>`);
@@ -1717,7 +1717,8 @@ function renderStatus(){
   if (!["sold","gone","free","inv","keep"].includes(s)) M.push(`<button class="small" data-s="free">Give away free</button>`);
   if (!["sold","gone","keep"].includes(s)) M.push(`<button class="small" id="wanted">Anyone looking?</button>`);
   if (!["sold","gone"].includes(s)) { if (s !== "free" && payLinks(cur).length) M.push(`<button class="small" id="payQr">Pay QR</button>`); M.push(`<button class="small" id="tagQr">Save tag</button>`); }
-  M.push(`<button class="small" id="handoff">Open on another device</button>`, `<button class="small" id="del">Delete</button>`);
+  M.push(`<button class="small" id="handoff">Open on another device</button>`);
+  B.push(`<button class="small" id="del">🗑 Delete</button>`);   // always in sight, not tucked under More
   B.push(`<details class="fold more-act" id="moreAct"${foldOpen() ? " open" : ""}><summary><b>More</b></summary><div class="chips">${M.join("")}</div></details>`);
   $("statusBtns").innerHTML = B.join("");
 }

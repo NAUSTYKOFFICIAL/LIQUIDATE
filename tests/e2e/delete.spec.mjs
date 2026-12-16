@@ -34,13 +34,12 @@ test("Delete and reshoot removes the item and its photos, then opens the camera 
   expect(errs).toEqual([]);
 });
 
-test("Delete from More warns about live listings and asks first", async ({ page }) => {
+test("Delete in the bottom row warns about live listings and asks first", async ({ page }) => {
   const errs = watchErrors(page);
   await owner(page);
   await writeOne(page);
   await page.evaluate(() => { const it = liqT.cur(); return liqT.save({...it, posted: {facebook: Date.now()}, status: "posted"}); });
   await page.evaluate(() => liqT.open(liqT.newest()[0]));
-  await page.locator("#moreAct summary").click();
   await page.click("#statusBtns #del");
   await expect(page.locator("#modal")).toContainText("still posted on");
   await page.click("#mDel");

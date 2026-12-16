@@ -1,7 +1,7 @@
 // Phone-size checks: every screen fits the width (no sideways scrolling), key controls are thumb-sized,
 // and a screenshot of each screen is saved under test-results/screens/ for a visual once-over.
 import { test, expect } from "@playwright/test";
-import { mock, owner, go, writeOne, closeEditor, noOverflow, watchErrors } from "./helpers.mjs";
+import { mock, owner, go, writeOne, closeEditor, noOverflow, watchErrors, clipped } from "./helpers.mjs";
 
 test.beforeEach(async () => { await mock("/_reset"); });
 const snap = (page, info, name) => page.screenshot({path: `test-results/screens/${info.project.name}-${name}.png`});
@@ -48,4 +48,21 @@ test("dark mode is readable", async ({ page }, info) => {
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   expect(bg).toBe("rgb(18, 20, 24)");
   await snap(page, info, "dark-setup");
+});
+
+test("no button is cut off at the screen edge, and Delete is always in sight", async ({ page }) => {
+  const errs = watchErrors(page);
+  await owner(page);
+  for (const v of ["vShoot", "vSetup"]) { await go(page, v); expect(await clipped(page), v).toEqual([]); }
+  await writeOne(page, ["p1.jpg", "p2.jpg"], false);
+  await expect(page.locator("#statusBtns #del")).toBeVisible();          // not tucked under More
+  await expect(page.locator("#delRe")).toBeVisible();
+  await page.locator("#moreAct summary").click();
+  expect(await clipped(page), "undecided item").toEqual([]);
+  await page.click('#statusBtns [data-s="sell"]');
+  await expect(page.locator("#statusBtns #del")).toBeVisible();
+  expect(await clipped(page), "item to post").toEqual([]);
+  await closeEditor(page); await go(page, "vPile");
+  expect(await clipped(page), "inventory").toEqual([]);
+  expect(errs).toEqual([]);
 });

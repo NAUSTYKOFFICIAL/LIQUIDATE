@@ -56,7 +56,9 @@ export async function writeOne(page, files = ["p1.jpg", "p2.jpg"], sell = true){
   await expect(page.locator("#edHead")).toHaveText("Undecided");
   if (sell) { await page.click('#statusBtns [data-s="sell"]'); await expect(page.locator("#edHead")).not.toHaveText("Undecided"); }
 }
-export async function closeEditor(page){ await page.click("#back"); await expect(page.locator("#editor")).toBeHidden(); }
+export async function closeEditor(page){ const deep = await page.locator("#editor.drill").count(); await page.click("#back"); if (deep) await page.click("#back"); await expect(page.locator("#editor")).toBeHidden(); }   // in menu mode the first Back leaves the open part
+// Opens one part of the item screen. In menu mode that's a tap on its row; with "Show all options" on it's already on screen.
+export async function openPart(page, k){ if (await page.locator("#editor.menu").count()) { if (await page.locator("#editor.drill").count()) await page.click("#back"); await page.click(`#edMenu [data-pg="${k}"]`); } }
 export const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 // Buttons, links and fold headers that are cut off: past the screen's left or right edge, or text wider than the button.
 // A row that scrolls sideways on purpose counts too: on a phone it reads as cut off.

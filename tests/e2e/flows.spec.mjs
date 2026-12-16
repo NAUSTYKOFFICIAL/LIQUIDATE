@@ -1,7 +1,7 @@
 // The core flows, done the way a person does them on a phone, with menus folded as they are by default.
 // Every publish waits for these to pass (see .github/workflows).
 import { test, expect } from "@playwright/test";
-import { mock, state, owner, go, shoot, closeEditor, watchErrors } from "./helpers.mjs";
+import { mock, state, owner, go, shoot, closeEditor, openPart, watchErrors } from "./helpers.mjs";
 
 test.beforeEach(async ({ page }) => { await mock("/_reset"); await page.addInitScript(() => { window.__simple = true; }); });
 
@@ -69,6 +69,7 @@ test("shoot, list and sell one item end to end, surviving app restarts", async (
   // list: Sell it, tap a site to copy its listing, mark it posted
   await page.click('#statusBtns [data-s="sell"]');
   await expect(page.locator("#edHead")).toHaveText("Ready to post");
+  await openPart(page, "post");
   await page.click("#posts .pmore summary");
   await page.click('#posts [data-copy="body"]');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Fender Blues Junior");

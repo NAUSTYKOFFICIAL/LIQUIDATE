@@ -36,6 +36,10 @@ every listing, so when a site renames a box you add the new wording there, bump 
 post with no reinstall. The rules are data only; the add-on never runs code from them. `scripts/build-extension.mjs` copies them into the
 add-on as its fallback (CI checks they match) and packs `public/liquidate-autofill.zip` on deploy.
 
+Setup also lists **Sign in to your selling sites**: one Sign in button per site opens that site's own sign-in page. With the add-on,
+each site reports back whether you're signed in (using each site's `account` block in the rules: signed-out markers win over signed-in
+ones) and turns green, and that site's setup step is ticked. Only yes/no and a time are kept. LiquiDate never sees or stores passwords.
+
 ## Reverb from the phone
 Phones can't fill other sites' forms, but Reverb has a public API. Paste your own Reverb personal token in Setup (Reverb: My Profile,
 API & Integrations, Generate New Token with `read_listings` and `write_listings`). Items for Reverb then get **Send to Reverb**, which

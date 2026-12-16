@@ -1,6 +1,6 @@
 {
-  "_about": "Fill rules for the LiquiDate Autofill add-on. The add-on finds each box by what it is labelled, so most site changes need no edit here. When a site renames a box, add the new wording to that field's labels and bump version: the add-on picks up the new rules the next time you post from LiquiDate, with no reinstall. Data only: the add-on never runs code from this file.",
-  "version": 2,
+  "_about": "Fill rules for the LiquiDate Autofill add-on. The add-on finds each box by what it is labelled, so most site changes need no edit here. When a site renames a box, add the new wording to that field's labels and bump version: the add-on picks up the new rules the next time you post from LiquiDate, with no reinstall. Data only: the add-on never runs code from this file. Each site's account block says where to sign in and how the add-on tells you're signed in (out wins over in), so LiquiDate's Setup can show each site green.",
+  "version": 3,
   "sites": {
     "ebay": {
       "hosts": [
@@ -102,7 +102,21 @@
             "upload"
           ]
         }
-      ]
+      ],
+      "account": {
+        "name": "eBay",
+        "login": "https://signin.ebay.com/ws/eBayISAPI.dll?SignIn&ru=https%3A%2F%2Fwww.ebay.com%2Fsl%2Fprelist%2Fsuggest",
+        "sell": "https://www.ebay.com/sl/prelist/suggest",
+        "out": [
+          "a[href*=\"signin.ebay.com\"]",
+          "#userid",
+          "input[name=\"userid\"]"
+        ],
+        "in": [
+          ".gh-identity__greeting",
+          "a[href*=\"/mys/home\"]"
+        ]
+      }
     },
     "facebook": {
       "hosts": [
@@ -162,7 +176,21 @@
             "add photos"
           ]
         }
-      ]
+      ],
+      "account": {
+        "name": "Facebook Marketplace",
+        "login": "https://www.facebook.com/login/?next=https%3A%2F%2Fwww.facebook.com%2Fmarketplace%2Fcreate%2Fitem",
+        "sell": "https://www.facebook.com/marketplace/create/item",
+        "out": [
+          "input[name=\"pass\"]",
+          "form[action*=\"/login\"]"
+        ],
+        "in": [
+          "[aria-label=\"Account, your profile\"]",
+          "[aria-label=\"Your profile\"]",
+          "[aria-label=\"Account controls and settings\"]"
+        ]
+      }
     },
     "craigslist": {
       "hosts": [
@@ -260,7 +288,20 @@
             "upload"
           ]
         }
-      ]
+      ],
+      "account": {
+        "name": "Craigslist",
+        "optional": true,
+        "login": "https://accounts.craigslist.org/login",
+        "sell": "https://post.craigslist.org/",
+        "out": [
+          "#inputPassword",
+          "input[name=\"inputPassword\"]"
+        ],
+        "in": [
+          "a[href*=\"logout\"]"
+        ]
+      }
     },
     "reverb": {
       "hosts": [
@@ -350,7 +391,21 @@
             "upload"
           ]
         }
-      ]
+      ],
+      "account": {
+        "name": "Reverb",
+        "login": "https://reverb.com/signin?redirect_to=%2Fmy%2Fselling%2Flistings%2Fnew",
+        "sell": "https://reverb.com/my/selling/listings/new",
+        "out": [
+          "a[href^=\"/signin\"]",
+          "a[href*=\"reverb.com/signin\"]",
+          "form[action*=\"signin\"]"
+        ],
+        "in": [
+          "a[href=\"/signout\"]",
+          "a[href$=\"/signout\"]"
+        ]
+      }
     }
   }
 }

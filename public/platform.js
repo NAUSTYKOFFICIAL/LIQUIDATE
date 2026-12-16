@@ -335,7 +335,9 @@ function gateMsg(m, bad = true){ const n = $("gateMsg"); if (n) { n.textContent 
 async function busyBtn(btn, label, fn){ const t = btn.textContent; btn.disabled = true; btn.textContent = label; try { await fn(); } catch (e) { gateMsg(friendly(e)); } finally { btn.disabled = false; btn.textContent = t; } }
 function friendly(e){
   const m = errOf(e, "Something went wrong.");
-  if (isOffline(e)) return "You're offline. Connect to the internet and try again.";
+  if (isOffline(e)) return navigator.onLine && CFG.supabaseUrl
+    ? "Can't reach the LiquiDate server, but your internet works. The server is probably asleep: the free Supabase plan pauses it after a week without use. The owner signs in at supabase.com and taps Restore project. Then try again in a couple of minutes."
+    : "You're offline. Connect to the internet and try again.";
   if (/invalid login|invalid credentials/i.test(m)) return "That email and password don't match. Try again or reset your password.";
   if (/already registered|already exists/i.test(m)) return "That email already has an account. Sign in instead.";
   if (/email not confirmed/i.test(m)) return "Confirm your email first: open the link we sent you, then sign in.";

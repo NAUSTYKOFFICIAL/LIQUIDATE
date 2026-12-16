@@ -1132,7 +1132,8 @@ function renderPosts(){
   const top = one ? `<div class="post main"><button class="go" id="postAll">Post to ${todo.length === order.slice(0, 3).length ? "all " : ""}${todo.length} sites ›<small>${esc(todo.map(nm).join(", "))}${same && prices[0] && it.status !== "free" ? " · " + money(prices[0]) : ""}</small></button></div>` : "";
   const rows = order.map((k, i) => {
     const done = it.posted?.[k], pr = listingText(it, k).price, main = i === 0 && !one;
-    return `<div class="post ${main ? "main" : ""}"><a class="btn" href="${SITES[k].url}" target="_blank" rel="noopener" data-k="${k}">${main ? "Post to " : ""}${esc(nm(k))}${it.status === "free" ? " · free" : pr && (!same || main) ? ` · ${money(pr)}` : ""}</a>${done ? `<button class="small done" data-off="${k}" aria-label="Posted. Tap if it came down">Posted ✓</button>` : `<button class="small" data-mark="${k}">${it.off?.[k] ? "Relisted it" : "Posted it"}</button>`}${it.off?.[k] && !done ? `<div class="pinfo"><b>Came down ${esc(ago(it.off[k].at))}: ${esc(OFFWHY[it.off[k].why] || it.off[k].why)}.</b></div>` : ""}</div>`;
+    const rvd = k === "reverb" && it.reverbDraft, rvSend = k === "reverb" && RVTOK() && !done && it.status !== "free";
+    return `<div class="post ${main ? "main" : ""}">${rvd ? `<a class="btn" href="${esc(rvd.url)}" target="_blank" rel="noopener" data-rvopen="1">Open Reverb draft${pr ? ` · ${money(pr)}` : ""}</a>` : rvSend ? `<button class="btn${main ? " go" : ""}" data-rvsend="1" style="flex:1;justify-content:flex-start">Send to Reverb${pr ? ` · ${money(pr)}` : ""}</button>` : `<a class="btn" href="${SITES[k].url}" target="_blank" rel="noopener" data-k="${k}">${main ? "Post to " : ""}${esc(nm(k))}${it.status === "free" ? " · free" : pr && (!same || main) ? ` · ${money(pr)}` : ""}</a>`}${done ? `<button class="small done" data-off="${k}" aria-label="Posted. Tap if it came down">Posted ✓</button>` : `<button class="small" data-mark="${k}">${it.off?.[k] ? "Relisted it" : "Posted it"}</button>`}${it.off?.[k] && !done ? `<div class="pinfo"><b>Came down ${esc(ago(it.off[k].at))}: ${esc(OFFWHY[it.off[k].why] || it.off[k].why)}.</b></div>` : ""}</div>`;
   }).join("");
   const why = order.map((k, i) => { const rk = it.rank?.find(x => x.site === k), lv = it.live?.[k]; const t = [rk?.days ? `~${rk.days} day${rk.days === 1 ? "" : "s"}` : "", rk?.why || "", lv ? `live comps ${money(lv.low)}–${money(lv.high)} (${lv.n} sold)` : ""].filter(Boolean).join(" · "); return t ? `<li><b>${esc(nm(k))}${i === 0 ? " (best)" : ""}:</b> ${esc(t)}</li>` : ""; }).join("");
   $("posts").innerHTML = top + `<div class="prows">${rows}</div>` + `<details class="more pmore"><summary>Why these sites · copy text</summary>${why ? `<ul class="pwhy">${why}</ul>` : ""}<p class="why" style="margin:6px 0 0">Tap a site: the listing is copied and the site opens. Paste, add photos, post.</p><div class="chips"><button class="small" data-copy="title">Copy title</button><button class="small" data-copy="price">Copy price</button><button class="small" data-copy="body">Copy description</button></div><p class="why" style="margin:4px 0 0">${esc(SITES[ls].name)} version</p></details>`;
@@ -1141,6 +1142,7 @@ async function copy(text){ try { await navigator.clipboard.writeText(text); retu
 $("posts").addEventListener("click", async e => {
   const a = e.target.closest("a[data-k]"), m = e.target.closest("[data-mark]"), c = e.target.closest("[data-copy]"), off = e.target.closest("[data-off]");
   if (off) { flush(); offAsk(off.dataset.off); return; }
+  if (e.target.closest("[data-rvsend]")) { flush(); reverbAsk(); return; }
   if (a) { flush(); const k = a.dataset.k; lastSite = k; const filled = sendFill(cur), ok = await copy(listingText(cur, k).all); renderPosts();
     toast(await filled ? `${SITES[k].name} fills in by itself, photos too. Check it, post it, then tap Posted it.` : ok ? `Copied. Paste into ${SITES[k].name}, add photos, then tap Posted it.` : "Couldn't copy automatically. Use the Copy buttons."); }
   if (e.target.closest("#postAll")) { flush(); postAll(); return; }
@@ -1178,6 +1180,77 @@ function renderAf(){
     : `<h3>Auto-fill listings on your computer</h3><p class="why" style="margin-top:2px">Phones don't let any app type into other sites, but Chrome on a computer does. Open LiquiDate in Chrome on your PC, sign in, and add the free auto-fill add-on from Setup. Shoot on your phone, then post from the PC: your items and photos sync.</p>`;
 }
 
+/* ---------- Reverb: make the draft listing straight from the phone ----------
+   Reverb has an API anyone can use with their own personal token. The token stays on this phone only
+   (never synced, cleared by "Erase this phone's copy"). Reverb fetches the photos itself from short-lived
+   links to your own photo backup. The listing is saved as a draft: you add shipping and publish on Reverb. */
+const RVAPI = "https://api.reverb.com/api";
+const RVTOK = () => { try { return localStorage.getItem("liq-reverb") || ""; } catch { return ""; } };
+const rvHead = () => ({"Content-Type": "application/hal+json", "Accept": "application/hal+json", "Accept-Version": "3.0", "Authorization": "Bearer " + RVTOK()});
+function rvGuess(it){
+  const w = String(it.title || "").replace(/\(.*?\)/g, "").split(/\s+/).filter(Boolean);
+  return {make: it.ins?.brand || w[0] || "", model: it.ins?.model || w.slice(1, 4).join(" ")};
+}
+function reverbAsk(){
+  if (!cur) return; const g = rvGuess(cur);
+  ask(`<h2 style="margin-top:0">Send to Reverb</h2><p class="why">Reverb needs the brand and model. Check them, then send. It's saved on Reverb as a draft, with ${photosOf(cur).length || "no"} photo${photosOf(cur).length === 1 ? "" : "s"}.</p>
+    <label class="f" for="rvMake">Brand</label><input type="text" id="rvMake" value="${esc(g.make)}">
+    <label class="f" for="rvModel">Model</label><input type="text" id="rvModel" value="${esc(g.model)}">
+    <div class="werr" id="rvErr" role="alert" hidden></div>
+    <div class="chips"><button id="mNo">Cancel</button><button class="go" id="rvGo" style="width:auto">Send to Reverb</button></div>`);
+  $("rvGo").onclick = async () => {
+    const make = $("rvMake").value.trim(), model = $("rvModel").value.trim(), err = $("rvErr");
+    if (!make || !model) { err.hidden = false; err.textContent = "Fill in both the brand and the model."; return; }
+    $("rvGo").disabled = true; $("rvGo").textContent = "Sending…"; err.hidden = true;
+    try {
+      cur = {...cur, ins: {...(cur.ins || {}), brand: make, model}}; $("insBrand").value = make; $("insModel").value = model;   // the editor's own boxes, so an autosave keeps them
+      const r = await sendReverb(cur, make, model);
+      cur = {...cur, reverbDraft: {id: r.id, url: r.url, at: Date.now()}}; await save(cur);
+      $("modal").hidden = true; openEditor(cur);
+      toast(`Draft saved on Reverb${r.photos ? ` with ${r.photos} photo${r.photos === 1 ? "" : "s"}` : ""}. Open it to add shipping and publish, then tap Posted it.`);
+    } catch (e) { err.hidden = false; err.innerHTML = esc(e.message || "Reverb didn't take it.") + (e.detail ? `<small>${esc(e.detail)}</small>` : ""); $("rvGo").disabled = false; $("rvGo").textContent = "Try again"; }
+  };
+}
+let rvConds = null;
+async function sendReverb(it, make, model){
+  const t = listingText(it, "reverb");
+  if (!rvConds) { try { const j = await (await fetch(RVAPI + "/listing_conditions", {headers: {"Accept": "application/hal+json", "Accept-Version": "3.0"}})).json(); rvConds = j.conditions || []; } catch { rvConds = []; } }
+  const cond = rvConds.find(c => (c.display_name || "").toLowerCase() === (t.cond || "").toLowerCase());
+  // Photos: Reverb downloads them from links to your backup, so back up any that aren't yet.
+  const photos = [];
+  if (assets) for (const p of photosOf(it).slice(0, 12)) {
+    try { let aid = p.aid; const b = p.blob; if (!aid && b) { aid = (await assets.upload(b)).id; if (!p.aid && p.blob === b) { p.aid = aid; await putPhoto(p); } } if (aid) photos.push(await assets.link(aid)); } catch {}   // a photo cleaned meanwhile still goes, just as it was
+  }
+
+  const esc2 = x => String(x).replace(/[&<>]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"})[c]);
+  const body = {make, model, title: t.title, description: t.body.split(/\n{2,}/).map(par => `<p>${esc2(par).replace(/\n/g, "<br>")}</p>`).join(""),
+    price: {amount: (Math.round(t.price || 0)).toFixed(2), currency: "USD"}, offers_enabled: true, photos, ...(cond ? {condition: {uuid: cond.uuid}} : {})};
+  let r;
+  try { r = await fetch(RVAPI + "/listings", {method: "POST", headers: rvHead(), body: JSON.stringify(body)}); }
+  catch { throw {message: navigator.onLine ? "Couldn't reach Reverb. Try again in a minute." : "You're offline. Try again when you have signal."}; }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 || r.status === 403) throw {message: "Reverb didn't accept your token. Make a new one in Setup with write_listings ticked."};
+  if (!r.ok) throw {message: "Reverb didn't save it.", detail: Object.entries(j.errors || {}).map(([k, v]) => `${k}: ${[].concat(v).join(", ")}`).join("; ") || j.message || `Error ${r.status}`};
+  const L = j.listing || j, id = L.id || "";
+  return {id, url: L._links?.edit?.href || L._links?.web?.href || (id ? `https://reverb.com/item/${id}` : "https://reverb.com/my/selling/listings?state=draft"), photos: photos.length};
+}
+function renderRv(){
+  const b = $("rvBox"); if (!b) return; const on = !!RVTOK();
+  b.innerHTML = on ? `<h3>Reverb from your phone <span class="tg ok">On</span></h3><p class="why" style="margin-top:2px">Items for Reverb get a <b>Send to Reverb</b> button. It makes the draft on Reverb with the photos, ready to publish.</p><div class="chips"><button class="small" id="rvOff">Disconnect Reverb</button></div>`
+    : `<h3>Send drafts to Reverb from your phone</h3><p class="why" style="margin-top:2px">Optional. One tap makes the Reverb listing for you, photos included, saved as a draft.</p>
+      <ol class="wsteps"><li><a class="btn small" href="https://reverb.com/my/api_settings" target="_blank" rel="noopener">Open Reverb API settings</a> (My Profile, then API &amp; Integrations).</li><li>Tap <b>Generate New Token</b>, name it LiquiDate, tick <b>read_listings</b> and <b>write_listings</b>.</li><li>Copy the token and paste it here. It stays on this phone.</li></ol>
+      <input type="password" id="rvTok" placeholder="Paste your Reverb token" autocomplete="off"><div class="chips"><button class="small yel" id="rvSave">Connect Reverb</button></div>`;
+}
+$("rvBox")?.addEventListener("click", async e => {
+  if (e.target.id === "rvOff") { try { localStorage.removeItem("liq-reverb"); } catch {} renderRv(); toast("Reverb disconnected on this phone."); }
+  if (e.target.id === "rvSave") {
+    const tok = $("rvTok").value.trim(); if (!/^[A-Za-z0-9._-]{20,200}$/.test(tok)) { toast("That doesn't look like a Reverb token. Copy the whole thing."); return; }
+    e.target.disabled = true; e.target.textContent = "Checking…";
+    try { const r = await fetch(RVAPI + "/my/account", {headers: {...rvHead(), Authorization: "Bearer " + tok}}); if (r.status === 401 || r.status === 403) { toast("Reverb didn't accept that token."); e.target.disabled = false; e.target.textContent = "Connect Reverb"; return; } } catch {}
+    try { localStorage.setItem("liq-reverb", tok); } catch {} renderRv(); if (cur) renderPosts(); toast("Reverb connected. Reverb items now have a Send to Reverb button.");
+  }
+});
+
 // Post to all: one site after another. Each tap copies that site's version and opens its sell page;
 // coming back, one tap marks it posted and moves on to the next.
 const allTodo = it => siteOrder(it).slice(0, 3).filter(k => !it.posted?.[k]);
@@ -1191,12 +1264,21 @@ function paDraw(){
     <p class="why" style="margin:0 0 12px">${EXT() ? (pa.opened ? "The add-on filled it in, photos too. Check it and post. Then come back here." : `The ${esc(s.short || s.name)} form fills in by itself, photos too. Check it, post it.`) : pa.opened ? "Paste the listing there, add photos and post. Then come back here." : `The ${esc(s.short || s.name)} listing gets copied. Paste it, add photos, post.`}</p>
     ${pa.opened ? (nx ? `<a class="btn go" id="paNext" href="${SITES[nx].url}" target="_blank" rel="noopener">Yes. Next: ${esc(SITES[nx].short || SITES[nx].name)} ›</a>` : `<button class="go" id="paDone">Yes, all done</button>`)
       : `<a class="btn go" id="paOpen" href="${s.url}" target="_blank" rel="noopener">Copy and open ${esc(s.short || s.name)} ›</a>`}
+    ${pa.opened && !EXT() ? `<p class="why" style="margin:10px 0 4px">Copy one box at a time:</p><div class="chips" id="paCopy"><button class="small" data-pc="title">Title</button><button class="small" data-pc="price">Price</button><button class="small" data-pc="body">Description</button>${photosOf(cur).length ? `<button class="small" data-pc="photos">Save photos</button>` : ""}</div>` : ""}
     <div class="chips"><button class="small" id="paSkip">${pa.opened ? "Not posted, skip it" : "Skip " + esc(s.short || s.name)}</button><button class="small" id="mNo">Stop</button></div>`;
   $("modal").hidden = false;
   $("mNo").onclick = () => { $("modal").hidden = true; pa = null; openEditor(cur); };
 }
 $("modalBody").addEventListener("click", async e => {
-  if (!pa || !cur) return; const t = e.target.closest("#paOpen, #paNext, #paDone, #paSkip"); if (!t) return;
+  if (!pa || !cur) return;
+  const pc = e.target.closest("[data-pc]");
+  if (pc) { const x = listingText(cur, pa.list[pa.i]), w = pc.dataset.pc;
+    if (w === "photos") { const files = photosOf(cur).filter(p => p.blob).map((p, i) => new File([p.blob], `photo-${i + 1}.jpg`, {type: "image/jpeg"}));
+      if (navigator.canShare?.({files})) { try { await navigator.share({files}); } catch {} } else toast("Use Save photos on the item, then add them from your gallery."); return; }
+    const ok = await copy(w === "price" ? String(Math.round(x.price || 0)) : x[w]);
+    pc.parentElement.querySelectorAll("[data-pc]").forEach(b => b.classList.remove("yel")); if (ok) pc.classList.add("yel");
+    toast(ok ? `${{title: "Title", price: "Price", body: "Description"}[w]} copied. Paste it in.` : "Couldn't copy. Long-press the field instead."); return; }
+  const t = e.target.closest("#paOpen, #paNext, #paDone, #paSkip"); if (!t) return;
   const k = pa.list[pa.i], cp = t.id === "paNext" ? copy(listingText(cur, pa.list[pa.i + 1]).all) : null;   // copy first, while the tap still counts
   if (t.id === "paOpen" || t.id === "paNext") sendFill(cur);
   if (t.id === "paOpen") { lastSite = k; const ok = await copy(listingText(cur, k).all); pa.opened = true; paDraw(); if (!ok) toast("Couldn't copy. Use Copy title and description on the item."); return; }
@@ -2281,7 +2363,7 @@ function renderSiteSw(){
   el.innerHTML = WSITES.map(([id, n, d]) => `<label class="sw"><span><b>${n}</b><small>${d}</small></span><input type="checkbox" role="switch" data-sw="${id}" ${my.includes(id) ? "checked" : ""}></label>`).join("");
 }
 function renderSetup(){
-  renderSiteSw(); renderAf();
+  renderSiteSw(); renderAf(); renderRv();
   const ST = allSteps(), done = ST.filter(s => setup[s.k]).length, left = ST.length - done;
   $("setupCount").textContent = left ? `${done} of ${ST.length} done` : "All set up";
   if ($("foldSteps")) $("foldSteps").textContent = left ? `${done} of ${ST.length} done` : "All set up";

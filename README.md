@@ -36,6 +36,13 @@ every listing, so when a site renames a box you add the new wording there, bump 
 post with no reinstall. The rules are data only; the add-on never runs code from them. `scripts/build-extension.mjs` copies them into the
 add-on as its fallback (CI checks they match) and packs `public/liquidate-autofill.zip` on deploy.
 
+## Reverb from the phone
+Phones can't fill other sites' forms, but Reverb has a public API. Paste your own Reverb personal token in Setup (Reverb: My Profile,
+API & Integrations, Generate New Token with `read_listings` and `write_listings`). Items for Reverb then get **Send to Reverb**, which
+creates the listing as a draft with title, description, price, condition, brand, model and photos. Reverb fetches the photos from
+3-day signed links to your own photo backup. The token stays on that phone only and "Erase this phone's copy" removes it.
+On a phone, Post to all also gives one-box-at-a-time copy buttons (title, price, description) and a photo share button.
+
 ## Run the tests
 ```
 npm ci

@@ -10,7 +10,7 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Read the server address from public/config.js and ping it
         run: |
           URL=$(grep -oE 'supabaseUrl: *"[^"]+"' public/config.js | cut -d'"' -f2)

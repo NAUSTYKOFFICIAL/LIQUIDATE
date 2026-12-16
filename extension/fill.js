@@ -27,6 +27,30 @@
     return null;
   }
 
+  // ---- are you signed in here? ----
+  // Each site's account block in the rules lists what the page shows when you're signed out and signed in.
+  // Signed-out wins. The answer goes back to LiquiDate's Setup so the site shows green. No passwords, ever.
+  function hostSite(rules, loc = location){
+    const host = loc.hostname.toLowerCase();
+    for (const [k, s] of Object.entries(rules.sites || {})) if (strs(s.hosts).some(h => host === h || host.endsWith("." + h))) return k;
+    return null;
+  }
+  function accountState(a, doc = document){
+    const any = list => strs(list).some(sel => { try { return !!doc.querySelector(sel); } catch { return false; } });
+    if (any(a?.out)) return false;
+    if (any(a?.in)) return true;
+    return null;
+  }
+  async function checkAccount(st){
+    const r = pickRules(st.rules), k = hostSite(r), a = k && r.sites[k].account; if (!a) return;
+    for (const ms of [1200, 3500, 8000]) {   // pages draw their header late
+      await wait(ms); const now = accountState(a); if (now === null) continue;
+      const all = (await chrome.storage.local.get("accounts")).accounts || {}, was = all[k];
+      if (!was || was.in !== now || Date.now() - (was.at || 0) > 10 * 60 * 1000) await chrome.storage.local.set({accounts: {...all, [k]: {in: now, at: Date.now()}}});
+      return;
+    }
+  }
+
   // ---- what a box is called ----
   function before(c, el){ let s = ""; for (const ch of c.childNodes) { if (ch === el || ch.contains?.(el)) break; s += " " + (ch.textContent || ""); } s = s.replace(/\s+/g, " ").trim(); return s.length <= 60 ? s : ""; }
   function labelsOf(el, frame){
@@ -60,7 +84,11 @@
   function candidates(kind){
     const out = [];
     for (const {d, f} of docs()) {
-      for (const el of d.querySelectorAll(SEL[kind] || SEL.text)) if (!el.disabled && !el.readOnly && visible(el)) out.push({el, f});
+      for (const el of d.querySelectorAll(SEL[kind] || SEL.text)) {
+        if (el.disabled || el.readOnly || !visible(el)) continue;
+        if (kind === "files" && el.accept && !/image|\.jpe?g|\.png/i.test(el.accept)) continue;   // e.g. Facebook's separate video picker
+        out.push({el, f});
+      }
       if (f && kind === "long" && (d.designMode === "on" || d.body.isContentEditable) && visible(f)) out.push({el: d.body, f, frameBody: true});
     }
     return out;
@@ -126,9 +154,13 @@
       const opts = [...el.querySelectorAll("input[type=radio],[role=radio],button,label")].map(n => ({n, label: n.tagName === "INPUT" ? txt(n.labels?.[0]) || n.value : txt(n)}));
       const o = bestText(opts, v); if (!o) return false; click(o.n); return true;
     }
-    click(el); await wait(350);
-    const opts = [...document.querySelectorAll("[role=option],[role=menuitemradio],[role=menuitem],[role=listbox] li")].filter(visible);
-    const o = bestText(opts, v);
+    click(el);
+    // menus can take a moment to appear the first time (Facebook loads them on demand), so keep looking for up to 2.5s
+    let o = null;
+    for (let t = 0; t < 10 && !o; t++) {
+      await wait(250);
+      o = bestText([...document.querySelectorAll("[role=option],[role=menuitemradio],[role=menuitem],[role=listbox] li")].filter(visible), v);
+    }
     if (!o) { el.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true})); return false; }
     click(o); return true;
   }
@@ -226,7 +258,7 @@
     else { draw(); host.dataset.min = "1"; draw(); watch.observe(document.documentElement, {childList: true, subtree: true}); }
   }
   // exposed for tests that run the engine without the add-on around it
-  if (typeof chrome === "undefined" || !chrome.storage) { window.__liq = {start: st => start(st), pickRules, siteFor, status}; return; }
-  chrome.storage.local.get(["pending", "rules"]).then(start);
+  if (typeof chrome === "undefined" || !chrome.storage) { window.__liq = {start: st => start(st), pickRules, siteFor, hostSite, accountState, status}; return; }
+  chrome.storage.local.get(["pending", "rules"]).then(st => { checkAccount(st).catch(() => {}); return start(st); });
   chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && (c.pending || c.rules)) chrome.storage.local.get(["pending", "rules"]).then(start); });
 })();

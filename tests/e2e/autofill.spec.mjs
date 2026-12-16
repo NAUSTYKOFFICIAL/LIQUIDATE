@@ -164,3 +164,34 @@ test("eBay's first steps: the item box and the condition question get filled", a
   await expect.poll(() => eb.evaluate(() => document.querySelector("input[name=condition]:checked")?.value)).toBe("2");
   expect(await eb.inputValue("#gh")).toBe("");
 });
+
+test("Setup lists a Sign in button per site, and each site turns green once you're signed in there", async () => {
+  const page = await ctx.newPage(), errs = watchErrors(page);
+  await page.goto("/"); await page.waitForTimeout(1500);
+  if (await page.locator("#gUp").isVisible()) await owner(page);
+  await page.click('nav button[data-v="vSetup"]');
+  const box = page.locator("#signBox"), row = k => box.locator(`[data-site=${k}]`);
+  await expect(row("reverb")).toContainText("Not checked yet");
+  await expect(row("reverb").locator("a[data-signin]")).toHaveAttribute("href", /^https:\/\/reverb\.com\/signin/);
+  await expect(row("ebay").locator("a[data-signin]")).toHaveAttribute("href", /^https:\/\/signin\.ebay\.com\//);
+  await expect(row("facebook").locator("a[data-signin]")).toHaveAttribute("href", /^https:\/\/www\.facebook\.com\/login/);
+  await expect(row("craigslist")).toContainText("optional");
+  const site = async (url, body) => { const p = await ctx.newPage(); await p.route(url, r => r.fulfill({contentType: "text/html", body})); await p.goto(url); return p; };
+  // Signed in on Reverb (its header has a Sign out link): the row turns green by itself, and the Reverb setup step counts as done.
+  await site("https://reverb.com/", `<header><a href="/my/account">Account</a><a href="/signout">Sign out</a></header>`);
+  await expect(row("reverb")).toContainText("Signed in", {timeout: 15_000});
+  await expect(row("reverb").locator("a")).toHaveText("Open");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("liq-setup") || "{}").reverb)).toBe(true);
+  // Facebook's sign-in page: not signed in.
+  await site("https://www.facebook.com/login/", `<form action="/login/"><input name="email"><input name="pass" type="password"></form>`);
+  await expect(row("facebook")).toContainText("Not signed in", {timeout: 15_000});
+  // A page that shows both a greeting and a Sign in link counts as signed out.
+  await site("https://www.ebay.com/", `<header><span class="gh-identity__greeting">Hi! <a href="https://signin.ebay.com/ws/eBayISAPI.dll?SignIn">Sign in</a></span></header>`);
+  await expect(row("ebay")).toContainText("Not signed in", {timeout: 15_000});
+  await site("https://www.ebay.com/", `<header><span class="gh-identity__greeting">Hi Robb!</span><a href="https://www.ebay.com/mys/home">My eBay</a></header>`);
+  await expect(row("ebay")).toContainText("Signed in", {timeout: 15_000});
+  // A fresh visit to LiquiDate asks the add-on and shows the same.
+  const again = await ctx.newPage(); await again.goto("/"); await again.click('nav button[data-v="vSetup"]');
+  await expect(again.locator("#signBox [data-site=reverb]")).toContainText("Signed in");
+  expect(errs).toEqual([]);
+});

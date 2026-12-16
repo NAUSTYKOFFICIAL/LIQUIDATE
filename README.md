@@ -26,6 +26,23 @@ LiquiDate is built in the spirit of tools like VLC: made for the people who use 
 ## Features
 Quick Shot with photos kept on the phone through closes and reloads • AI sorting of photos into items • AI listings with per-platform versions, ranking, prices, fees, shipping and "what you keep" • eBay auction pick • notes, label/barcode scan and re-pricing from pasted sold comps • delivery, pickup needs and AI size/shipping estimates • Pirate Ship label file • quick replies and a scam/lowball checker • pickup scheduler with calendar link • pay QR (Venmo, Cash App, PayPal) and printable tags • weekly report • free pile with donation suggestions • bundles • price-drop nudges • tabs per person, households with owner approval of people and of items • photo brighten • inventory spreadsheet download.
 
+## Auto-fill on a computer
+`extension/` is **LiquiDate Autofill**, a small Chrome add-on. Open LiquiDate in Chrome on a computer, open an item and tap a site:
+the eBay, Facebook Marketplace, Craigslist or Reverb listing form fills itself with that site's version of the listing, photos included.
+It never presses Post. Install it from Setup (Download, Extract All, `chrome://extensions`, Developer mode, Load unpacked).
+
+The add-on finds each box by its label, not by a fixed position, using `public/autofill-rules.json`. The app sends those rules along with
+every listing, so when a site renames a box you add the new wording there, bump `version`, and every installed add-on uses it on the next
+post with no reinstall. The rules are data only; the add-on never runs code from them. `scripts/build-extension.mjs` copies them into the
+add-on as its fallback (CI checks they match) and packs `public/liquidate-autofill.zip` on deploy.
+
+## Reverb from the phone
+Phones can't fill other sites' forms, but Reverb has a public API. Paste your own Reverb personal token in Setup (Reverb: My Profile,
+API & Integrations, Generate New Token with `read_listings` and `write_listings`). Items for Reverb then get **Send to Reverb**, which
+creates the listing as a draft with title, description, price, condition, brand, model and photos. Reverb fetches the photos from
+3-day signed links to your own photo backup. The token stays on that phone only and "Erase this phone's copy" removes it.
+On a phone, Post to all also gives one-box-at-a-time copy buttons (title, price, description) and a photo share button.
+
 ## Run the tests
 ```
 npm ci

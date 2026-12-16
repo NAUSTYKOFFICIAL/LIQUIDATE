@@ -134,6 +134,12 @@ const api = {
     if (!(isOwner(uid, hh) || (owner === uid && isMember(uid, hh)))) throw new E(403, "Unauthorized");
     const f = S.files[b.path]; if (!f) throw new E(404, "Object not found"); return f;
   },
+  "/storage/sign"(b, uid){
+    const [hh, owner] = String(b.path).split("/");
+    if (!(isOwner(uid, hh) || (owner === uid && isMember(uid, hh)))) throw new E(403, "Unauthorized");
+    if (!S.files[b.path]) throw new E(404, "Object not found");
+    return {url: `https://photos.example.test/${b.path}?token=t&expires=${Number(b.secs) || 60}`};
+  },
   "/storage/remove"(b, uid){
     const [hh, owner] = String(b.path).split("/");
     if (isOwner(uid, hh) || (owner === uid && isMember(uid, hh))) delete S.files[b.path]; return {};

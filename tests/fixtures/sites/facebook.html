@@ -1,0 +1,13 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Practice Marketplace listing</title></head><body>
+<input type="search" aria-label="Search Facebook" id="s">
+<div role="main"><h1>Item for sale</h1>
+<div><span>Photos · 0 / 10</span><label><span>Add photos</span><input type="file" accept="image/*,image/heif,image/heic" multiple style="display:none" id="ph"></label></div>
+<label><span>Title</span><input type="text" id="t"></label>
+<label><span>Price</span><input type="text" id="p"></label>
+<label><span>Category</span><input type="text" id="cat" readonly></label>
+<label role="combobox" aria-haspopup="listbox" id="c" tabindex="0"><span>Condition</span></label>
+<label><span>Description</span><textarea id="d"></textarea></label>
+</div>
+<script src="/fixtures/sites/react-ish.js"></script>
+<script>track(t, "title"); track(p, "price"); track(d, "description"); track(s, "search"); combo(c, "condition", ["New", "Used - Like New", "Used - Good", "Used - Fair"]); files(ph, "photos");</script>
+</body></html>

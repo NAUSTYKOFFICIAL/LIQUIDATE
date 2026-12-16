@@ -1204,11 +1204,33 @@ $("others").addEventListener("click", async e => {
   if (c) { flush(); toast(await copy(listingText(cur, cur.site).all) ? "Listing copied. Paste it on the new site." : "Couldn't copy."); }
 });
 
+/* delete an item: its photos go too (this phone and the backup). "Delete and reshoot" opens the camera on a fresh item with the same shot list. */
+function delAsk(){
+  const it = cur; if (!it) return;
+  const n = Math.max(photosOf(it).length, (it.pics || []).length);
+  const live = ["sold","gone"].includes(it.status) ? [] : Object.keys(it.posted || {}).map(k => SITES[k]?.short || SITES[k]?.name || k);
+  ask(`<h2 style="margin-top:0">Delete this item?</h2><p><b>${esc(it.title || "This item")}</b></p><p class="why">${n ? `Its ${n === 1 ? "photo" : n + " photos"} will be deleted too. ` : ""}This can't be undone.</p>${live.length ? `<p class="why">⚠️ It's still posted on ${esc(live.join(", "))}. Take ${live.length === 1 ? "that listing" : "those listings"} down too.</p>` : ""}<div class="chips"><button id="mNo">Keep it</button><button class="small" id="mDel" style="background:var(--alert);color:#fff">Delete</button><button class="go" id="mYes" style="width:auto">Delete and reshoot</button></div>`, () => delItem(it, true));
+  $("mDel").onclick = () => { $("modal").hidden = true; delItem(it, false); };
+}
+async function delItem(it, reshoot){
+  closeEditor();
+  if (reshoot) {
+    showView("vShoot");
+    if (trayCount(curN) && !meta[curN]?.sorting) { const was = curN; curN = nextN(); queueWrite(was); }   // photos of another item stay with that item
+    const m = (meta[curN] ||= {}); m.cat = it.shotCat || curCat; if (it.ins?.room) m.room = it.ins.room; if (it.ins?.spot) m.spot = it.ins.spot;
+    saveMeta(); renderShot();
+    $("cam").click();   // must run in the tap itself, before any await, or the phone blocks the camera
+  }
+  await remove(it.id);
+  toast(reshoot ? "Deleted. Shoot it again from the top." : "Deleted.");
+}
+
 /* save photos */
 function renderSave(){
   if (!cur) return;
   const ph = photosOf(cur);
   const own = !cur._fam || ROLE === "owner";
+  $("delRe").hidden = !own || ["sold","gone"].includes(cur.status);
   $("edPics").innerHTML = ph.map(p => `<figure><img alt="" src="${esc(p.u || p.thumb || "")}">${own ? `<button class="small rotph" data-rotph="${esc(p.id)}" aria-label="Turn this photo">↻</button>` : ""}${own && ph.length > 1 ? `<button class="small" data-rmph="${esc(p.id)}" aria-label="Remove this photo">✕</button>` : ""}</figure>`).join("") || (cur.thumb ? `<figure><img alt="" src="${esc(cur.thumb)}"></figure>` : "");
   $("savePh").hidden = !ph.length || ["sold","gone"].includes(cur.status);
   $("savePh").textContent = ph.length === 1 ? "Save the photo to my phone" : `Save ${ph.length} photos to my phone`;
@@ -1374,6 +1396,7 @@ async function addItemPhotos(e){
   if (added) { $("dNotes").open = true; $("rewrite").classList.add("pulse"); setTimeout(() => $("rewrite").classList.remove("pulse"), 4000); cloudSync?.(); }
 }
 $("addPh").addEventListener("change", addItemPhotos);
+$("delRe").onclick = () => { flush(); delAsk(); };
 $("multiBox").addEventListener("click", async e => { const b = e.target.closest("[data-split]"); if (!b || !cur) return; flush();
   if (b.dataset.split === "bundle") { cur = {...cur, multiDone: true}; await save(cur); renderMulti(); toast("Kept as one bundle."); return; }
   if (b.dataset.split === "ignore") { const main = cur.multi[0].label; cur = {...cur, multiDone: true}; await save(cur); renderMulti(); $("hintIn").value = [$("hintIn").value.trim(), `only the ${main} is for sale, other things in the photo are background and not included`].filter(Boolean).join(", "); $("hintGo").click(); return; }
@@ -1593,7 +1616,7 @@ $("statusBtns").addEventListener("click", async e => {
   if (b.id === "tagQr") { saveTag(cur); return; }
   if (b.id === "handoff") { showHandoff(cur); return; }
   if (b.id === "wanted") { wantedAsk(cur); return; }
-  if (b.id === "del") { ask(`<h2 style="margin-top:0">Delete this item?</h2><p>${esc(cur.title)}</p><div class="chips"><button id="mNo">Keep it</button><button class="go" id="mYes" style="width:auto">Delete</button></div>`, async () => { const id = cur.id; closeEditor(); await remove(id); toast("Deleted."); }); return; }
+  if (b.id === "del") { delAsk(); return; }
   const s = b.dataset.s;
   if (s === "sell" || s === "keep" || s === "inv") { await decide([cur.id], s); cur = items.find(x => x.id === cur.id) || cur; setTab(cur.status); openEditor(cur); return; }
   if (s === "sold") { const P = Object.keys(cur.posted || {}); let on = P.length === 1 ? P[0] : "";

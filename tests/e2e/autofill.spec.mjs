@@ -8,6 +8,7 @@ import { mock, owner, writeOne, watchErrors } from "./helpers.mjs";
 
 const ROOT = path.resolve(new URL("../..", import.meta.url).pathname);
 const EXT = path.join(ROOT, "extension");
+const VER = JSON.parse(readFileSync(path.join(EXT, "manifest.json"), "utf8")).version;
 const PAGES = {"www.ebay.com": "ebay", "www.facebook.com": "facebook", "post.craigslist.org": "craigslist", "reverb.com": "reverb"};
 const URLS = {ebay: "https://www.ebay.com/lstng?mode=AddItem", facebook: "https://www.facebook.com/marketplace/create/item", craigslist: "https://post.craigslist.org/k/abc/dal?s=edit", reverb: "https://reverb.com/my/selling/listings/new"};
 
@@ -39,7 +40,7 @@ test("tap a site in LiquiDate and its listing form fills itself, photos too; not
   await page.evaluate(() => { document.getElementById("aZip").value = "75019"; document.getElementById("aZip").dispatchEvent(new Event("change")); });
 
   // The app knows the add-on is installed and says so.
-  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.liqAutofill || "")).toBe("1.0.0");
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.liqAutofill || "")).toBe(VER);
   const opened = ctx.waitForEvent("page");
   await page.click("#posts a[data-k=ebay]");
   const ebay = await opened; await ebay.waitForURL(/ebay\.com/);
@@ -105,7 +106,7 @@ test("the add-on uses the newest fill rules the app sends, so a fix needs no rei
   const page = await ctx.newPage(); watchErrors(page);
   await page.goto("/config.js");    // any LiquiDate page: the add-on's bridge runs there
   await page.goto("/");
-  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.liqAutofill || "")).toBe("1.0.0");
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.liqAutofill || "")).toBe(VER);
   const rules = JSON.parse(readFileSync(path.join(ROOT, "public/autofill-rules.json"), "utf8"));
   // A site renamed "Your price" to "Asking": the app ships a rules update with the new wording.
   rules.version += 1;
@@ -143,4 +144,23 @@ test("Setup explains the add-on on a computer and on a phone, and shows it's on"
   await expect(phone.locator("#afBox")).toContainText("Open LiquiDate in Chrome on your PC");
   await expect(phone.locator("#afBox a[download]")).toHaveCount(0);
   await plain.close();
+});
+
+test("eBay's first steps: the item box and the condition question get filled", async () => {
+  const page = await ctx.newPage(); watchErrors(page);
+  await page.goto("/"); await expect.poll(() => page.evaluate(() => document.documentElement.dataset.liqAutofill || "")).toBe(VER);
+  const listing = {id: "e1", title: "Amp", sites: {ebay: {title: "Fender Blues Junior III", price: 380, body: "Works.", cond: "Used"}}, photos: []};
+  await page.evaluate(listing => new Promise(res => { addEventListener("message", e => e.data?.source === "liq-ext" && res()); postMessage({source: "liquidate", type: "autofill", listing}, location.origin); }), listing);
+  // Shaped like eBay's real prelist page and its "Confirm details" condition dialog (checked on ebay.com).
+  const eb = await ctx.newPage();
+  await eb.route("https://www.ebay.com/sl/prelist/suggest", r => r.fulfill({contentType: "text/html", body: `
+    <input type="text" aria-label="Search for anything" id="gh">
+    <input type="text" id="kw" aria-label="Tell us what you're selling" placeholder="Tell us what you're selling">
+    <div class="se-field"><fieldset><legend class="clipped"><span>Select the condition of your item</span></legend>
+      ${["New", "Open box", "Used", "For parts or not working"].map((t, i) => `<div><input type="radio" name="condition" id="c${i}" value="${i}"><label for="c${i}">${t}</label></div>`).join("")}
+    </fieldset></div>`}));
+  await eb.goto("https://www.ebay.com/sl/prelist/suggest");
+  await expect.poll(() => eb.inputValue("#kw"), {timeout: 15_000}).toBe("Fender Blues Junior III");
+  await expect.poll(() => eb.evaluate(() => document.querySelector("input[name=condition]:checked")?.value)).toBe("2");
+  expect(await eb.inputValue("#gh")).toBe("");
 });

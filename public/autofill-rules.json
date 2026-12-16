@@ -1,6 +1,6 @@
 {
   "_about": "Fill rules for the LiquiDate Autofill add-on. The add-on finds each box by what it is labelled, so most site changes need no edit here. When a site renames a box, add the new wording to that field's labels and bump version: the add-on picks up the new rules the next time you post from LiquiDate, with no reinstall. Data only: the add-on never runs code from this file.",
-  "version": 1,
+  "version": 2,
   "sites": {
     "ebay": {
       "hosts": [
@@ -69,7 +69,9 @@
           "kind": "choose",
           "labels": [
             "^condition$",
-            "item condition"
+            "item condition",
+            "condition of your item",
+            "condition"
           ],
           "exclude": [
             "description"

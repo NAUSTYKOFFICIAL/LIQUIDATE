@@ -35,6 +35,7 @@
       add(n.getAttribute?.("aria-label"), 3);
       for (const id of (n.getAttribute?.("aria-labelledby") || "").split(/\s+/)) { const l = id && n.ownerDocument.getElementById(id); if (l) add(txt(l), 3); }
       if (n.labels) for (const l of n.labels) add(txt(l), 3);
+      if (n.tagName === "FIELDSET") { const lg = n.querySelector(":scope > legend"); if (lg) add(txt(lg), 3); }   // e.g. eBay's "Select the condition of your item"
       const cl = n.closest?.("label"); if (cl) add(txt(cl).slice(0, 140), 2);
       add(n.getAttribute?.("placeholder"), 2); add(n.getAttribute?.("data-placeholder"), 2); add(n.getAttribute?.("title"), 2);
       add(n.getAttribute?.("name"), 1); add(n.id, 1);

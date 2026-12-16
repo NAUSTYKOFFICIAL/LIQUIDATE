@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-56 -56 112 154">
+ <defs>
+  <linearGradient id="ch" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#c9d1da"/><stop offset=".55" stop-color="#6f7a87"/><stop offset="1" stop-color="#e7ecf1"/></linearGradient>
+  <linearGradient id="bl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fd0ff"/><stop offset=".5" stop-color="#3d9bff"/><stop offset=".55" stop-color="#1557b8"/><stop offset="1" stop-color="#7cc0ff"/></linearGradient>
+ </defs>
+ <path d="M0 92 C-14 70 -50 40 -50 0 A50 50 0 0 1 50 0 C50 40 14 70 0 92Z" fill="#0b1220" stroke="url(#bl)" stroke-width="9" stroke-linejoin="round"/>
+ <path d="M0 86 C-13 66 -45 38 -45 0 A45 45 0 0 1 45 0 C45 38 13 66 0 86Z" fill="url(#ch)"/>
+ <g transform="translate(0,1) scale(.82) skewX(-8)" fill="none" stroke-linecap="butt" stroke-linejoin="miter">
+  <path d="M19,-21 C13,-31 -20,-32 -20,-15 C-20,0 20,-2 20,14 C20,32 -14,33 -21,19 M0,-42 V-30 M0,30 V42" stroke="#0b1220" stroke-width="17"/>
+  <path d="M19,-21 C13,-31 -20,-32 -20,-15 C-20,0 20,-2 20,14 C20,32 -14,33 -21,19 M0,-42 V-30 M0,30 V42" stroke="url(#bl)" stroke-width="12"/>
+ </g>
+</svg>

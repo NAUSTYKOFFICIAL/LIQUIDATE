@@ -46,7 +46,7 @@ jobs:
           if grep -Eo "eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+" public/config.js | cut -d. -f2 | base64 -d 2>/dev/null | grep -q service_role; then echo "config.js holds a service_role key"; exit 1; fi
       - name: Pack the auto-fill add-on for download from Setup
         run: node scripts/build-extension.mjs --zip
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v3
         with: { path: public }
       - id: d

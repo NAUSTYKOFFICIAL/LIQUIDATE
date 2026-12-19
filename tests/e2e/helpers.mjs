@@ -58,3 +58,10 @@ export async function writeOne(page, files = ["p1.jpg", "p2.jpg"], sell = true){
 }
 export async function closeEditor(page){ await page.click("#back"); await expect(page.locator("#editor")).toBeHidden(); }
 export const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+// Buttons, links and fold headers that are cut off: past the screen's left or right edge, or text wider than the button.
+// A row that scrolls sideways on purpose counts too: on a phone it reads as cut off.
+export const clipped = page => page.evaluate(() => [...document.querySelectorAll("button, a.btn, label.btn, summary")].filter(el => {
+  if (!el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return false;
+  const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false;
+  return r.right > window.innerWidth + 1 || r.left < -1 || el.scrollWidth > el.clientWidth + 2;
+}).map(el => { let p = el.parentElement, sc = ""; while (p) { const o = getComputedStyle(p).overflowX; if (o === "auto" || o === "scroll") { sc = (p.id || p.className).toString().slice(0, 20); break; } p = p.parentElement; } return (el.id ? "#" + el.id + " " : "") + (el.textContent || "").trim().slice(0, 30) + (sc ? " [in " + sc + "]" : ""); }));

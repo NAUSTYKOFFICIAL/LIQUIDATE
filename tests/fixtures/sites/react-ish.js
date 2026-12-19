@@ -8,12 +8,13 @@ function track(el, key){
   Object.defineProperty(el, "value", {configurable: true, get(){ return d.get.call(this); }, set(v){ last = String(v); d.set.call(this, v); }});
   el.addEventListener("input", () => { const now = d.get.call(el); if (now !== last) { last = now; state[key] = now; } });
 }
-function combo(btn, key, opts){
+function combo(btn, key, opts, firstDelay = 100){
+  let first = true;
   btn.addEventListener("click", () => {
     let list = document.getElementById(key + "-list"); if (list) { list.remove(); return; }
     list = document.createElement("div"); list.id = key + "-list"; list.setAttribute("role", "listbox");
     for (const o of opts) { const d = document.createElement("div"); d.setAttribute("role", "option"); d.textContent = o; d.addEventListener("click", () => { state[key] = o; btn.textContent = o; list.remove(); }); list.appendChild(d); }
-    setTimeout(() => document.body.appendChild(list), 100);   // menus open a moment after the click
+    setTimeout(() => document.body.appendChild(list), first ? firstDelay : 100); first = false;   // menus open a moment after the click; Facebook's first one takes longer
   });
 }
 function files(input, key){ input.addEventListener("change", () => { state[key] = input.files.length; }); }

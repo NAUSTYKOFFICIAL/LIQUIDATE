@@ -1158,6 +1158,7 @@ $("posts").addEventListener("click", async e => {
 const EXT = () => document.documentElement.dataset.liqAutofill || "";
 const DESKTOP = !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) && !IOS;
 let fillRules = null;
+async function loadRules(){ if (!fillRules) try { fillRules = await (await fetch("autofill-rules.json", {cache: "no-cache"})).json(); } catch {} return fillRules; }
 async function photoData(p){
   const {im, u} = await loadImg(p.blob), sc = Math.min(1, 1600 / Math.max(im.width, im.height)), cv = document.createElement("canvas");
   cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u);
@@ -1167,7 +1168,7 @@ async function sendFill(it){
   if (!EXT() || !it) return false;
   const sites = {};
   for (const k of Object.keys(SITES)) { const t = listingText(it, k); sites[k] = {title: t.title, price: it.status === "free" ? 0 : Math.round(t.price || 0), body: t.body, cond: t.cond, make: it.ins?.brand || "", model: it.ins?.model || "", zip: A.zip || ""}; }
-  if (!fillRules) try { fillRules = await (await fetch("autofill-rules.json", {cache: "no-cache"})).json(); } catch {}
+  await loadRules();
   const photos = [];
   for (const p of photosOf(it).slice(0, 10)) { try { if (p.blob) photos.push(await photoData(p)); } catch {} }
   window.postMessage({source: "liquidate", type: "autofill", listing: {id: it.id, title: it.title || "", sites, photos}, rules: fillRules}, location.origin);
@@ -1180,6 +1181,48 @@ function renderAf(){
       <ol class="wsteps"><li><a class="btn small yel" href="liquidate-autofill.zip" download>Download the add-on</a></li><li>Right-click the downloaded file and pick <b>Extract All</b>.</li><li>In Chrome, open <code>chrome://extensions</code> and turn on <b>Developer mode</b> (top right).</li><li>Click <b>Load unpacked</b> and pick the extracted <b>liquidate-autofill</b> folder.</li><li>Come back here and reload this page.</li></ol>`
     : `<h3>Auto-fill listings on your computer</h3><p class="why" style="margin-top:2px">Phones don't let any app type into other sites, but Chrome on a computer does. Open LiquiDate in Chrome on your PC, sign in, and add the free auto-fill add-on from Setup. Shoot on your phone, then post from the PC: your items and photos sync.</p>`;
 }
+
+/* ---------- Selling-site sign-ins ----------
+   One Sign in button per site opens that site's own sign-in page. You sign in there, once, in this browser.
+   On a computer with the add-on, each site then reports back whether you're signed in and turns green.
+   LiquiDate never sees or keeps your passwords. Where to sign in comes from autofill-rules.json, so it updates with the app. */
+const SIGN_SITES = ["ebay", "facebook", "reverb", "craigslist"];
+let siteAcct = {};
+const signInfo = k => fillRules?.sites?.[k]?.account || {};
+function renderSign(){
+  const b = $("signBox"); if (!b) return;
+  const my = Array.isArray(A.sites) && A.sites.length ? A.sites : SITEK, ext = !!EXT();
+  const list = SIGN_SITES.filter(k => my.includes(k));
+  if (!list.length) { b.hidden = true; return; } b.hidden = false;
+  const n = k => signInfo(k).name || SITES[k]?.n || k;
+  const ins = list.filter(k => siteAcct[k]?.in).length;
+  const row = k => {
+    const a = signInfo(k), s = siteAcct[k], opt = a.optional;
+    const tag = !ext ? "" : s?.in ? `<span class="tg ok">Signed in</span>` : s && !s.in ? `<span class="tg warn">Not signed in</span>` : `<span class="tg">Not checked yet</span>`;
+    const btn = s?.in ? (a.sell ? `<a class="btn small" href="${esc(a.sell)}" target="_blank" rel="noopener">Open</a>` : "")
+      : a.login ? `<a class="btn small${opt ? "" : " yel"}" data-signin="${k}" href="${esc(a.login)}" target="_blank" rel="noopener">Sign in</a>` : "";
+    return `<div class="signrow" data-site="${k}" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line,#3332)">
+      <span><b>${esc(n(k))}</b>${opt ? ` <small class="why">optional, posting works without it</small>` : ""}<br>${tag}</span>${btn}</div>`;
+  };
+  b.innerHTML = `<h3>Sign in to your selling sites${ext && ins === list.length ? ` <span class="tg ok">All set</span>` : ""}</h3>
+    <p class="why" style="margin-top:2px">${ext ? "Tap Sign in, sign in on the site, then come back here. Each site turns green once you're signed in, and stays signed in for auto-fill."
+      : DESKTOP ? "Tap Sign in and sign in on each site once, in this Chrome. Add the auto-fill add-on above and this list shows which sites you're signed in to."
+      : "Tap Sign in and sign in on each site once in this browser, or in the site's app."} LiquiDate never sees your passwords.</p>
+    ${list.map(row).join("")}`;
+}
+$("signBox")?.addEventListener("click", e => { const a = e.target.closest("[data-signin]"); if (a && EXT()) toast(`Sign in on ${signInfo(a.dataset.signin).name || "the site"}, then come back. It turns green here by itself.`); });
+window.addEventListener("message", async e => {
+  if (e.source !== window || e.origin !== location.origin) return;
+  const d = e.data; if (!d || d.source !== "liq-ext" || d.type !== "accounts" || !d.accounts || typeof d.accounts !== "object") return;
+  const a = {}; for (const k of SIGN_SITES) { const x = d.accounts[k]; if (x && typeof x === "object") a[k] = {in: !!x.in, at: Number(x.at) || 0}; }
+  siteAcct = a;
+  // signed in on a site counts as that site's setup step done
+  const fresh = SIGN_SITES.filter(k => a[k]?.in && !setup[k]);
+  if (fresh.length) { for (const k of fresh) setup[k] = true; await saveSetup(); renderSetup(); } else renderSign();
+});
+const askAccounts = () => { if (EXT()) window.postMessage({source: "liquidate", type: "accounts?"}, location.origin); };
+loadRules().then(() => { renderSign(); askAccounts(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) askAccounts(); });
 
 /* ---------- Reverb: make the draft listing straight from the phone ----------
    Reverb has an API anyone can use with their own personal token. The token stays on this phone only
@@ -2435,7 +2478,7 @@ function renderSiteSw(){
   el.innerHTML = WSITES.map(([id, n, d]) => `<label class="sw"><span><b>${n}</b><small>${d}</small></span><input type="checkbox" role="switch" data-sw="${id}" ${my.includes(id) ? "checked" : ""}></label>`).join("");
 }
 function renderSetup(){
-  renderSiteSw(); renderAf(); renderRv();
+  renderSiteSw(); renderAf(); renderSign(); renderRv();
   const ST = allSteps(), done = ST.filter(s => setup[s.k]).length, left = ST.length - done;
   $("setupCount").textContent = left ? `${done} of ${ST.length} done` : "All set up";
   if ($("foldSteps")) $("foldSteps").textContent = left ? `${done} of ${ST.length} done` : "All set up";

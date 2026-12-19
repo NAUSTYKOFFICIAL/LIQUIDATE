@@ -364,6 +364,24 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
 .chips>*,.condrow>*,.hrow>*,.seg>*,.stats>*{flex:0 1 auto;max-width:100%;min-width:0}
 .chips button,.chips .btn,.condrow>*,.hrow>*,.seg>*{white-space:normal;overflow-wrap:anywhere}
 #statusBtns>details.more-act{flex:1 1 100%}
+/* ===== Item screen as a menu: one row per part, tap to open it, Back returns. Off when "Show all options" is on. ===== */
+#edMenu{display:none}
+#editor.menu #edMenu{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+#editor.menu .pg{display:none}
+#pgHead{display:none;margin:4px 0 12px}#editor.menu.drill #pgHead{display:block}
+#editor.menu.drill .in>*:not(.pg):not(#pgHead){display:none!important}
+#editor.menu.drill .pg.on{display:block}
+#editor.menu .pg.on>summary{display:none}
+#editor.menu.drill details.pg.on{border:0;background:none;padding:0}
+.mrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 14px;min-height:64px;white-space:normal}
+.mrow .mi{font-size:22px;flex:none;width:40px;text-align:center}.mrow .mi img{width:40px;height:40px;object-fit:cover;border-radius:8px;display:block}.mrow .mt{flex:1;min-width:0;display:flex;flex-direction:column}.mrow .mc{flex:none;font-size:24px;opacity:.6}
+/* a small line under a button that says what it does; it scrolls slowly when it's longer than the button */
+.tip{display:block;overflow:hidden;font-size:11px;font-weight:500;font-style:normal;opacity:.75;line-height:1.35;white-space:nowrap;margin-top:2px;max-width:100%}
+.tip>span{display:inline-block}
+.tip.run>span{animation:tipRun var(--d,9s) linear infinite}
+@keyframes tipRun{0%,18%{transform:translateX(0)}82%,100%{transform:translateX(var(--x,0))}}
+@media (prefers-reduced-motion:reduce){.tip{white-space:normal}.tip.run>span{animation:none}}
+button:has(>.tip){flex-direction:column;line-height:1.2}button>.tip{align-self:stretch;text-align:center}button>.tip.run{text-align:left}
 .phrow{margin-top:8px}.phrow>label.btn{width:100%;justify-content:center;min-height:48px}.phrow #fPhoto{margin-top:8px}
 #postAll{flex-direction:column;align-items:flex-start;gap:2px;text-align:left}#postAll small{font-size:13px;font-weight:600;font-style:normal;opacity:.85}
 .prows{display:flex;flex-direction:column;gap:6px;margin-top:8px}.prows .post{display:flex;gap:8px;align-items:center;margin:0}.prows .post a.btn{flex:1;min-height:44px;font-size:16px}.prows .post .small{flex:none;min-height:44px}
@@ -562,37 +580,43 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
 <section class="sheet" id="editor" hidden>
   <div class="sheetbar"><button class="small" id="back">‹ Back</button><span class="st" id="edHead">Ready to post</span><span style="width:76px"></span></div>
   <div class="in">
+    <h2 id="pgHead"></h2>
     <div id="edFlow"></div>
     <div class="rev" id="revBox" hidden></div>
-    <div class="auc" id="auc" hidden></div>
-    <div class="nudge" id="nudge" hidden></div>
     <div class="nudge" id="multiBox" hidden></div>
     <div class="nudge" id="dupPh" hidden></div>
     <label class="f" for="title">Title</label>
     <input type="text" id="title" maxlength="120">
     <p class="note" id="titleNote"></p>
+    <div class="price">
+      <div class="big"><label class="f" for="price">Price ($)</label><input type="number" id="price" inputmode="decimal" min="0"></div>
+      <div><span class="range" id="range"></span></div>
+    </div>
+    <div class="pg" data-pg="price">
+    <div class="tiers" id="tiers" hidden></div>
+    <div class="chips" id="priceChips"></div>
+    <div class="nudge" id="nudge" hidden></div>
+    <div class="auc" id="auc" hidden></div>
+    </div>
+    <div class="pg" data-pg="desc">
     <div class="chips" id="codesLine" hidden></div>
     <p class="why" id="seasonLine" hidden></p>
+    <label class="f" for="desc">Description</label>
+    <textarea id="desc"></textarea>
+    <p class="why" id="why"></p>
     <details class="hintbox" id="hintBox"><summary>AI got it wrong?</summary>
       <p class="why" style="margin:6px 0 0">Type or say what it is and anything the photos don't show.</p>
       <div style="display:flex;gap:6px;margin-top:8px;align-items:center"><input type="text" id="hintIn" style="flex:1;margin:0" maxlength="300" placeholder="e.g. 50 slot rack cabinet, no screws incl"><button class="yel" id="hintMic" aria-label="Talk: say notes about this item" style="min-width:76px"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Talk</button></div>
       <div class="chips" id="hintChips"><button class="small" data-h="local only">Local only</button><button class="small" data-h="furniture">Furniture</button><button class="small" data-h="tested, works">Works</button><button class="small" data-h="not working, for parts">Not working</button><button class="small" data-h="missing parts">Missing parts</button><button class="small" data-h="sealed, never opened">Sealed</button></div>
       <button class="go" id="hintGo" style="width:100%;margin-top:8px">Fix the listing with these hints</button>
     </details>
-    <div class="price">
-      <div class="big"><label class="f" for="price">Price ($)</label><input type="number" id="price" inputmode="decimal" min="0"></div>
-      <div><span class="range" id="range"></span></div>
     </div>
-    <div class="tiers" id="tiers" hidden></div>
-    <div class="chips" id="priceChips"></div>
-    <label class="f" for="desc">Description</label>
-    <textarea id="desc"></textarea>
-    <p class="why" id="why"></p>
 
-    <div class="edpics" id="edPics"></div>
-    <button class="small" id="delRe" hidden>🗑 Delete item and reshoot</button>
+    <div class="pg" data-pg="photos">
     <div class="nudge" id="laterBox" hidden></div>
     <div class="nudge" id="flawBox" hidden></div>
+    <div class="edpics" id="edPics"></div>
+    <button class="small" id="delRe" hidden>🗑 Delete item and reshoot</button>
     <div class="phrow"><label class="btn small yel" style="position:relative">Add photos<input id="addPh" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0"></label>
     <details class="fold" id="fPhoto"><summary><b>More photo options</b></summary>
     <div class="chips"><label class="btn small" style="position:relative">Take a photo<input id="addCam" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label><button class="small" id="splitBtn">Split into separate items</button><label class="btn small" id="clipBtn" style="position:relative" hidden>🎬 Record a demo clip<input id="clipIn" type="file" accept="video/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label></div>
@@ -600,6 +624,8 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
     <label class="why" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="autoClean"> Auto-clean new photos (brighten, straighten, crop)</label>
     <button class="small" id="savePh" style="margin-top:8px" hidden></button>
     </details></div>
+    </div>
+    <div class="pg" data-pg="post">
     <h2>Post it</h2>
     <details class="fold" id="fSched"><summary><b>Post later…</b> <span class="why" id="schedSum"></span></summary>
     <div class="nudge" id="schedBox"><b>Post on…</b> <span class="why" id="schedNow"></span>
@@ -609,8 +635,9 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
     </details>
     <div class="posts" id="posts"></div>
     <div id="others" hidden></div>
+    </div>
 
-    <details class="more" id="dIns"><summary>Where it is, cost and insurance</summary>
+    <details class="more pg" data-pg="ins" id="dIns"><summary>Where it is, cost and insurance</summary>
       <div class="row"><div><label class="f" for="insRoom">Room</label><input type="text" id="insRoom" list="roomList" placeholder="e.g. Garage"></div>
         <div><label class="f" for="insSpot">Shelf or bin</label><input type="text" id="insSpot" list="shelfList" placeholder="e.g. Shelf 2, Bin 3"></div></div>
       <label class="f" for="insRepl">Replacement value</label><input type="number" id="insRepl" inputmode="decimal" placeholder="New, today">
@@ -620,7 +647,7 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
       <label class="f" for="insNote">Receipt or warranty notes</label><input type="text" id="insNote" placeholder="e.g. Receipt in Gmail, Best Buy, 2-year warranty">
       <p class="why" style="margin-top:6px">Tip: shoot the receipt as one of the item's photos. It's saved with the item and shows up in the insurance report.</p>
     </details>
-    <details class="more" id="dNotes"><summary>Notes and market price</summary>
+    <details class="more pg" data-pg="notes" id="dNotes"><summary>Notes and market price</summary>
       <p class="why">Facts the photos can't show. They change the price and the description.</p>
       <label class="btn small yel" style="position:relative;margin-bottom:8px">Scan label, barcode or serial plate<input id="scanLbl" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label>
       <p class="why" id="scanNote" style="margin-top:0">Shoot the model sticker, barcode or serial plate up close. I'll read the exact model and add it to the notes.</p>
@@ -639,7 +666,7 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
       <button class="go" id="rewrite">Update price and description</button>
       <p class="why" id="basis"></p>
     </details>
-    <details class="more"><summary>Delivery, site and condition</summary>
+    <details class="more pg" data-pg="deliv"><summary>Delivery, site and condition</summary>
       <div id="ownWrap" hidden><label class="f" for="own">Whose item</label><select id="own"></select></div>
       <label class="chk" style="margin-top:12px"><input type="checkbox" id="boxInc"> Original box included</label>
       <p class="why" style="margin:0">Mentioned in the listing, can raise the price, and the item may ship in its own box.</p>
@@ -653,7 +680,7 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
         <div><label class="f" for="cat">Category</label><input type="text" id="cat"></div>
       </div>
     </details>
-    <details class="more" id="dLogi"><summary id="logiSum">Shipping, fees and pickup</summary>
+    <details class="more pg" data-pg="logi" id="dLogi"><summary id="logiSum">Shipping, fees and pickup</summary>
       <div id="logiShip">
         <label class="f" for="lDims">Item size, measured (inches, optional)</label><input type="text" id="lDims" placeholder="L x W x H from a tape measure, e.g. 16x9x10">
         <div class="chips" style="margin-top:8px"><label class="btn small yel" style="position:relative">Size it from a photo<input id="lCam" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label></div>
@@ -684,7 +711,7 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
       <button class="small" id="logiAI" style="margin-top:8px">Estimate size and shipping with AI</button>
       <p class="why">Want real measurements? A measuring app (Google Measure on Android, Measure on iPhone) can measure with your phone camera. Type the result into Item size.</p>
     </details>
-    <details class="more"><summary>Quick replies to buyers</summary>
+    <details class="more pg" data-pg="replies"><summary>Quick replies to buyers</summary>
       <p class="why">Tap to copy, then paste into the buyer's message.</p>
       <div class="row"><div><label class="f" for="floor">Lowest I'll take ($)</label><input type="number" id="floor" inputmode="decimal" min="0"></div><div></div></div>
       <label class="f" for="buyerMsg">Check a buyer or site message</label>
@@ -704,6 +731,7 @@ body:has(#busy:not([hidden])) .aichip{display:none}.aichip.done{border-color:var
       <div id="pkAfter" hidden><div class="chips"><button class="small go" id="pkAddr" style="width:auto">Copy: address</button><button class="small" id="pkCheck">Copy: still on?</button><button class="small" id="pkNoShow">They didn't show</button><a class="btn small" id="pkCal" target="_blank" rel="noopener">Add to calendar</a></div></div>
       <p class="why" id="pkWhy">Your address is only shared after the buyer confirms a time.</p>
     </div>
+    <div id="edMenu"></div>
     <div class="chips" id="statusBtns" style="margin-top:18px"></div>
   </div>
 </section>

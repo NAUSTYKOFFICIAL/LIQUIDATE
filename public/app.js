@@ -871,6 +871,7 @@ function photosOf(it){ return photoMem[it.id] || []; }
 // The newest matter: a group photo added later with Add photos sits at the end and must not be left out.
 function aiPick(ph, must = []){ const out = []; for (const p of [...must, ph[0], ...ph.slice(1).reverse()]) if (p && !out.includes(p) && out.length < imgMax) out.push(p); return out.sort((a, b) => (must.includes(b) - must.includes(a)) || (ph.indexOf(a) - ph.indexOf(b))); }
 function openEditor(it){
+  if (cur?.id !== it?.id) undrill(true);
   cur = it; setTimeout(renderFlow, 0); lastSite = null; const ed = $("editor"); const fresh = ed.hidden; ed.hidden = false; if (fresh) ed.scrollTop = 0; document.body.style.overflow = "hidden";
   $("edHead").textContent = {inv: "Undecided", keep: "Keeping", review: ROLE === "member" ? "Waiting for OK" : "Review", changes: "Sent back", sold: "Sold", posted: "Listed", pending: "Buyer coming", free: "Free pile", gone: "Given away"}[it.status] || "Ready to post";
   renderRev(); renderLogi(); renderPick(); renderPhFix(); $("floor").value = it.floor || ""; $("floor").placeholder = String(floorOf(it)); $("buyerMsg").value = ""; $("chkOut").innerHTML = ""; $("scanNote").textContent = "Shoot the model sticker, barcode or serial plate up close. I'll read the exact model and add it to the notes.";
@@ -915,7 +916,7 @@ function openEditor(it){
   if (au) ac.innerHTML = `<details><summary><b>Auction pick: eBay${au.expect ? `, likely ${money(au.expect)}` : ""}</b></summary><div>${esc(au.why)}${it.ship === "local" ? " Switch Delivery to Will ship to auction it." : ""}</div>
     <dl><dt>Format</dt><dd>eBay auction, ${esc(au.days)} days</dd><dt>Start bid</dt><dd>${money(au.start)}</dd><dt>Reserve</dt><dd>${au.reserve ? money(au.reserve) : "None"}</dd><dt>End it</dt><dd>${esc(au.end)}</dd>${au.expect ? `<dt>Likely final</dt><dd>${money(au.expect)}</dd>` : ""}</dl></details>`;
   renderOthers(); renderNudge(); renderNotes(); setTimeout(renderDupPh, 0); renderSched(); renderSeason();
-  $("clipBtn").hidden = !/music|guitar|bass|amp|pedal|synth|keyboard|drum|audio|speaker|instrument|dj|mixer|mic/i.test((it.cat || "") + " " + (it.title || "")) || ["sold", "gone"].includes(it.status); titleNote(); renderPosts(); renderSave(); renderMulti(); renderReplies(); renderStatus();
+  $("clipBtn").hidden = !/music|guitar|bass|amp|pedal|synth|keyboard|drum|audio|speaker|instrument|dj|mixer|mic/i.test((it.cat || "") + " " + (it.title || "")) || ["sold", "gone"].includes(it.status); titleNote(); renderPosts(); renderSave(); renderMulti(); renderReplies(); renderStatus(); renderMenu();
 }
 function titleNote(){ const n = $("title").value.length; $("titleNote").textContent = cur?.site === "ebay" ? `${n}/80 characters` : ""; }
 // Price slider: red (quick sale) to green (patient max). Dragging sets the price.
@@ -1381,6 +1382,52 @@ async function delItem(it, reshoot){
   toast(reshoot ? "Deleted. Shoot it again from the top." : "Deleted.");
 }
 
+/* ---------- item screen as a menu: one row per part, tap to open it, Back returns. "Show all options" turns it off. ---------- */
+const PG = {price: ["💲", "Price and how fast it sells"], photos: ["📷", "Photos"], desc: ["📝", "Description"], post: ["🚀", "Post it"], ins: ["📍", "Where it is, cost and insurance"], notes: ["🔎", "Notes and market price"], deliv: ["🚚", "Delivery, site and condition"], logi: ["📦", "Shipping, fees and pickup"], replies: ["💬", "Quick replies to buyers"]};
+function pgSum(k){
+  const it = cur || {}, n = Math.max(photosOf(it).length, (it.pics || []).length), on = Object.keys(it.posted || {}).length;
+  return {price: ($("range")?.textContent || "").trim() ? `${$("range").textContent.trim()}. Quick sale or more money` : "Quick sale or more money: pick a price",
+    photos: n ? `${n} photo${n === 1 ? "" : "s"}. Add more, turn, clean up, or delete and reshoot` : "Add photos",
+    desc: (it.desc || "").trim().replace(/\s+/g, " ").slice(0, 90) || "Write what it is. The AI can fix it from your hints",
+    post: on ? `Posted on ${on} site${on === 1 ? "" : "s"}. Copy the listing to post on more` : "Pick the sites and post it, or post later",
+    ins: whereIs(it) || "Which room it's in, what you paid, insurance value",
+    notes: (it.notes || []).length ? `${it.notes.length} note${it.notes.length === 1 ? "" : "s"}. Check what it sells for nearby` : "Add notes and check what it sells for nearby",
+    deliv: [condLabel(it.cond || "Good"), it.ship === "local" ? "pickup only" : it.ship ? "can ship" : ""].filter(Boolean).join(", ") + ". Change how it's sold",
+    logi: "What shipping costs, site fees, and where to meet",
+    replies: "Ready-made answers to copy and send to buyers"}[k] || "";
+}
+const TIPS = {sell: "Write it up and post it on selling sites", keep: "Not selling it. Moves it to Keeping", inv: "Back to undecided", free: "Give it away or donate it", pending: "Someone's coming to buy it. Plan the pickup", posted: "The buyer bailed. Put it back up for sale", sold: "Write down what it sold for", gone: "Someone picked it up. All done", draft: "Put it back up for sale",
+  del: "Removes it and its photos for good", delRe: "Removes it, then opens the camera to start over", splitBtn: "One photo of several things? Make each its own item", splitBtn2: "One photo of several things? Make each its own item", wanted: "Find people who posted that they want one", payQr: "A code the buyer scans to pay you", tagQr: "A price tag picture with a code", handoff: "Open this item on your computer or another phone", brighten: "Brighter, straighter photos", whiteBg: "Plain white background on the first photo", hintGo: "The AI rewrites the listing with what you typed"};
+const tipHtml = t => t ? `<span class="tip"><span>${esc(t)}</span></span>` : "";
+function addTips(root){
+  if (foldOpen() || !root) return;
+  for (const b of root.querySelectorAll("button")) { if (b.querySelector(".tip")) continue; const t = TIPS[b.dataset.s] || TIPS[b.id]; if (t) b.insertAdjacentHTML("beforeend", tipHtml(t)); }
+  runTips(root);
+}
+// a tip longer than its button scrolls slowly back and forth instead of being cut off
+function runTips(root){ requestAnimationFrame(() => { for (const t of root.querySelectorAll(".tip")) { const s = t.firstElementChild, over = s.scrollWidth - t.clientWidth; t.classList.toggle("run", over > 2); if (over > 2) { t.style.setProperty("--x", -over + "px"); t.style.setProperty("--d", Math.max(6, over / 18 + 4).toFixed(1) + "s"); } } }); }
+function renderMenu(){
+  const ed = $("editor"), on = !foldOpen() && !!cur; ed.classList.toggle("menu", on);
+  if (!on) { undrill(true); $("edMenu").innerHTML = ""; return; }
+  $("edMenu").innerHTML = [...ed.querySelectorAll(".pg")].filter(p => !p.hidden && PG[p.dataset.pg]).map(p => { const k = p.dataset.pg, [i, t] = PG[k]; const ph = k === "photos" && (photosOf(cur)[0]?.u || photosOf(cur)[0]?.thumb || cur.thumb); return `<button class="mrow" data-pg="${k}"><span class="mi" aria-hidden="true">${ph ? `<img alt="" src="${esc(ph)}">` : i}</span><span class="mt"><b>${esc(t)}</b>${tipHtml(pgSum(k))}</span><span class="mc" aria-hidden="true">›</span></button>`; }).join("");
+  runTips($("edMenu")); addTips(ed.querySelector(".in"));
+}
+function drill(k){
+  const ed = $("editor"), p = ed.querySelector(`.pg[data-pg="${k}"]`); if (!p) return;
+  for (const x of ed.querySelectorAll(".pg")) x.classList.toggle("on", x === p);
+  if (p.tagName === "DETAILS") p.open = true;
+  $("pgHead").innerHTML = `<span aria-hidden="true">${PG[k][0]}</span> ${esc(PG[k][1])}`;
+  ed.classList.add("drill"); ed.scrollTop = 0;
+  runTips(p);
+}
+function undrill(quiet){
+  const ed = $("editor"); if (!ed.classList.contains("drill")) return false;
+  ed.classList.remove("drill"); for (const x of ed.querySelectorAll(".pg.on")) x.classList.remove("on");
+  if (!quiet) { renderMenu(); ed.scrollTop = 0; }
+  return true;
+}
+$("edMenu").addEventListener("click", e => { const b = e.target.closest("[data-pg]"); if (b) { flush(); drill(b.dataset.pg); } });
+
 /* save photos */
 function renderSave(){
   if (!cur) return;
@@ -1764,6 +1811,7 @@ function renderStatus(){
   B.push(`<button class="small" id="del">🗑 Delete</button>`);   // always in sight, not tucked under More
   B.push(`<details class="fold more-act" id="moreAct"${foldOpen() ? " open" : ""}><summary><b>More</b></summary><div class="chips">${M.join("")}</div></details>`);
   $("statusBtns").innerHTML = B.join("");
+  addTips($("statusBtns"));
 }
 $("statusBtns").addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return; flush();
@@ -1788,7 +1836,7 @@ $("statusBtns").addEventListener("click", async e => {
   openEditor(cur);
   if (s === "pending") { const L = Object.keys(cur.posted || {}), w = whereIs(cur) ? ` It's in ${whereIs(cur)}.` : ""; toast((L.length > 1 ? `Marked buyer coming. Mark it pending on ${L.map(k => SITES[k]?.short || SITES[k]?.name).join(" and ")} too, and copy the Pending reply for other buyers.` : "Marked buyer coming. Copy the Pending reply for other buyers.") + w); }
 });
-function closeEditor(){ cur = null; $("editor").hidden = true; document.body.style.overflow = ""; render(); }
+function closeEditor(){ undrill(true); cur = null; $("editor").hidden = true; document.body.style.overflow = ""; render(); }
 function ask(html, yes){
   $("modalBody").innerHTML = `<button class="mx" id="mX" aria-label="Close">✕</button>` + html; $("modal").hidden = false;
   $("mX").onclick = () => { const no = $("mNo"); if (no) no.click(); else $("modal").hidden = true; };
@@ -2299,7 +2347,7 @@ document.querySelector(".nav").addEventListener("click", e => { const b = e.targ
   // leaving Shoot with photos of an item counts as Done with item
   if (b.dataset.v !== "vShoot" && trayCount(curN) && autoWrite() && !meta[curN]?.sorting) { const was = curN; curN = nextN(); queueWrite(was); renderShot(); }
   showView(b.dataset.v); });
-$("back").onclick = () => { flush(); closeEditor(); };
+$("back").onclick = () => { flush(); if (undrill()) return; closeEditor(); };
 
 /* ---------- setup guide ---------- */
 const APPIDS = {"com.ebay.mobile": "282614216", "com.reverb.app": "674604876", "com.facebook.katana": "284882215", "com.google.android.gm": "422689480"};
@@ -3132,7 +3180,7 @@ function showTax(year = new Date().getFullYear()){
 /* ---------- folded sections: closed by default, "Show all options" opens them all ---------- */
 function foldOpen(){ return localStorage.getItem("liq-expand") === "1"; }
 function applyFolds(){ const on = foldOpen(); if ($("expandOn")) $("expandOn").checked = on; for (const d of document.querySelectorAll("details.fold, details.more")) if (on) d.open = true; }
-$("expandOn").onchange = () => { localStorage.setItem("liq-expand", $("expandOn").checked ? "1" : "0"); applyFolds(); if (!$("expandOn").checked) for (const d of document.querySelectorAll("details.fold")) if (d.id !== "fDisp") d.open = false; toast($("expandOn").checked ? "Every section opens by default." : "Back to the simple view."); };
+$("expandOn").onchange = () => { setTimeout(() => { if (cur) renderMenu(); }, 0); localStorage.setItem("liq-expand", $("expandOn").checked ? "1" : "0"); applyFolds(); if (!$("expandOn").checked) for (const d of document.querySelectorAll("details.fold")) if (d.id !== "fDisp") d.open = false; toast($("expandOn").checked ? "Every section opens by default." : "Back to the simple view."); };
 applyFolds();
 new MutationObserver(() => { if (foldOpen()) for (const d of document.querySelectorAll("details.fold:not([open]), details.more:not([open])")) d.open = true; }).observe(document.body, {childList: true, subtree: true});
 
